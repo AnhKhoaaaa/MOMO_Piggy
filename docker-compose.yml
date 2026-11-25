@@ -2,9 +2,9 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: hoatieu
-      POSTGRES_PASSWORD: hoatieu_dev_password
-      POSTGRES_DB: hoatieu_db
+      POSTGRES_USER: piggy
+      POSTGRES_PASSWORD: piggy_dev_password
+      POSTGRES_DB: piggy_db
     ports:
       - "5432:5432"
     volumes:
@@ -16,7 +16,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg://hoatieu:hoatieu_dev_password@db:5432/hoatieu_db
+      DATABASE_URL: postgresql+psycopg://piggy:piggy_dev_password@db:5432/piggy_db
       POLICY_CONFIG_PATH: /app/data/policy_config.yaml
     volumes:
       - ./data:/app/data:ro

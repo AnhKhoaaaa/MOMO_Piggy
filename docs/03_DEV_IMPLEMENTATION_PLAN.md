@@ -1,4 +1,4 @@
-# Kế hoạch Triển khai Kỹ thuật Chi tiết — Hoa Tiêu (Dev Implementation Plan)
+# Kế hoạch Triển khai Kỹ thuật Chi tiết — Piggy (Dev Implementation Plan)
 
 **Thời gian thực thi:** 25/11/2026 → 03/12/2026 (8 ngày).
 **Triết lý triển khai:** Tái sử dụng tối đa hạ tầng `Fintech-Sandbox-API` + `voice-pay-mvp` sẵn có, triển khai kiến trúc **Modular Monolith 2 lớp + Neuro-Symbolic Agent** (AI điều phối qua Tool Calling, Python tính toán định lượng chính xác 100%).
@@ -25,7 +25,7 @@
 
 ## 2. Kiến trúc 2 Lớp & Cấu trúc Thư mục Dự án
 
-### Sơ đồ Kiến trúc 2 Lớp (Sandbox bên dưới — Hoa Tiêu Copilot bên trên)
+### Sơ đồ Kiến trúc 2 Lớp (Sandbox bên dưới — Piggy Copilot bên trên)
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                    FRONTEND (Next.js + Tailwind + Recharts)             │
@@ -33,7 +33,7 @@
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │ REST JSON (/api/v1/planner/*)
 ┌───────────────────────────────────▼─────────────────────────────────────┐
-│              LỚP TRÊN: HOA TIÊU AI COPILOT (FastAPI Modules)            │
+│              LỚP TRÊN: PIGGY AI COPILOT (FastAPI Modules)            │
 │  • Agent Orchestrator (Bedrock AgentCore / Gemini 5 Tools)              │
 │  • Cashflow Profiler (Thu/Chi, Leak Flag, S4 Giao dịch không nội dung)  │
 │  • Quantitative Portfolio Solver (PMT, Đa giỏ, 3 Phương án, Glide-path) │
@@ -80,7 +80,7 @@ Momo/
 │   │   └── sync_nav_vnstock.py          # [TÙY CHỌN] Cập nhật NAV lịch sử quỹ thật từ vnstock
 │   └── tests/
 │       └── test_planner_solver.py       # [MỚI] Unit tests cho Cashflow, Solver, Guardrails
-└── hoa-tieu-web/                        # [MỚI] Frontend Next.js 15 + Tailwind + Recharts
+└── piggy-web/                        # [MỚI] Frontend Next.js 15 + Tailwind + Recharts
     ├── src/app/                         # Dashboard chính 2 cột (Chat + Wealth Dashboard)
     ├── src/components/                  # CashflowPanel, GoalChat, AllocationPie, ProjectionChart, SandboxSim
     └── src/lib/api.ts                   # Typed API client khớp 5 endpoints của Backend
@@ -341,7 +341,7 @@ Prefix: `/api/v1/planner`
 
 | Ngày | Mục tiêu chung | Dev A (Backend, Engines, AWS/Bedrock) | Dev B (Frontend, Charts, UX, Kiro) | Product / Business |
 | :--- | :--- | :--- | :--- | :--- |
-| **25/11 (Hôm nay)** | Chốt Stack & Contract | Mở rộng `Fintech-Sandbox-API`; thêm migration 6 bảng mới (kèm `version` & `chat_messages`); tạo `policy_config.yaml`; viết `llm_gateway.py` (Bedrock + Gemini) & stub JSON cho 5 endpoints. | Khởi tạo `hoa-tieu-web` (Next.js 15 + Tailwind + shadcn/ui + Recharts); dựng layout 2 cột & `lib/api.ts` khớp 5 endpoints. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
+| **25/11 (Hôm nay)** | Chốt Stack & Contract | Mở rộng `Fintech-Sandbox-API`; thêm migration 6 bảng mới (kèm `version` & `chat_messages`); tạo `policy_config.yaml`; viết `llm_gateway.py` (Bedrock + Gemini) & stub JSON cho 5 endpoints. | Khởi tạo `piggy-web` (Next.js 15 + Tailwind + shadcn/ui + Recharts); dựng layout 2 cột & `lib/api.ts` khớp 5 endpoints. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
 | **26/11** | Xong Engine Thu chi & Seed dữ liệu | Code `sandbox_adapter.py` + **Module 1 (`cashflow_service.py`)** + script seed 3–6 tháng giao dịch thật cho 3 Persona (kèm giao dịch không dấu & 2 ca S4). | Dựng màn hình **Bước 1 (Cashflow & Consent)**: chọn Persona, toggle đồng ý dữ liệu, biểu đồ cột thu/chi, thẻ rò rỉ chi tiêu, bảng sửa giao dịch. | Rà soát dữ liệu giao dịch seed + hoàn thiện số liệu chuẩn 50/30/20 có nguồn trích dẫn. |
 | **27/11** | Xong NLP & Bộ giải Toán học | Code `vi_financial_itn.py` + **Module 2 (`goal_nlp_service.py`)** + **Module 3 (`portfolio_solver.py`)**. Viết `pytest` kiểm tra công thức PMT, min_order và 3 phương án vượt sức. | Dựng **Bước 2 (Goal Chat)**: khung chat tiếng Việt tự nhiên, thẻ hỏi bù 1 câu kèm nút chọn nhanh, khảo sát 3 câu rủi ro & 3 nút phương án đánh đổi. | Chốt mẫu câu từ chối Điều 72 Luật CK + test 15 câu lệnh tiếng Việt mẫu (Golden Set). |
 | **28/11** | Xong Agent Loop & Thực thi Sandbox | Code **Module 4 (`agent_orchestrator.py` 5 Tools + Memory Tầng 1–2 `v1..vN`)** + **Module 5 (`execution_service.py` dùng `LedgerService.execute_transfer` + Numeric Grounding)** + endpoint giả lập giao dịch mới. | Dựng **Bước 3 & 4**: Biểu đồ tròn giỏ đầu tư, Biểu đồ vùng tăng trưởng vs kịch bản xấu, thanh trượt What-if, nút **1-Click Thực thi**, khung **Ví Sandbox & Giả lập giao dịch mới**. | Đối chiếu từng con số của Solver trên web với file Excel tính tay để đảm bảo sai số = 0. |

@@ -1,4 +1,4 @@
-# Phạm vi Sản phẩm & Tiêu chí Thành công — Hoa Tiêu
+# Phạm vi Sản phẩm & Tiêu chí Thành công — Piggy
 
 **Tóm tắt ý tưởng cốt lõi:** Người dùng đặt mục tiêu tài chính (ngắn hạn, dài hạn hoặc nhiều mục tiêu cùng lúc) bằng tiếng Việt tự nhiên. Hệ thống đọc lịch sử thu chi của người dùng để biết sức tiết kiệm thực tế, rồi tự động lập lộ trình phân bổ dòng tiền vào các nguồn đầu tư lớn nhỏ phù hợp (từ nguồn an toàn rút ngay đến các quỹ tăng trưởng), có thể tương tác kéo chỉnh và bấm thực thi thử ngay trên ví sandbox.
 
@@ -9,7 +9,7 @@
 ## 1. Luồng trải nghiệm chính (4 bước liền mạch)
 
 1. **Đọc & Phân tích Dòng tiền theo thời gian thực (Cashflow Profiler trên Sandbox 2 lớp):**
-   Hoa Tiêu hoạt động như một lớp trợ lý AI đặt phía trên **Ví/Ngân hàng Sandbox** (`Fintech-Sandbox-API`). Người dùng chọn đồng ý cho đọc lịch sử giao dịch (hoặc từ chối để chuyển sang tự nhập tay 3 số thu/chi), chọn hồ sơ mẫu hoặc **bấm tạo một giao dịch mới ngay trên ví giả lập**. Hệ thống phân loại *Thu nhập ổn định*, *Chi phí cố định*, *Chi phí biến đổi* để tính **Tiền nhàn rỗi an toàn mỗi tháng**, chỉ rõ điểm rò rỉ chi tiêu, kèm **khảo sát khẩu vị rủi ro 3 câu nhanh** (có nút bỏ qua để gán mặc định Mức 2 - Thận trọng).
+   Piggy hoạt động như một lớp trợ lý AI đặt phía trên **Ví/Ngân hàng Sandbox** (`Fintech-Sandbox-API`). Người dùng chọn đồng ý cho đọc lịch sử giao dịch (hoặc từ chối để chuyển sang tự nhập tay 3 số thu/chi), chọn hồ sơ mẫu hoặc **bấm tạo một giao dịch mới ngay trên ví giả lập**. Hệ thống phân loại *Thu nhập ổn định*, *Chi phí cố định*, *Chi phí biến đổi* để tính **Tiền nhàn rỗi an toàn mỗi tháng**, chỉ rõ điểm rò rỉ chi tiêu, kèm **khảo sát khẩu vị rủi ro 3 câu nhanh** (có nút bỏ qua để gán mặc định Mức 2 - Thận trọng).
 2. **Đặt Mục tiêu Ngôn ngữ Tự nhiên (Natural Language Goal):**
    Người dùng gõ tự do (kèm tiếng lóng như *"để dành 50 củ đi Nhật cuối năm sau, với 400tr mua chung cư trong 5 năm"*). AI bóc tách thành các mục tiêu có số tiền và thời hạn. Nếu thiếu thông tin (ví dụ thiếu số tháng), AI hỏi lại đúng 1 câu ngắn.
 3. **Lập Lộ trình Phân bổ Nguồn Lớn Nhỏ (Dynamic Allocation & Roadmap):**
@@ -47,7 +47,7 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 
 | Mã | Tính năng | Giá trị chứng minh | PRD v.2 |
 | :--- | :--- | :--- | :--- |
-| **M1** | **Phân tích thu chi động, khảo sát rủi ro & đồng bộ giao dịch mới** | Đặt Hoa Tiêu lên trên lớp Ví/Ngân hàng Sandbox (`Fintech-Sandbox-API`): tính đúng Thu ổn định, Chi cố định, Chi biến đổi, Tiền nhàn rỗi; hỗ trợ **khảo sát khẩu vị rủi ro 3 câu** (bỏ qua $\rightarrow$ Mức 2); nếu từ chối đọc ví thì chuyển sang **nhập tay 3 số**; tự cập nhật ngay khi có giao dịch mới trên Sandbox. | US2.01, US2.02, US2.03, US1.02, US1.04, US1.05 |
+| **M1** | **Phân tích thu chi động, khảo sát rủi ro & đồng bộ giao dịch mới** | Đặt Piggy lên trên lớp Ví/Ngân hàng Sandbox (`Fintech-Sandbox-API`): tính đúng Thu ổn định, Chi cố định, Chi biến đổi, Tiền nhàn rỗi; hỗ trợ **khảo sát khẩu vị rủi ro 3 câu** (bỏ qua $\rightarrow$ Mức 2); nếu từ chối đọc ví thì chuyển sang **nhập tay 3 số**; tự cập nhật ngay khi có giao dịch mới trên Sandbox. | US2.01, US2.02, US2.03, US1.02, US1.04, US1.05 |
 | **M2** | **Đặt đa mục tiêu bằng tiếng Việt tự nhiên & Memory Tầng 1–2** | Hiểu đúng câu tiếng Việt tự nhiên (kể cả *"củ"*, *"lít"*, mục tiêu mơ hồ), tự ước lượng hoặc hỏi lại đúng 1 câu thiếu biến số, sắp xếp ưu tiên đa mục tiêu; lưu phiên bản kế hoạch (`v1` → `vN`) và mạch chat 8–10 lượt gần nhất để không quên kế hoạch gốc. | US3.01, US3.02, US3.04 |
 | **M3** | **Động cơ phân bổ đa nguồn & xử lý biên** | Tính toán bằng công thức thật cho mọi con số người dùng nhập (không dùng kịch bản cứng viết sẵn). Tự chia giỏ Quỹ khẩn cấp, Tiết kiệm, Quỹ Trái phiếu/Cân bằng/Cổ phiếu; đàm phán 3 phương án nếu vượt sức; **khi tiền nhàn rỗi $\le 0$, tuyệt đối không gợi ý đầu tư rủi ro mà chuyển sang hướng dẫn cắt giảm chi tiêu biến đổi**. | US3.03, US3.05–07, US1.06, US4.02–03 |
 | **M4** | **Biểu đồ lộ trình & thanh trượt What-if** | Vẽ biểu đồ tăng trưởng theo tháng/năm (tổng gốc + lãi) và kịch bản thị trường xấu; kéo thanh trượt thay đổi số tiền góp là biểu đồ và ngày đạt mục tiêu đổi theo ngay. | US4.01, US4.05, US5.06 |

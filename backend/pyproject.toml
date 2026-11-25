@@ -1,7 +1,7 @@
 [project]
-name = "hoa-tieu-backend"
+name = "piggy-backend"
 version = "0.1.0"
-description = "Hoa Tieu AI Financial Copilot Backend (MoMo Tech Contest 2026)"
+description = "Piggy AI Financial Copilot Backend (MoMo Tech Contest 2026)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",

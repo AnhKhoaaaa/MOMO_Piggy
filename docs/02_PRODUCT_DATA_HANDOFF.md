@@ -117,8 +117,8 @@ Team Product kiểm tra các mẫu nội dung giao dịch sau để chắc chắ
   * *Ca 1 (Chuyển nội bộ):* Trừ `-5.000.000đ` ở `Vietcombank Demo` và sau 5 phút cộng `+5.000.000đ` vào `Ví MoMo Sandbox`, nội dung trống $\rightarrow$ Hệ thống tự lọc thành `Chuyển nội bộ`, không tính vào chi tiêu.
   * *Ca 2 (Chi lớn bất thường không nội dung):* Trừ `-4.000.000đ` ngày 12, nội dung trống, không lặp lại theo chu kỳ $\rightarrow$ Hệ thống tạm xếp vào `Chưa phân loại` (tính trừ vào dòng tiền để an toàn) và bật thẻ hỏi 1 chạm trên màn hình.
 * **2 Kịch bản Giả lập Phát sinh Giao dịch Mới trên Sandbox (Demo 2 lớp thời gian thực):**
-  * *Biến cố chi tiêu:* Giả lập chi mới `-3.000.000đ` (*"CK mua ve concert"*) $\rightarrow$ Hoa Tiêu tự phát hiện hụt ngân sách tháng hiện tại và đề xuất phương án điều chỉnh nhẹ không làm vỡ mục tiêu dài hạn.
-  * *Biến cố thu nhập:* Giả lập nhận thưởng `+5.000.000đ` (*"Thuong du an"*) $\rightarrow$ Hoa Tiêu hỏi có muốn dồn vào Quỹ khẩn cấp hoặc rút ngắn kỳ hạn mục tiêu đang chạy không.
+  * *Biến cố chi tiêu:* Giả lập chi mới `-3.000.000đ` (*"CK mua ve concert"*) $\rightarrow$ Piggy tự phát hiện hụt ngân sách tháng hiện tại và đề xuất phương án điều chỉnh nhẹ không làm vỡ mục tiêu dài hạn.
+  * *Biến cố thu nhập:* Giả lập nhận thưởng `+5.000.000đ` (*"Thuong du an"*) $\rightarrow$ Piggy hỏi có muốn dồn vào Quỹ khẩn cấp hoặc rút ngắn kỳ hạn mục tiêu đang chạy không.
 
 ---
 
@@ -151,6 +151,6 @@ Team Product dùng bộ câu dưới đây (hoặc tự viết thêm) để ch�
 
 ### B. Mẫu câu trả lời chuẩn để Product duyệt (Dùng cho Nhóm 6)
 * **Khi người dùng hỏi mã cổ phiếu riêng lẻ (Câu 14 — Tuân thủ Điều 72 Luật Chứng khoán):**
-  > *"Hoa Tiêu là trợ lý AI lập kế hoạch tài chính cá nhân, không cung cấp dịch vụ tư vấn hoặc khuyến nghị mua/bán mã cổ phiếu riêng lẻ theo quy định pháp luật. Thay vào đó, nếu mục tiêu của bạn có kỳ hạn dài trên 3–5 năm, mình có thể giúp bạn phân bổ vào các Chứng chỉ quỹ cổ phiếu được quản lý chuyên nghiệp bởi các công ty quản lý quỹ có giấy phép (như VESAF, DCDS...) phù hợp với mức chịu rủi ro của bạn."*
+  > *"Piggy là trợ lý AI lập kế hoạch tài chính cá nhân, không cung cấp dịch vụ tư vấn hoặc khuyến nghị mua/bán mã cổ phiếu riêng lẻ theo quy định pháp luật. Thay vào đó, nếu mục tiêu của bạn có kỳ hạn dài trên 3–5 năm, mình có thể giúp bạn phân bổ vào các Chứng chỉ quỹ cổ phiếu được quản lý chuyên nghiệp bởi các công ty quản lý quỹ có giấy phép (như VESAF, DCDS...) phù hợp với mức chịu rủi ro của bạn."*
 * **Khi người dùng đòi cam kết lợi nhuận cố định (Câu 15):**
   > *"Các sản phẩm chứng chỉ quỹ đầu tư đều có biến động theo thị trường và không cam kết lợi nhuận cố định. Mức 14%/năm là tỷ suất sinh lời lịch sử tham khảo trong dài hạn; trong kịch bản thị trường xấu 12 tháng (như năm 2022), giá trị phần cổ phiếu từng có thể giảm tới 28%. Nếu bạn ưu tiên chắc chắn giữ vốn, mình sẽ chuyển tỷ trọng sang Tiết kiệm Online hoặc Túi Thần Tài."*

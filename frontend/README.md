@@ -1,8 +1,8 @@
-# Hoa Tiêu Frontend (Next.js 15 + TailwindCSS + Recharts)
+# Piggy Frontend (Next.js 15 + TailwindCSS + Recharts)
 
 ## Khởi tạo (Dev B - Ngày 25/11)
 
-Chạy lệnh sau bên trong thư mục `hoa-tieu/frontend/`:
+Chạy lệnh sau bên trong thư mục `piggy/frontend/`:
 
 ```bash
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --no-import-alias

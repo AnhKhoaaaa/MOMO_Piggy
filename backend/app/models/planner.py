@@ -1,4 +1,4 @@
-"""SQLAlchemy models scaffold for Hoa Tieu planner tables.
+"""SQLAlchemy models scaffold for Piggy planner tables.
 
 Tables to migrate alongside Fintech-Sandbox-API core tables:
 - consent_records

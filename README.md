@@ -1,4 +1,4 @@
-# Hoa Tiêu — Trợ lý Tài chính AI Cá nhân (MoMo Tech Contest 2026)
+# Piggy — Trợ lý Tài chính AI Cá nhân (MoMo Tech Contest 2026)
 
 Trợ lý tài chính AI giúp người trẻ Việt Nam (22–30 tuổi) đặt mục tiêu ngắn/dài hạn bằng tiếng Việt tự nhiên, tự động phân tích dòng tiền thu chi trên lớp Ví/Ngân hàng Sandbox, lập lộ trình phân bổ vào các nguồn đầu tư lớn nhỏ phù hợp và thực thi kỳ đầu tiên ngay trên sổ cái giả lập.
 

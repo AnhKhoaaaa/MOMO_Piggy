@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng bộ tài liệu Hoa Tiêu
+# Hướng dẫn sử dụng bộ tài liệu Piggy
 
 **Hạn chót nộp bài MoMo Tech Contest:** 23:59:59, ngày **03/12/2026** (còn 8 ngày làm việc tính từ 25/11/2026).
 **Mục tiêu chung:** Giao ra một sản phẩm chạy thật trên AWS/Web, tính toán được trên dữ liệu thật của từng người dùng chứ không phải màn hình mockup trả kết quả viết sẵn.
