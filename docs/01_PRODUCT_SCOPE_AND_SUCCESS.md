@@ -35,6 +35,8 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
    Khi có biến cố (như *"Tháng này lỡ tiêu lố đám cưới bạn 3 củ, chỉnh lại kế hoạch giúp mình"*), Agent tự gọi chuỗi công cụ cập nhật tiền nhàn rỗi, tính lại tỷ trọng các giỏ và tạo sẵn bản nháp lệnh phân bổ mới chờ người dùng bấm xác nhận.
 4. **Tư vấn đối chiếu ngữ cảnh cá nhân với Bản cáo bạch (`Contextual Grounded Advisory`):**
    Kết hợp cấu trúc danh mục riêng của người dùng với tài liệu thật của quỹ để giải đáp chính xác câu hỏi rủi ro (mất tối đa bao nhiêu tiền, rút trước hạn mất phí gì).
+5. **Trí nhớ đồng hành dài hạn 3 tầng (`3-Tier Agent Memory`):**
+   Thay vì nhồi toàn bộ lịch sử chat vào prompt (dễ vỡ ngữ cảnh và gây ảo giác số), Agent tách trí nhớ thành 3 tầng: (1) *Trạng thái kế hoạch có đánh số phiên bản* (`v1` gốc vs `vN` đang chạy), (2) *Mạch hội thoại gần nhất* (8–10 tin nhắn), và (3) *Trí nhớ tâm lý & ưu tiên dài hạn* để đối chiếu độ lệch tiến độ thực tế (`Drift Check`) khi đề xuất điều chỉnh kế hoạch.
 
 ---
 
@@ -46,7 +48,7 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 | Mã | Tính năng | Giá trị chứng minh | PRD v.2 |
 | :--- | :--- | :--- | :--- |
 | **M1** | **Phân tích thu chi động, khảo sát rủi ro & đồng bộ giao dịch mới** | Đặt Hoa Tiêu lên trên lớp Ví/Ngân hàng Sandbox (`Fintech-Sandbox-API`): tính đúng Thu ổn định, Chi cố định, Chi biến đổi, Tiền nhàn rỗi; hỗ trợ **khảo sát khẩu vị rủi ro 3 câu** (bỏ qua $\rightarrow$ Mức 2); nếu từ chối đọc ví thì chuyển sang **nhập tay 3 số**; tự cập nhật ngay khi có giao dịch mới trên Sandbox. | US2.01, US2.02, US2.03, US1.02, US1.04, US1.05 |
-| **M2** | **Đặt đa mục tiêu bằng tiếng Việt tự nhiên** | Hiểu đúng câu tiếng Việt tự nhiên (kể cả *"củ"*, *"lít"*, mục tiêu mơ hồ), tự ước lượng hoặc hỏi lại đúng 1 câu thiếu biến số, sắp xếp ưu tiên đa mục tiêu. | US3.01, US3.02, US3.04 |
+| **M2** | **Đặt đa mục tiêu bằng tiếng Việt tự nhiên & Memory Tầng 1–2** | Hiểu đúng câu tiếng Việt tự nhiên (kể cả *"củ"*, *"lít"*, mục tiêu mơ hồ), tự ước lượng hoặc hỏi lại đúng 1 câu thiếu biến số, sắp xếp ưu tiên đa mục tiêu; lưu phiên bản kế hoạch (`v1` → `vN`) và mạch chat 8–10 lượt gần nhất để không quên kế hoạch gốc. | US3.01, US3.02, US3.04 |
 | **M3** | **Động cơ phân bổ đa nguồn & xử lý biên** | Tính toán bằng công thức thật cho mọi con số người dùng nhập (không dùng kịch bản cứng viết sẵn). Tự chia giỏ Quỹ khẩn cấp, Tiết kiệm, Quỹ Trái phiếu/Cân bằng/Cổ phiếu; đàm phán 3 phương án nếu vượt sức; **khi tiền nhàn rỗi $\le 0$, tuyệt đối không gợi ý đầu tư rủi ro mà chuyển sang hướng dẫn cắt giảm chi tiêu biến đổi**. | US3.03, US3.05–07, US1.06, US4.02–03 |
 | **M4** | **Biểu đồ lộ trình & thanh trượt What-if** | Vẽ biểu đồ tăng trưởng theo tháng/năm (tổng gốc + lãi) và kịch bản thị trường xấu; kéo thanh trượt thay đổi số tiền góp là biểu đồ và ngày đạt mục tiêu đổi theo ngay. | US4.01, US4.05, US5.06 |
 | **M5** | **1-Click Thực thi kỳ đầu trên Sandbox Ledger** | Nút bấm nạp tiền thật từ `Ví MoMo Sandbox` vào các giỏ đầu tư trên sổ cái kép (`Fintech-Sandbox-API`), trừ số dư ví và cập nhật % tiến độ mục tiêu. | US5.01 |
@@ -59,6 +61,7 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 | **S2** | **Hỏi đáp RAG dựa trên Bản cáo bạch thật** | Cho phép hỏi chi tiết về phí, thanh khoản, mức lỗ lịch sử của từng quỹ trong lộ trình và trả lời có trích dẫn nguồn tài liệu. | US6.01 |
 | **S3** | **Nhập mục tiêu bằng giọng nói (Voice)** | Tái sử dụng module Gipformer STT có sẵn trong `voice-pay-mvp` để nói trực tiếp mục tiêu bằng tiếng Việt. | Mở rộng UX |
 | **S4** | **Xử lý giao dịch chuyển khoản không nội dung / không rõ người nhận (4 tầng thực tế)** | (1) Nhận diện chu kỳ ngày/số tiền & lọc chuyển khoản nội bộ giữa các TK của chính mình (tránh tính trùng); (2) Tạm giữ vào nhóm *"Chưa phân loại"* theo nguyên tắc an toàn; (3) Hỏi xác nhận 1 chạm cho 2–3 khoản lớn nhất; (4) Ghi nhớ quy tắc riêng cho các tháng sau. | US2.03, BR-04 |
+| **S5** | **Trí nhớ hành vi dài hạn & Kiểm tra độ lệch (`AgentCore Memory & Drift Check`)** | Bật **Amazon Bedrock AgentCore Memory** (hoặc `user_memory_facts` có trạng thái `superseded`) để nhớ tâm lý/ưu tiên dài hạn của user; so sánh số dư thực tế trên Sandbox với kế hoạch gốc (`progress_gap_vnd`) để đề xuất bản `version + 1` hợp lý. | US6.07, US3.04 |
 
 ### COULD HAVE — Chỉ làm nếu còn dư thời gian ngày 02/12
 * **C1:** Upload file CSV sao kê ngân hàng / chi tiêu cá nhân từ bên ngoài để phân tích ngay trên web *(PRD: US2.04)*.

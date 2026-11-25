@@ -91,12 +91,14 @@ Momo/
 ## 3. Thiết kế Database & File Tham số `policy_config.yaml`
 
 ### A. Các bảng mới bổ sung qua Alembic Migration
-Giữ nguyên các bảng sẵn có của `Fintech-Sandbox-API` (`demo_sessions`, `users`, `accounts`, `transactions`, `ledger_entries`, `audit_events`) và bổ sung **4 bảng mới**:
+Giữ nguyên các bảng sẵn có của `Fintech-Sandbox-API` (`demo_sessions`, `users`, `accounts`, `transactions`, `ledger_entries`, `audit_events`) và bổ sung **6 bảng mới**:
 
 1. `consent_records`: `id`, `demo_session_id`, `purpose` (`PLANNING` | `MARKETING`), `granted` (bool), `updated_at`. (Kiểm soát quyền đọc lịch sử giao dịch theo `US1.01`).
 2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
 3. `user_category_rules`: *(Phục vụ Should Have S4)* `id`, `demo_session_id`, `match_account_number`, `amount_min_vnd`, `amount_max_vnd`, `day_of_month_approx`, `assigned_category`, `created_at` — ghi nhớ quy tắc người dùng đã bấm xác nhận 1 chạm.
-4. `financial_plans`: `id`, `demo_session_id`, `policy_version`, `risk_level_input`, `effective_risk_level`, `safe_surplus_vnd`, `goals_json`, `allocation_json`, `projection_json`, `status` (`DRAFT` | `EXECUTED`), `created_at`.
+4. `financial_plans`: *(Memory Tầng 1 — Must Have)* `id`, `demo_session_id`, `version` (int, bắt đầu từ `1`), `is_active` (bool), `parent_plan_id` (nullable), `change_reason` (text, ghi nhận lý do sửa sang `vN`), `policy_version`, `risk_level_input`, `effective_risk_level`, `safe_surplus_vnd`, `goals_json`, `allocation_json`, `projection_json`, `status` (`DRAFT` | `EXECUTED`), `created_at`.
+5. `chat_messages`: *(Memory Tầng 2 — Must Have)* `id`, `demo_session_id`, `role` (`USER` | `ASSISTANT`), `content` (text), `conversation_summary` (text nullable), `created_at` — giữ Sliding Window 8–10 lượt chat gần nhất.
+6. `user_memory_facts`: *(Memory Tầng 3 — Should Have S5, dùng khi chạy local hoặc kết hợp **Amazon Bedrock AgentCore Memory**)* `id`, `demo_session_id`, `fact_type` (`PSYCHOLOGY` | `PRIORITY` | `LIFE_EVENT`), `content` (text), `status` (`ACTIVE` | `SUPERSEDED`), `created_at`.
 
 ### B. Cấu trúc chuẩn của `data/policy_config.yaml`
 ```yaml
@@ -226,13 +228,21 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
    - `simulate_event(plan, "NEAR_MATURITY_6M")`: Tính chính xác số tiền cần chuyển từ `QUY_CO_PHIEU` / `QUY_CAN_BANG` sang `TUI_THAN_TAI` / `TIET_KIEM_6M` khi còn $\le 12$ tháng.
    - `simulate_event(plan, "MARKET_DROP_20")`: Giả lập sụt -20% ở phần cổ phiếu, chứng minh bằng số liệu rằng Quỹ khẩn cấp và Trái phiếu giữ nguyên đệm an toàn, không bán tháo.
 
-### Module 4: Agentic Orchestration Loop (`app/services/agent_orchestrator.py`)
+### Module 4: Agentic Orchestration Loop & 3-Tier Memory (`app/services/agent_orchestrator.py`)
 Chạy trên **Amazon Bedrock AgentCore Runtime** (hoặc Gemini Function Calling) với **5 Tools**:
 1. `analyze_cashflow_and_leaks(session_id, shock_amount_vnd=0)`
 2. `estimate_and_solve_portfolio(session_id, goals, risk_level, skip_ef=False)`
 3. `negotiate_goal_tradeoffs(session_id, goals, priority_order, cut_leaks_vnd)`
 4. `prepare_execution_draft(session_id, plan_id)` *(tạo bản nháp, tuyệt đối không tự trừ tiền khi chưa có nút xác nhận của user)*
 5. `search_product_prospectus(product_ids, query)` *(RAG trên `data/knowledge/*.md`)*
+
+* **Kiến trúc Memory 3 tầng (Chống quên kế hoạch & chống vỡ context):**
+  * **Tầng 1 — Structured State Memory (Must Have):** Đọc `financial_plans` (`v1` gốc và bản `is_active=True` hiện hành) + `audit_events` lý do chỉnh sửa, bơm đúng 1 cục JSON trạng thái (< 500 tokens) vào system context trước mỗi lượt chat.
+  * **Tầng 2 — Short-term Chat Memory (Must Have):** Chỉ nạp **8–10 tin nhắn gần nhất** từ `chat_messages` (hoặc AgentCore Session Memory); các lượt cũ hơn gom thành `conversation_summary` (~150 từ).
+  * **Tầng 3 — Long-term Preference & Episodic Memory (Should Have S5):** Chỉ lưu các sự thật đã chưng cất (tâm lý sợ lỗ, ưu tiên mua nhà trước du lịch, sự kiện tăng lương) vào `user_memory_facts` hoặc bật trực tiếp **Amazon Bedrock AgentCore Memory**. Khi có thông tin mới mâu thuẫn, đánh dấu fact cũ là `SUPERSEDED`.
+* **Cơ chế Kiểm tra Độ lệch Tiến độ (`Progress Drift Check`):**
+  1. Tính `progress_gap_vnd = actual_sandbox_balance - expected_plan_balance(t)` (số dư thật các giỏ Sandbox trừ số dư dự kiến tại tháng $t$ của kế hoạch gốc).
+  2. Agent kết hợp `progress_gap_vnd` + ưu tiên trong Preference Memory $\rightarrow$ gọi `negotiate_goal_tradeoffs` tính phương án bù hợp lý (ví dụ tăng góp hoặc cắt nhóm rò rỉ), trình user duyệt rồi mới lưu thành `version + 1` (vẫn giữ bản gốc `v1` để đối chiếu).
 
 ### Module 5: Sandbox Execution & Numeric Grounding (`app/services/execution_service.py`)
 * **Execution:** Mở transaction DB, đảm bảo các tài khoản giỏ đầu tư tồn tại trong `DemoSession`, gọi `LedgerService.execute_transfer` chuyển từng khoản tiền từ `Ví MoMo Sandbox` sang từng giỏ sản phẩm, cập nhật `financial_plans.status = "EXECUTED"`, ghi `AuditEvent`.
@@ -331,12 +341,12 @@ Prefix: `/api/v1/planner`
 
 | Ngày | Mục tiêu chung | Dev A (Backend, Engines, AWS/Bedrock) | Dev B (Frontend, Charts, UX, Kiro) | Product / Business |
 | :--- | :--- | :--- | :--- | :--- |
-| **25/11 (Hôm nay)** | Chốt Stack & Contract | Mở rộng `Fintech-Sandbox-API`; thêm migration 4 bảng mới; tạo `policy_config.yaml`; viết `llm_gateway.py` (Bedrock + Gemini) & stub JSON cho 5 endpoints. | Khởi tạo `hoa-tieu-web` (Next.js 15 + Tailwind + shadcn/ui + Recharts); dựng layout 2 cột & `lib/api.ts` khớp 5 endpoints. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
+| **25/11 (Hôm nay)** | Chốt Stack & Contract | Mở rộng `Fintech-Sandbox-API`; thêm migration 6 bảng mới (kèm `version` & `chat_messages`); tạo `policy_config.yaml`; viết `llm_gateway.py` (Bedrock + Gemini) & stub JSON cho 5 endpoints. | Khởi tạo `hoa-tieu-web` (Next.js 15 + Tailwind + shadcn/ui + Recharts); dựng layout 2 cột & `lib/api.ts` khớp 5 endpoints. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
 | **26/11** | Xong Engine Thu chi & Seed dữ liệu | Code `sandbox_adapter.py` + **Module 1 (`cashflow_service.py`)** + script seed 3–6 tháng giao dịch thật cho 3 Persona (kèm giao dịch không dấu & 2 ca S4). | Dựng màn hình **Bước 1 (Cashflow & Consent)**: chọn Persona, toggle đồng ý dữ liệu, biểu đồ cột thu/chi, thẻ rò rỉ chi tiêu, bảng sửa giao dịch. | Rà soát dữ liệu giao dịch seed + hoàn thiện số liệu chuẩn 50/30/20 có nguồn trích dẫn. |
 | **27/11** | Xong NLP & Bộ giải Toán học | Code `vi_financial_itn.py` + **Module 2 (`goal_nlp_service.py`)** + **Module 3 (`portfolio_solver.py`)**. Viết `pytest` kiểm tra công thức PMT, min_order và 3 phương án vượt sức. | Dựng **Bước 2 (Goal Chat)**: khung chat tiếng Việt tự nhiên, thẻ hỏi bù 1 câu kèm nút chọn nhanh, khảo sát 3 câu rủi ro & 3 nút phương án đánh đổi. | Chốt mẫu câu từ chối Điều 72 Luật CK + test 15 câu lệnh tiếng Việt mẫu (Golden Set). |
-| **28/11** | Xong Agent Loop & Thực thi Sandbox | Code **Module 4 (`agent_orchestrator.py` 5 Tools)** + **Module 5 (`execution_service.py` dùng `LedgerService.execute_transfer` + Numeric Grounding)** + endpoint giả lập giao dịch mới. | Dựng **Bước 3 & 4**: Biểu đồ tròn giỏ đầu tư, Biểu đồ vùng tăng trưởng vs kịch bản xấu, thanh trượt What-if, nút **1-Click Thực thi**, khung **Ví Sandbox & Giả lập giao dịch mới**. | Đối chiếu từng con số của Solver trên web với file Excel tính tay để đảm bảo sai số = 0. |
-| **29/11** | **CỘT MỐC ĐÓNG BĂNG MUST HAVE** | Ghép thông suốt End-to-End M1–M6; chạy đủ bộ Pytest + kiểm thử 15 câu Golden Set; kiểm tra reload giữ nguyên số dư DB. | Hoàn thiện UX chuyển trạng thái mượt, loading states, bảng hiển thị số dư Ví & các giỏ đầu tư sau thực thi. | **Nghiệm thu vòng 1** theo đủ 5 tiêu chí Acceptance Criteria (`01_PRODUCT_SCOPE_AND_SUCCESS.md`). |
-| **30/11** | Deploy AWS + Should Have (S1, S2, S4) | Code **Glide-path & Stress Test (S1)**, **RAG Markdown (`search_product_prospectus`, S2)**, **4 tầng giao dịch không nội dung (S4)**. Đóng gói Docker + deploy lên **AWS EC2 / App Runner + AgentCore Runtime**. | Thêm 2 nút **Stress Test Thị trường**, tab **Hỏi đáp Quỹ (có trích dẫn nguồn)**, thẻ **Xác nhận 1 chạm giao dịch không nội dung (S4)**; tích hợp Voice nếu dư thời gian. | Test trực tiếp trên URL AWS công khai với các ca hỏi khó và tình huống thị trường sập. |
+| **28/11** | Xong Agent Loop & Thực thi Sandbox | Code **Module 4 (`agent_orchestrator.py` 5 Tools + Memory Tầng 1–2 `v1..vN`)** + **Module 5 (`execution_service.py` dùng `LedgerService.execute_transfer` + Numeric Grounding)** + endpoint giả lập giao dịch mới. | Dựng **Bước 3 & 4**: Biểu đồ tròn giỏ đầu tư, Biểu đồ vùng tăng trưởng vs kịch bản xấu, thanh trượt What-if, nút **1-Click Thực thi**, khung **Ví Sandbox & Giả lập giao dịch mới**. | Đối chiếu từng con số của Solver trên web với file Excel tính tay để đảm bảo sai số = 0. |
+| **29/11** | **CỘT MỐC ĐÓNG BĂNG MUST HAVE** | Ghép thông suốt End-to-End M1–M6; chạy đủ bộ Pytest + kiểm thử 15 câu Golden Set; kiểm tra reload giữ nguyên số dư DB. | Hoàn thiện UX chuyển trạng thái mượt, loading states, bảng hiển thị số dư Ví & các giỏ đầu tư sau thực thi. | **Nghiệm thu vòng 1** theo đủ 7 tiêu chí Acceptance Criteria (`01_PRODUCT_SCOPE_AND_SUCCESS.md`). |
+| **30/11** | Deploy AWS + Should Have (S1, S2, S4, S5) | Code **Glide-path & Stress Test (S1)**, **RAG Markdown (`search_product_prospectus`, S2)**, **S4 không nội dung**, và **Tầng 3 Memory + Drift Check (bật Bedrock AgentCore Memory, S5)**. Đóng gói Docker + deploy lên **AWS EC2 / App Runner + AgentCore Runtime**. | Thêm 2 nút **Stress Test Thị trường**, tab **Hỏi đáp Quỹ (có trích dẫn nguồn)**, thẻ **Xác nhận 1 chạm giao dịch không nội dung (S4)** và hiển thị đối chiếu **Bản gốc `v1` vs `vN`**; tích hợp Voice nếu dư thời gian. | Test trực tiếp trên URL AWS công khai với các ca hỏi khó, kiểm tra độ lệch tiến độ & tình huống thị trường sập. |
 | **01/12** | Tối ưu Latency & UX Polish | Tối ưu prompt & caching để thời gian trả kết quả < 5 giây; kiểm soát chi phí AWS billing dashboard (< $15). | Polish giao diện theo tông màu MoMo, kiểm tra responsive màn hình thuyết trình 16:9 & laptop. | Hoàn thiện Slide (tối đa 10 trang PDF) kèm trích dẫn số liệu nghiên cứu thật. |
 | **02/12** | Đóng băng Code & Quay Video | Freeze code (chỉ sửa bug crash); hoàn thiện `README.md` (khai báo tài sản có sẵn `Fintech-Sandbox-API`, `voice-pay-mvp`, `vnstock`, Gipformer, Bedrock/Gemini theo Điều 28). | Hỗ trợ quay màn hình chạy trực tiếp trên Live URL AWS (không cắt ghép giả). | Quay & biên tập Video Demo (≤ 3 phút) + soạn file PDF hướng dẫn sử dụng (1 trang A4 có link). |
 | **03/12** | **NỘP BÀI** (Hạn 23:59:59) | Giám sát server AWS + DB backup sẵn sàng. | Đóng gói file `.zip` mã nguồn sạch (loại bỏ `.venv`, `node_modules`, `.env` chứa secret key). | Trưởng nhóm nộp đủ 4 thành phần lên `techday.momo.vn` trước **20:00**. |
