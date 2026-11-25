@@ -1,0 +1,101 @@
+version: "2026.11.v1"
+
+cashflow:
+  window_months: 3
+  volatility_threshold: 0.25
+  emergency_fund_months: 3
+  fixed_expense_warn_ratio: 0.60
+  var_expense_warn_ratio: 0.35
+  single_leak_warn_ratio: 0.15
+  rounding_unit_vnd: 100000
+
+products:
+  TUI_THAN_TAI:
+    name: "Túi Thần Tài (MoMo)"
+    group: "LIQUIDITY"
+    annual_return: 0.040
+    max_drawdown_12m: 0.00
+    min_order_vnd: 10000
+    liquidity_days: 0
+
+  TIET_KIEM_NGAN:
+    name: "Tiết kiệm Online 1–3 tháng"
+    group: "SAVINGS_SHORT"
+    annual_return: 0.038
+    max_drawdown_12m: 0.00
+    min_order_vnd: 500000
+    liquidity_days: 1
+
+  TIET_KIEM_6M:
+    name: "Tiết kiệm Online 6–12 tháng"
+    group: "SAVINGS_MED"
+    annual_return: 0.055
+    max_drawdown_12m: 0.00
+    min_order_vnd: 500000
+    liquidity_days: 1
+
+  QUY_TRAI_PHIEU:
+    name: "Quỹ Trái phiếu mở (TCBF / DCIP)"
+    group: "BOND_FUND"
+    annual_return: 0.075
+    max_drawdown_12m: -0.02
+    min_order_vnd: 100000
+    liquidity_days: 3
+
+  QUY_CAN_BANG:
+    name: "Quỹ Cân bằng (VIBF)"
+    group: "BALANCED_FUND"
+    annual_return: 0.100
+    max_drawdown_12m: -0.12
+    min_order_vnd: 100000
+    liquidity_days: 3
+
+  QUY_CO_PHIEU:
+    name: "Quỹ Cổ phiếu mở (VESAF / DCDS)"
+    group: "EQUITY_FUND"
+    annual_return: 0.140
+    max_drawdown_12m: -0.28
+    min_order_vnd: 100000
+    liquidity_days: 3
+
+allocation_matrix:
+  lt_12m:
+    default:
+      TUI_THAN_TAI: 0.50
+      TIET_KIEM_NGAN: 0.50
+  m12_to_35m:
+    default:
+      TIET_KIEM_6M: 0.30
+      QUY_TRAI_PHIEU: 0.70
+  m36_to_60m:
+    risk_1_2:
+      TIET_KIEM_6M: 0.30
+      QUY_TRAI_PHIEU: 0.60
+      QUY_CAN_BANG: 0.10
+    risk_3:
+      QUY_TRAI_PHIEU: 0.40
+      QUY_CAN_BANG: 0.40
+      QUY_CO_PHIEU: 0.20
+    risk_4_5:
+      QUY_TRAI_PHIEU: 0.30
+      QUY_CAN_BANG: 0.40
+      QUY_CO_PHIEU: 0.30
+  gt_60m:
+    risk_1_2:
+      QUY_TRAI_PHIEU: 0.40
+      QUY_CAN_BANG: 0.45
+      QUY_CO_PHIEU: 0.15
+    risk_3:
+      QUY_TRAI_PHIEU: 0.25
+      QUY_CAN_BANG: 0.45
+      QUY_CO_PHIEU: 0.30
+    risk_4_5:
+      QUY_TRAI_PHIEU: 0.15
+      QUY_CAN_BANG: 0.35
+      QUY_CO_PHIEU: 0.50
+
+glide_path:
+  rebalance_when_months_left_lte: 12
+  target_safe_split:
+    TUI_THAN_TAI: 0.50
+    TIET_KIEM_6M: 0.50

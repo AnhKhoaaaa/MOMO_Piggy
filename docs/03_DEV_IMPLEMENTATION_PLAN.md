@@ -1,0 +1,359 @@
+# Kế hoạch Triển khai Kỹ thuật Chi tiết — Hoa Tiêu (Dev Implementation Plan)
+
+**Thời gian thực thi:** 25/11/2026 → 03/12/2026 (8 ngày).
+**Triết lý triển khai:** Tái sử dụng tối đa hạ tầng `Fintech-Sandbox-API` + `voice-pay-mvp` sẵn có, triển khai kiến trúc **Modular Monolith 2 lớp + Neuro-Symbolic Agent** (AI điều phối qua Tool Calling, Python tính toán định lượng chính xác 100%).
+
+---
+
+## 1. Tech Stack Chi tiết & Lý do Lựa chọn
+
+| Tầng hệ thống | Công nghệ chốt sử dụng | Phiên bản / Gói chính | Lý do chọn & Tài sản tái sử dụng |
+| :--- | :--- | :--- | :--- |
+| **Backend API** | **Python + FastAPI + Pydantic v2** | `Python 3.12+`, `fastapi>=0.115`, `uvicorn`, `pydantic>=2.8` | Mở rộng trực tiếp trên `Fintech-Sandbox-API`, sẵn validation JSON strict và Swagger UI `/docs`. |
+| **ORM & Migration** | **SQLAlchemy 2.0 + Alembic** | `sqlalchemy>=2.0.30`, `alembic>=1.13` | Kế thừa toàn bộ model `DemoSession`, `Account`, `Transaction`, `LedgerEntry`, `AuditEvent` sẵn có. |
+| **Database** | **SQLite** (Dev local) / **PostgreSQL 16** (Deploy AWS) | `fintech_sandbox.db` / `psycopg[binary]` | Dev local chạy ngay không cần cài Docker; lên AWS chạy Postgres qua `docker-compose.yml` đã có sẵn. |
+| **AI Agent & LLM (Primary)** | **Amazon Bedrock (`converse` API) + Bedrock AgentCore Runtime** | `boto3`, `Claude 3.5 Sonnet` / `Claude 3.5 Haiku` | Tận dụng gói $20 AWS + $40/thành viên Kiro & hạ tầng AgentCore Runtime do MoMo cung cấp; mạnh về Tool Calling đa bước tiếng Việt. |
+| **AI LLM (Fallback)** | **Google Gemini 2.5 Flash** | `google-genai` | Kế thừa từ `voice-pay-mvp/app/llm_service.py`; chuyển đổi chỉ qua 1 biến `.env` (`LLM_PROVIDER=bedrock\|gemini`) phòng khi Bedrock chạm quota. |
+| **Tiền xử lý Tiếng Việt** | **Vietnamese Financial ITN** | Kế thừa `vi_financial_itn.py` | Chuẩn hóa tiếng lóng (*"củ"*, *"lít"*, *"chục"*, *"rưỡi"*, số đọc bằng chữ) trước khi đẩy vào LLM, giảm lỗi bóc tách. |
+| **RAG / Knowledge (Should Have S2)** | **In-memory Hybrid Search** (Keyword + Metadata Filter) | Pure Python + Markdown (`data/knowledge/*.md`) | Chỉ có 6–8 sản phẩm nên không dựng Vector DB rời; truy xuất trực tiếp file Markdown tóm tắt 8 trường từ Factsheet đảm bảo 0% lỗi parse PDF. |
+| **Voice Input (Should Have S3)** | **Gipformer ONNX INT8 STT** | Kế thừa `voice-pay-mvp/models/gipformer` | Tái sử dụng nguyên bộ nhận diện giọng nói tiếng Việt offline đang chạy sẵn trong workspace. |
+| **Quantitative Engine & Market Data** | **Pure Python + PyYAML + `vnstock`** | `pyyaml`, `math`, `vnstock` (tùy chọn sync NAV) | Tính toán PMT/FV lãi kép, Max Drawdown, Glide-path bằng công thức xác định; lấy NAV quỹ thật trên Fmarket nếu cần đồng bộ. |
+| **Frontend Web App** | **Next.js 15 + React 19 + TypeScript** | `tailwindcss`, `shadcn/ui`, `recharts`, `lucide-react` | Dựng dashboard tài chính 2 cột (Chat Agent + Biểu đồ tương tác/Slider) mượt, hỗ trợ tốt biểu đồ tròn & biểu đồ vùng. |
+| **DevOps & Hosting (Budget $20)** | **Docker + Docker Compose trên AWS EC2 / App Runner + AgentCore** | 1 `t3.small` hoặc `t3.medium` + Caddy (HTTPS tự động) | Chi phí ~\$8–\$12 cho 10 ngày chạy liên tục; 1 URL công khai HTTPS duy nhất cho Ban Giám khảo chấm bài. |
+
+---
+
+## 2. Kiến trúc 2 Lớp & Cấu trúc Thư mục Dự án
+
+### Sơ đồ Kiến trúc 2 Lớp (Sandbox bên dưới — Hoa Tiêu Copilot bên trên)
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    FRONTEND (Next.js + Tailwind + Recharts)             │
+│  [1. Hồ sơ Thu Chi] [2. Chat Agentic] [3. Lộ trình & Slider] [4. Ví]    │
+└───────────────────────────────────┬─────────────────────────────────────┘
+                                    │ REST JSON (/api/v1/planner/*)
+┌───────────────────────────────────▼─────────────────────────────────────┐
+│              LỚP TRÊN: HOA TIÊU AI COPILOT (FastAPI Modules)            │
+│  • Agent Orchestrator (Bedrock AgentCore / Gemini 5 Tools)              │
+│  • Cashflow Profiler (Thu/Chi, Leak Flag, S4 Giao dịch không nội dung)  │
+│  • Quantitative Portfolio Solver (PMT, Đa giỏ, 3 Phương án, Glide-path) │
+│  • Numeric Grounding Validator (Kiểm chứng 100% số liệu AI trước trả)   │
+└───────────────────────────────────┬─────────────────────────────────────┘
+                                    │ Qua SandboxAdapter (Interface chuẩn)
+┌───────────────────────────────────▼─────────────────────────────────────┐
+│        LỚP DƯỚI: FINTECH-SANDBOX-API (Ví MoMo & Ngân hàng giả lập)      │
+│  • DemoSession Isolation • Ví MoMo • Vietcombank • Giỏ đầu tư           │
+│  • Double-Entry LedgerService.execute_transfer • AuditEvent             │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+> **Giá trị mở rộng:** Toàn bộ giao tiếp với ví và lịch sử giao dịch đều đi qua `SandboxAdapter`. Khi tích hợp vào hệ thống thật của MoMo hoặc Open Banking, chỉ cần thay lớp Adapter này mà không động vào tầng Solver hay Agent.
+
+### Cấu trúc Thư mục (Mở rộng trên `Fintech-Sandbox-API/`)
+```text
+Momo/
+├── Fintech-Sandbox-API/                 # Backend Monolith (Mở rộng trực tiếp)
+│   ├── app/
+│   │   ├── api/routes/
+│   │   │   ├── ...                      # Các route sandbox có sẵn (accounts, transactions...)
+│   │   │   └── planner.py               # [MỚI] 5 endpoints /api/v1/planner/*
+│   │   ├── models/
+│   │   │   ├── ...                      # Models có sẵn (DemoSession, Account, Transaction, AuditEvent)
+│   │   │   └── planner.py               # [MỚI] CashflowMeta, FinancialPlan, UserCategoryRule, ConsentRecord
+│   │   ├── schemas/
+│   │   │   └── planner.py               # [MỚI] Pydantic Contracts cho Frontend & LLM Structured Output
+│   │   ├── services/
+│   │   │   ├── ledger_service.py        # [CÓ SẴN] Dùng execute_transfer() để trừ ví, rót giỏ đầu tư
+│   │   │   ├── sandbox_adapter.py       # [MỚI] Lớp cầu nối 2 tầng đọc/ghi giao dịch Sandbox
+│   │   │   ├── llm_gateway.py           # [MỚI] Dual-provider: Amazon Bedrock converse + Gemini fallback
+│   │   │   ├── vi_financial_itn.py      # [TÁI SỬ DỤNG] Copy & mở rộng từ voice-pay-mvp
+│   │   │   ├── cashflow_service.py      # [MỚI] Module 1: Phân tích thu chi, bắt rò rỉ, S4 không nội dung
+│   │   │   ├── goal_nlp_service.py      # [MỚI] Module 2: Bóc tách đa mục tiêu + hỏi bù 1 biến số
+│   │   │   ├── portfolio_solver.py      # [MỚI] Module 3: Bộ giải toán học, 3 phương án, Glide-path
+│   │   │   ├── agent_orchestrator.py    # [MỚI] Module 4: Vòng lặp Agent 5 Tools (AgentCore compatible)
+│   │   │   └── execution_service.py     # [MỚI] Module 5: Thực thi sổ cái + Numeric Grounding Check
+│   ├── data/
+│   │   ├── policy_config.yaml           # [MỚI] Toàn bộ lãi suất, Max Drawdown, ma trận phân bổ, ngưỡng chi tiêu
+│   │   ├── knowledge/                   # [MỚI] File Markdown 8 trường của từng quỹ (dùng cho RAG S2)
+│   │   └── raw_factsheets/              # [MỚI] PDF gốc Product tải về để đối chiếu khi BGK hỏi nguồn
+│   ├── scripts/
+│   │   ├── seed_planner_personas.py     # [MỚI] Seed 3–6 tháng giao dịch thật cho 3 Persona
+│   │   └── sync_nav_vnstock.py          # [TÙY CHỌN] Cập nhật NAV lịch sử quỹ thật từ vnstock
+│   └── tests/
+│       └── test_planner_solver.py       # [MỚI] Unit tests cho Cashflow, Solver, Guardrails
+└── hoa-tieu-web/                        # [MỚI] Frontend Next.js 15 + Tailwind + Recharts
+    ├── src/app/                         # Dashboard chính 2 cột (Chat + Wealth Dashboard)
+    ├── src/components/                  # CashflowPanel, GoalChat, AllocationPie, ProjectionChart, SandboxSim
+    └── src/lib/api.ts                   # Typed API client khớp 5 endpoints của Backend
+```
+
+---
+
+## 3. Thiết kế Database & File Tham số `policy_config.yaml`
+
+### A. Các bảng mới bổ sung qua Alembic Migration
+Giữ nguyên các bảng sẵn có của `Fintech-Sandbox-API` (`demo_sessions`, `users`, `accounts`, `transactions`, `ledger_entries`, `audit_events`) và bổ sung **4 bảng mới**:
+
+1. `consent_records`: `id`, `demo_session_id`, `purpose` (`PLANNING` | `MARKETING`), `granted` (bool), `updated_at`. (Kiểm soát quyền đọc lịch sử giao dịch theo `US1.01`).
+2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
+3. `user_category_rules`: *(Phục vụ Should Have S4)* `id`, `demo_session_id`, `match_account_number`, `amount_min_vnd`, `amount_max_vnd`, `day_of_month_approx`, `assigned_category`, `created_at` — ghi nhớ quy tắc người dùng đã bấm xác nhận 1 chạm.
+4. `financial_plans`: `id`, `demo_session_id`, `policy_version`, `risk_level_input`, `effective_risk_level`, `safe_surplus_vnd`, `goals_json`, `allocation_json`, `projection_json`, `status` (`DRAFT` | `EXECUTED`), `created_at`.
+
+### B. Cấu trúc chuẩn của `data/policy_config.yaml`
+```yaml
+version: "2026.11.v1"
+cashflow:
+  window_months: 3
+  volatility_threshold: 0.25         # Thu nhập lệch > 25% -> lấy chặn dưới Min
+  emergency_fund_months: 3
+  fixed_expense_warn_ratio: 0.60
+  var_expense_warn_ratio: 0.35
+  single_leak_warn_ratio: 0.15
+
+products:
+  TUI_THAN_TAI:
+    name: "Túi Thần Tài (MoMo)"
+    group: "LIQUIDITY"
+    annual_return: 0.040
+    max_drawdown_12m: 0.00
+    min_order_vnd: 10000
+    liquidity_days: 0
+  TIET_KIEM_NGAN:
+    name: "Tiết kiệm Online 1–3 tháng"
+    group: "SAVINGS_SHORT"
+    annual_return: 0.038
+    max_drawdown_12m: 0.00
+    min_order_vnd: 500000
+    liquidity_days: 1
+  TIET_KIEM_6M:
+    name: "Tiết kiệm Online 6–12 tháng"
+    group: "SAVINGS_MED"
+    annual_return: 0.055
+    max_drawdown_12m: 0.00
+    min_order_vnd: 500000
+    liquidity_days: 1
+  QUY_TRAI_PHIEU:
+    name: "Quỹ Trái phiếu mở (TCBF / DCIP)"
+    group: "BOND_FUND"
+    annual_return: 0.075
+    max_drawdown_12m: -0.02
+    min_order_vnd: 100000
+    liquidity_days: 3
+  QUY_CAN_BANG:
+    name: "Quỹ Cân bằng (VIBF)"
+    group: "BALANCED_FUND"
+    annual_return: 0.100
+    max_drawdown_12m: -0.12
+    min_order_vnd: 100000
+    liquidity_days: 3
+  QUY_CO_PHIEU:
+    name: "Quỹ Cổ phiếu mở (VESAF / DCDS)"
+    group: "EQUITY_FUND"
+    annual_return: 0.140
+    max_drawdown_12m: -0.28
+    min_order_vnd: 100000
+    liquidity_days: 3
+
+glide_path:
+  rebalance_when_months_left_lte: 12
+  target_safe_split:
+    TUI_THAN_TAI: 0.50
+    TIET_KIEM_6M: 0.50
+```
+
+---
+
+## 4. Thiết kế Chi tiết 5 Module Kỹ thuật Lõi (Code-ready)
+
+Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int` (VND)** ở tầng lưu trữ/giao dịch và làm tròn tiền góp hàng tháng theo bội số **100.000đ** (hoặc **50.000đ** với mục tiêu nhỏ).
+
+### Module 1: Cashflow Profiler (`app/services/cashflow_service.py`)
+* **Đầu vào:** Giao dịch từ `SandboxAdapter` trong cửa sổ $N = 3$ tháng (hoặc 6 tháng) + giao dịch vừa phát sinh mới.
+* **Thuật toán tính toán:**
+  1. **Phân loại 2 tầng:** Rule từ khóa nhanh $\rightarrow$ nếu mô tả mơ hồ/không dấu (`"CK NGUYEN VAN A"`, `"TT don SP29384"`), gom batch 1 lần gửi LLM Gateway để gắn nhãn semantic.
+  2. **Kiểm soát biến động thu nhập:**
+     $$\text{Volatility} = \frac{\max(I_m) - \min(I_m)}{\text{mean}(I_m)}$$
+     Nếu $\text{Volatility} > 0.25$ (Freelancer Persona C): đặt $I_{\text{stable}} = \min(I_m)$. Ngược lại: $I_{\text{stable}} = \text{mean}(I_m)$.
+  3. **Tính tiền nhàn rỗi an toàn:** $\text{Surplus}_m = I_{\text{stable}} - E_{\text{fixed}} - E_{\text{var}, m}$ và:
+     $$\text{SafeSurplus} = \max\left(0,\ \lfloor \min_{m}(\text{Surplus}_m) / 100{,}000 \rfloor \times 100{,}000\right)$$
+  4. **Phát hiện rò rỉ chi tiêu (Cashflow Leak Detection):** Nếu $\text{mean}(E_{c, m}) > 0.15 \times I_{\text{stable}}$ hoặc tổng chi biến đổi $> 0.35 \times I_{\text{stable}}$, đánh dấu `is_overspending = True` và tính `suggested_cut_vnd`.
+  5. **Xử lý giao dịch không nội dung / không rõ người nhận (Should Have S4):**
+     - *Self-Transfer Deduplication:* Khớp cặp giao dịch trừ ở TK ngân hàng và cộng đúng số tiền ở Ví MoMo trong $\pm 30$ phút $\rightarrow$ `INTERNAL_TRANSFER` (loại khỏi chi tiêu).
+     - *Recurring Cycle Detection:* Khoản không nội dung lặp lại cùng ngày ($\pm 3$ ngày) và cùng số tiền ($\pm 5\%$) qua $\ge 2$ tháng $\rightarrow$ gợi ý `EXPENSE_FIXED`.
+     - *Safe Uncategorized & 1-Tap Confirm:* Khoản $> 500{,}000$đ chưa rõ vẫn tính trừ vào chi tiêu để an toàn ngân sách, gắn `needs_review=True`, lấy tối đa 2–3 khoản lớn nhất hiện thẻ hỏi 1 chạm; khi user chọn xong thì lưu vào `user_category_rules`.
+
+### Module 2: Multi-Goal NLP Extractor (`app/services/goal_nlp_service.py`)
+1. Tiền xử lý câu nhập tự nhiên bằng `normalize_vi_financial_text(raw_text)` (từ `vi_financial_itn.py`).
+2. Gọi LLM Gateway với `Structured Output` trả về:
+   ```python
+   class ExtractedGoal(BaseModel):
+       title: str
+       target_amount_vnd: int | None
+       horizon_months: int | None
+       priority: Literal["HIGH", "MEDIUM", "LOW"]
+       goal_type: Literal["EMERGENCY", "PURCHASE", "TRAVEL", "HOUSE", "RETIREMENT", "GENERAL"]
+       is_estimated_by_ai: bool = False  # True nếu user nói mơ hồ ("đi Nhật 1 tuần") và AI ước lượng mức tham khảo
+
+   class GoalExtractionResult(BaseModel):
+       intent: Literal["CREATE_PLAN", "ADJUST_PLAN", "ASK_PRODUCT_QA", "OUT_OF_SCOPE_STOCK_PICK"]
+       goals: list[ExtractedGoal]
+       risk_hint: int | None
+       existing_savings_vnd: int = 0
+       shock_expense_vnd: int = 0        # VD: "tháng này lỡ tiêu lố 3 củ"
+       missing_clarification: str | None
+       quick_options: list[str] = []     # VD: ["6 tháng", "12 tháng", "24 tháng"]
+   ```
+3. **Kiểm tra tại Backend:** Nếu `intent == "OUT_OF_SCOPE_STOCK_PICK"` (hỏi mua mã HPG/FPT) $\rightarrow$ trả về ngay mẫu từ chối chuẩn Điều 72 Luật CK. Nếu thiếu biến số không thể tự ước lượng $\rightarrow$ trả về `status="NEEDS_CLARIFICATION"` kèm đúng 1 câu hỏi + `quick_options`.
+
+### Module 3: Quantitative Portfolio Solver & Glide-Path (`app/services/portfolio_solver.py`)
+1. **Kiểm tra Quỹ khẩn cấp & Khóa trần rủi ro:**
+   - $\text{EF}_{\text{target}} = 3 \times E_{\text{fixed}}$.
+   - Nếu số dư khả dụng $< \text{EF}_{\text{target}}$ và chưa bỏ qua $\rightarrow$ khóa trần `effective_risk = min(user_risk, 2)` và tự thêm mục tiêu ưu tiên #1 **"Quỹ khẩn cấp"** (100% vào `TUI_THAN_TAI`, trích trước 40% của `SafeSurplus` nếu có thêm mục tiêu khác).
+2. **Tính lãi suất kỳ vọng & Tiền góp hàng tháng (PMT):**
+   - Từ `(horizon_months, effective_risk)` trong `policy_config.yaml`, lấy vector tỷ trọng $(w_1, \dots, w_6)$.
+   - Nếu số tiền chia cho một sản phẩm nhỏ hơn `min_order_vnd` (VD: < 500k cho Tiết kiệm hoặc < 100k cho CCQ) $\rightarrow$ gộp phần nhỏ đó vào sản phẩm an toàn liền kề đạt ngưỡng để đảm bảo lệnh thực thi được trên thực tế!
+   - Lãi suất tháng danh mục: $r_k = \frac{\sum w_j \cdot R_j}{12}$.
+   - Số tiền góp mỗi tháng (có xét vốn sẵn $P_0 \ge 0$):
+     $$\text{PMT}_k = \frac{\max(0,\ \text{Target}_k - P_0(1+r_k)^{T_k}) \cdot r_k}{(1 + r_k)^{T_k} - 1}$$
+     Làm tròn lên bội số `100,000` VND.
+3. **Kiểm tra Khả thi & Giải bài toán ngược (3 phương án đánh đổi):**
+   - Nếu $\sum_k \text{PMT}_k \le \text{SafeSurplus}$ $\rightarrow$ `FEASIBLE`.
+   - Nếu $\sum_k \text{PMT}_k > \text{SafeSurplus}$ $\rightarrow$ `OVER_BUDGET`, Solver tự tính 3 phương án có số thật:
+     - **Option A (`EXTEND_HORIZON`):** Tìm $T'_k$ tối thiểu để $\text{PMT}(T'_k) \le \text{AvailableBudget}_k$.
+     - **Option B (`REDUCE_TARGET`):** Tính $\text{Target}'_k$ tối đa đạt được với đúng ngân sách hiện có.
+     - **Option C (`CUT_LEAKS`):** Chỉ đích danh nhóm rò rỉ từ Module 1 cần cắt đúng `gap = TotalPMT - SafeSurplus` (nếu tổng `suggested_cut_vnd >= gap`).
+4. **Chuỗi phóng chiếu & Stress Test / Glide-Path:**
+   - Sinh `projection_series` theo từng tháng $t = 0 \dots T_{\max}$ gồm `principal_vnd`, `expected_vnd`, `pessimistic_vnd` (dựa trên `weighted_drawdown = sum(w_j * max_drawdown_12m_j)`).
+   - `simulate_event(plan, "NEAR_MATURITY_6M")`: Tính chính xác số tiền cần chuyển từ `QUY_CO_PHIEU` / `QUY_CAN_BANG` sang `TUI_THAN_TAI` / `TIET_KIEM_6M` khi còn $\le 12$ tháng.
+   - `simulate_event(plan, "MARKET_DROP_20")`: Giả lập sụt -20% ở phần cổ phiếu, chứng minh bằng số liệu rằng Quỹ khẩn cấp và Trái phiếu giữ nguyên đệm an toàn, không bán tháo.
+
+### Module 4: Agentic Orchestration Loop (`app/services/agent_orchestrator.py`)
+Chạy trên **Amazon Bedrock AgentCore Runtime** (hoặc Gemini Function Calling) với **5 Tools**:
+1. `analyze_cashflow_and_leaks(session_id, shock_amount_vnd=0)`
+2. `estimate_and_solve_portfolio(session_id, goals, risk_level, skip_ef=False)`
+3. `negotiate_goal_tradeoffs(session_id, goals, priority_order, cut_leaks_vnd)`
+4. `prepare_execution_draft(session_id, plan_id)` *(tạo bản nháp, tuyệt đối không tự trừ tiền khi chưa có nút xác nhận của user)*
+5. `search_product_prospectus(product_ids, query)` *(RAG trên `data/knowledge/*.md`)*
+
+### Module 5: Sandbox Execution & Numeric Grounding (`app/services/execution_service.py`)
+* **Execution:** Mở transaction DB, đảm bảo các tài khoản giỏ đầu tư tồn tại trong `DemoSession`, gọi `LedgerService.execute_transfer` chuyển từng khoản tiền từ `Ví MoMo Sandbox` sang từng giỏ sản phẩm, cập nhật `financial_plans.status = "EXECUTED"`, ghi `AuditEvent`.
+* **Numeric Grounding Check:** Regex quét toàn bộ số tiền (`tr`, `triệu`, `đ`, `VND`) và `%` trong câu trả lời LLM; nếu có bất kỳ số liệu nào không khớp tập giá trị trong `SimulationResult` hoặc `policy_config.yaml` $\rightarrow$ tự động thay bằng mẫu câu chuẩn kèm bảng số liệu gốc từ Backend.
+
+---
+
+## 5. API Contract Đầy đủ (Chốt Ngày 25/11)
+
+Prefix: `/api/v1/planner`
+
+### 1. Phân tích Dòng tiền
+`POST /api/v1/planner/sessions/{session_id}/cashflow/analyze`
+```json
+// Request
+{
+  "persona_id": "minh_anh",
+  "consent_granted": true,
+  "override_transactions": []
+}
+// Response 200
+{
+  "session_id": "sess_01",
+  "income_stable_vnd": 13000000,
+  "expense_fixed_vnd": 5500000,
+  "expense_var_avg_vnd": 5500000,
+  "safe_surplus_vnd": 2000000,
+  "volatility_flag": false,
+  "emergency_fund": { "target_vnd": 16500000, "current_vnd": 0, "is_sufficient": false },
+  "leaks": [
+    { "category": "EXPENSE_SHOPPING", "monthly_avg_vnd": 2400000, "ratio": 0.185, "suggested_cut_vnd": 1000000 }
+  ],
+  "uncategorized_review_items": [
+    { "tx_id": "tx_99", "amount_vnd": 4000000, "date": "2026-11-12", "memo": "", "suggested_options": ["INTERNAL_TRANSFER", "ONE_OFF", "EXPENSE_FIXED"] }
+  ]
+}
+```
+
+### 2. Sinh Kế hoạch & Đàm phán bằng Ngôn ngữ Tự nhiên
+`POST /api/v1/planner/sessions/{session_id}/plan/generate`
+```json
+// Request
+{
+  "raw_text": "Để dành 45 củ mua xe máy trong 1 năm",
+  "risk_level": 3,
+  "skip_emergency_fund": false,
+  "monthly_budget_override_vnd": null
+}
+// Response 200
+{
+  "plan_id": "plan_01",
+  "status": "READY",
+  "effective_risk_level": 2,
+  "risk_cap_reason": "Khóa trần Mức 2 (Thận trọng) do chưa đủ Quỹ khẩn cấp 16.500.000đ",
+  "total_monthly_required_vnd": 3700000,
+  "safe_surplus_vnd": 2000000,
+  "feasibility": {
+    "status": "OVER_BUDGET",
+    "gap_vnd": 1700000,
+    "options": [
+      { "type": "EXTEND_HORIZON", "label": "Kéo dài kỳ hạn lên 22 tháng (góp 2.0tr/tháng)", "new_horizon_months": 22, "monthly_vnd": 2000000 },
+      { "type": "REDUCE_TARGET", "label": "Giảm mục tiêu xuống 24.500.000đ trong 12 tháng", "new_target_vnd": 24500000, "monthly_vnd": 2000000 },
+      { "type": "CUT_LEAKS", "label": "Cắt 1.700.000đ/tháng từ Mua sắm & Ăn ngoài", "cut_vnd": 1700000, "monthly_vnd": 3700000 }
+    ]
+  },
+  "allocations_by_product": [
+    { "product_id": "TUI_THAN_TAI", "name": "Túi Thần Tài (MoMo)", "monthly_vnd": 1000000, "ratio": 0.50, "annual_return": 0.04, "max_drawdown": 0.0 },
+    { "product_id": "TIET_KIEM_6M", "name": "Tiết kiệm Online 6–12 tháng", "monthly_vnd": 1000000, "ratio": 0.50, "annual_return": 0.055, "max_drawdown": 0.0 }
+  ],
+  "projection_series": [
+    { "month": 0, "principal_vnd": 0, "expected_vnd": 0, "pessimistic_vnd": 0 },
+    { "month": 12, "principal_vnd": 24000000, "expected_vnd": 24610000, "pessimistic_vnd": 24610000 }
+  ],
+  "ai_explanation": "..."
+}
+```
+
+### 3. Giả lập Biến cố Thị trường / Đáo hạn (Should Have S1)
+`POST /api/v1/planner/sessions/{session_id}/plan/{plan_id}/simulate-event`
+* **Request:** `{ "event_type": "MARKET_DROP_20" | "NEAR_MATURITY_6M" }`
+* **Response:** `{ "event_type": "...", "impact_vnd": ..., "emergency_fund_intact": true, "recommended_action": "REBALANCE_TO_SAFE" | "HOLD_AND_DCA", "rebalance_moves": [...], "explanation": "..." }`
+
+### 4. Thực thi Kỳ đầu tiên trên Sandbox Ledger
+`POST /api/v1/planner/sessions/{session_id}/plan/{plan_id}/execute`
+* **Request:** `{ "confirm": true }`
+* **Response:** `{ "status": "EXECUTED", "debited_wallet_vnd": 2000000, "new_wallet_balance_vnd": 11000000, "transactions": [...], "updated_buckets": [...] }`
+
+### 5. Giả lập Phát sinh Giao dịch Mới trên Lớp Sandbox
+`POST /api/v1/planner/sessions/{session_id}/sandbox/transactions/simulate`
+* **Request:** `{ "direction": "OUTFLOW", "amount_vnd": 3000000, "memo": "CK mua ve concert", "account_type": "EWALLET" }`
+* **Response:** `{ "transaction_id": "tx_new_01", "new_wallet_balance_vnd": 8000000, "updated_cashflow": {...}, "agent_alert": "Bạn vừa chi 3.000.000đ làm hụt tiền nhàn rỗi tháng này..." }`
+
+---
+
+## 6. Lịch Trình & Phân Công Chi Tiết Từng Ngày (25/11 → 03/12/2026)
+
+| Ngày | Mục tiêu chung | Dev A (Backend, Engines, AWS/Bedrock) | Dev B (Frontend, Charts, UX, Kiro) | Product / Business |
+| :--- | :--- | :--- | :--- | :--- |
+| **25/11 (Hôm nay)** | Chốt Stack & Contract | Mở rộng `Fintech-Sandbox-API`; thêm migration 4 bảng mới; tạo `policy_config.yaml`; viết `llm_gateway.py` (Bedrock + Gemini) & stub JSON cho 5 endpoints. | Khởi tạo `hoa-tieu-web` (Next.js 15 + Tailwind + shadcn/ui + Recharts); dựng layout 2 cột & `lib/api.ts` khớp 5 endpoints. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
+| **26/11** | Xong Engine Thu chi & Seed dữ liệu | Code `sandbox_adapter.py` + **Module 1 (`cashflow_service.py`)** + script seed 3–6 tháng giao dịch thật cho 3 Persona (kèm giao dịch không dấu & 2 ca S4). | Dựng màn hình **Bước 1 (Cashflow & Consent)**: chọn Persona, toggle đồng ý dữ liệu, biểu đồ cột thu/chi, thẻ rò rỉ chi tiêu, bảng sửa giao dịch. | Rà soát dữ liệu giao dịch seed + hoàn thiện số liệu chuẩn 50/30/20 có nguồn trích dẫn. |
+| **27/11** | Xong NLP & Bộ giải Toán học | Code `vi_financial_itn.py` + **Module 2 (`goal_nlp_service.py`)** + **Module 3 (`portfolio_solver.py`)**. Viết `pytest` kiểm tra công thức PMT, min_order và 3 phương án vượt sức. | Dựng **Bước 2 (Goal Chat)**: khung chat tiếng Việt tự nhiên, thẻ hỏi bù 1 câu kèm nút chọn nhanh, khảo sát 3 câu rủi ro & 3 nút phương án đánh đổi. | Chốt mẫu câu từ chối Điều 72 Luật CK + test 15 câu lệnh tiếng Việt mẫu (Golden Set). |
+| **28/11** | Xong Agent Loop & Thực thi Sandbox | Code **Module 4 (`agent_orchestrator.py` 5 Tools)** + **Module 5 (`execution_service.py` dùng `LedgerService.execute_transfer` + Numeric Grounding)** + endpoint giả lập giao dịch mới. | Dựng **Bước 3 & 4**: Biểu đồ tròn giỏ đầu tư, Biểu đồ vùng tăng trưởng vs kịch bản xấu, thanh trượt What-if, nút **1-Click Thực thi**, khung **Ví Sandbox & Giả lập giao dịch mới**. | Đối chiếu từng con số của Solver trên web với file Excel tính tay để đảm bảo sai số = 0. |
+| **29/11** | **CỘT MỐC ĐÓNG BĂNG MUST HAVE** | Ghép thông suốt End-to-End M1–M6; chạy đủ bộ Pytest + kiểm thử 15 câu Golden Set; kiểm tra reload giữ nguyên số dư DB. | Hoàn thiện UX chuyển trạng thái mượt, loading states, bảng hiển thị số dư Ví & các giỏ đầu tư sau thực thi. | **Nghiệm thu vòng 1** theo đủ 5 tiêu chí Acceptance Criteria (`01_PRODUCT_SCOPE_AND_SUCCESS.md`). |
+| **30/11** | Deploy AWS + Should Have (S1, S2, S4) | Code **Glide-path & Stress Test (S1)**, **RAG Markdown (`search_product_prospectus`, S2)**, **4 tầng giao dịch không nội dung (S4)**. Đóng gói Docker + deploy lên **AWS EC2 / App Runner + AgentCore Runtime**. | Thêm 2 nút **Stress Test Thị trường**, tab **Hỏi đáp Quỹ (có trích dẫn nguồn)**, thẻ **Xác nhận 1 chạm giao dịch không nội dung (S4)**; tích hợp Voice nếu dư thời gian. | Test trực tiếp trên URL AWS công khai với các ca hỏi khó và tình huống thị trường sập. |
+| **01/12** | Tối ưu Latency & UX Polish | Tối ưu prompt & caching để thời gian trả kết quả < 5 giây; kiểm soát chi phí AWS billing dashboard (< $15). | Polish giao diện theo tông màu MoMo, kiểm tra responsive màn hình thuyết trình 16:9 & laptop. | Hoàn thiện Slide (tối đa 10 trang PDF) kèm trích dẫn số liệu nghiên cứu thật. |
+| **02/12** | Đóng băng Code & Quay Video | Freeze code (chỉ sửa bug crash); hoàn thiện `README.md` (khai báo tài sản có sẵn `Fintech-Sandbox-API`, `voice-pay-mvp`, `vnstock`, Gipformer, Bedrock/Gemini theo Điều 28). | Hỗ trợ quay màn hình chạy trực tiếp trên Live URL AWS (không cắt ghép giả). | Quay & biên tập Video Demo (≤ 3 phút) + soạn file PDF hướng dẫn sử dụng (1 trang A4 có link). |
+| **03/12** | **NỘP BÀI** (Hạn 23:59:59) | Giám sát server AWS + DB backup sẵn sàng. | Đóng gói file `.zip` mã nguồn sạch (loại bỏ `.venv`, `node_modules`, `.env` chứa secret key). | Trưởng nhóm nộp đủ 4 thành phần lên `techday.momo.vn` trước **20:00**. |
+
+---
+
+## 7. Checklist Kiểm thử & Kiểm soát Rủi ro Kỹ thuật
+
+1. **Test bắt buộc bằng `pytest` (`tests/test_planner_solver.py`):**
+   - Test mục tiêu < 3 năm với `risk_level=5`: tỷ trọng `QUY_CO_PHIEU` bắt buộc = `0%`.
+   - Test chưa có Quỹ khẩn cấp: `effective_risk_level` bị khóa ở `<= 2`.
+   - Test làm tròn `min_order_vnd`: không có giỏ nào nhận số tiền nhỏ hơn mức mua tối thiểu của quỹ.
+   - Test Freelancer (`Volatility > 25%`): sử dụng thu nhập tháng thấp nhất.
+   - Test `Numeric Grounding Check`: LLM trả về con số giả mạo phải bị chặn và thay bằng số liệu chuẩn.
+2. **An toàn Bảo mật & Chi phí AWS ($20):**
+   - Tuyệt đối không commit AWS Access Key / Gemini API Key vào file `.zip` nộp bài (chỉ để `.env.example`).
+   - Giới hạn max tokens đầu ra (`max_tokens=1200`) và dùng `Claude 3.5 Haiku` cho các tác vụ phân loại nhanh để tiết kiệm credit AWS, dành `Sonnet` cho Agent Orchestrator chính.
+3. **Tuân thủ Thể lệ ([the-le-cuoc-thi.pdf](../the-le-cuoc-thi.pdf)):**
+   - **Điều 12 & 28:** Ghi rõ mục *"Tài sản có sẵn & Công cụ sử dụng"* trong `README.md` (`Fintech-Sandbox-API`, `voice-pay-mvp`, `vnstock`, Next.js, Recharts, Amazon Bedrock / Gemini).
+   - **Điều 10:** Giữ nguyên trạng thái Live URL và mã nguồn sau 23:59:59 ngày 03/12/2026 để Ban Giám khảo chấm điểm.
