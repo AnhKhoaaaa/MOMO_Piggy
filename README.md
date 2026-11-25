@@ -59,13 +59,14 @@ docker compose up --build
 
 ---
 
-## Quy trình làm việc Song song (2 Dev + Product)
+## Quy trình làm việc Song song (2 Dev Backend/AI + Product đề xuất UI sau)
 
-1. **Contract-First:** Chốt JSON Contract tại [`docs/03_DEV_IMPLEMENTATION_PLAN.md`](docs/03_DEV_IMPLEMENTATION_PLAN.md). Dev A giữ API chạy trả stub JSON ngay ngày đầu để Dev B ghép giao diện song song bằng switch `NEXT_PUBLIC_USE_MOCK=false|true`.
-2. **Quy ước Git Branch & PR:**
-   - Dev A (Backend / AI / AWS): tạo nhánh `feat/be-<ten-tinh-nang>`.
-   - Dev B (Frontend / Charts / UX): tạo nhánh `feat/fe-<ten-tinh-nang>`.
-   - Theo dõi tiến độ qua **GitHub Issues** (`dev-a`, `dev-b`, `product`). Mọi Pull Request vào `main` bắt buộc phải **xanh CI (`pytest -v`)** và có test đi kèm cho logic mới.
+1. **Tách đôi Core Backend vs AI/AWS & Test bằng Simple UI trước:**
+   - **Dev A (Core Backend, DB, Solver):** `feat/core-<ten-tinh-nang>` — giữ 6 bảng DB, `policy_config.yaml`, `cashflow_service.py`, `portfolio_solver.py`, `execution_service.py` và Simple Test UI (25–29/11).
+   - **Dev B (AI, NLP, Memory, RAG, AWS):** `feat/ai-<ten-tinh-nang>` — `llm_gateway.py` (Bedrock + Gemini), `goal_nlp_service.py`, `agent_orchestrator.py` (5 Tools + 3-Tier Memory), `Numeric Grounding Check` và Deploy AWS/AgentCore.
+   - **UI chính thức (`feat/ui-*`):** Chỉ hoàn thiện sau khi Product đề xuất Wireframe/UI/UX (chậm nhất 28/11) và các tính năng Must Have đã chạy ổn định trên Simple Test UI.
+2. **Quy tắc Pull Request:**
+   - Mọi đầu việc theo dõi qua **GitHub Issues** (`dev-a`, `dev-b`, `product`). Mọi PR vào `main` bắt buộc phải **xanh CI (`pytest -v`)** và có unit test đi kèm cho module mới.
 
 ---
 
