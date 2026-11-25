@@ -1,0 +1,152 @@
+{
+  "manual_cashflow_request": {
+    "consent_granted": false,
+    "manual_cashflow": {
+      "income_stable_vnd": 13000000,
+      "expense_fixed_vnd": 5500000,
+      "expense_var_avg_vnd": 5500000
+    }
+  },
+  "cashflow": {
+    "session_id": "sess_01",
+    "source": "SANDBOX",
+    "income_stable_vnd": 13000000,
+    "expense_fixed_vnd": 5500000,
+    "expense_var_avg_vnd": 5500000,
+    "safe_surplus_vnd": 2000000,
+    "volatility_flag": false,
+    "emergency_fund": {"target_vnd": 16500000, "current_vnd": 16500000, "is_sufficient": true},
+    "leaks": [],
+    "uncategorized_review_items": [
+      {"tx_id": "tx_99", "amount_vnd": 700000, "date": "2026-11-12", "memo": "", "suggested_options": ["INTERNAL_TRANSFER", "EXPENSE_ONEOFF", "EXPENSE_FIXED"]}
+    ]
+  },
+  "goal_extraction": {
+    "intent": "CREATE_PLAN",
+    "goals": [
+      {"title": "Mua bàn học", "target_amount_vnd": 2000000, "horizon_months": 1, "priority": "MEDIUM", "goal_type": "PURCHASE"}
+    ],
+    "existing_savings_vnd": 0,
+    "shock_expense_vnd": 0
+  },
+  "plan_ready": {
+    "status": "READY",
+    "plan_id": "plan_01",
+    "policy_version": "2026.11.v1",
+    "effective_risk_level": 2,
+    "total_monthly_required_vnd": 2000000,
+    "safe_surplus_vnd": 2000000,
+    "feasibility": {"status": "FEASIBLE", "gap_vnd": 0, "options": []},
+    "allocations_by_product": [
+      {"product_id": "TUI_THAN_TAI", "name": "Túi Thần Tài (MoMo)", "monthly_vnd": 1000000, "ratio": 0.5, "annual_return": 0.04, "max_drawdown_12m": 0.0, "liquidity_days": 0},
+      {"product_id": "TIET_KIEM_NGAN", "name": "Tiết kiệm Online 1–3 tháng", "monthly_vnd": 1000000, "ratio": 0.5, "annual_return": 0.038, "max_drawdown_12m": 0.0, "liquidity_days": 1}
+    ],
+    "projection_series": [
+      {"month": 0, "principal_vnd": 0, "expected_vnd": 0, "pessimistic_vnd": 0},
+      {"month": 1, "principal_vnd": 2000000, "expected_vnd": 2000000, "pessimistic_vnd": 2000000}
+    ],
+    "goal_results": [{"goal_id": "goal_01", "expected_completion_month": 1}],
+    "execution_draft": {
+      "draft_id": "draft_01",
+      "plan_id": "plan_01",
+      "plan_version": 1,
+      "transfers": [
+        {"product_id": "TUI_THAN_TAI", "amount_vnd": 1000000},
+        {"product_id": "TIET_KIEM_NGAN", "amount_vnd": 1000000}
+      ],
+      "total_vnd": 2000000,
+      "requires_user_confirm": true
+    },
+    "ai_explanation": "Góp 2 triệu đồng trong tháng này cho mục tiêu mua bàn học."
+  },
+  "over_budget": {
+    "status": "OVER_BUDGET",
+    "gap_vnd": 1700000,
+    "options": [
+      {"type": "EXTEND_HORIZON", "label": "Kéo dài kỳ hạn lên 22 tháng", "goal_id": "goal_02", "new_horizon_months": 22, "monthly_vnd": 2000000},
+      {"type": "REDUCE_TARGET", "label": "Giảm mục tiêu xuống 24.500.000 đồng", "goal_id": "goal_02", "new_target_vnd": 24500000, "monthly_vnd": 2000000},
+      {"type": "CUT_LEAKS", "label": "Khoản có thể cắt còn thiếu 700.000 đồng/tháng", "available": false, "cut_vnd": 1000000, "monthly_vnd": 3700000, "cuts": [{"category": "EXPENSE_SHOPPING", "amount_vnd": 1000000}]}
+    ]
+  },
+  "clarification": {
+    "status": "NEEDS_CLARIFICATION",
+    "clarification_question": "Bạn muốn hoàn thành mục tiêu trong bao lâu?",
+    "quick_options": ["6 tháng", "12 tháng", "24 tháng"]
+  },
+  "refusal": {
+    "status": "OUT_OF_SCOPE_REJECTED",
+    "refusal_reason": "GUARANTEED_RETURN",
+    "ai_explanation": "Lợi nhuận thực tế của quỹ có thể thay đổi theo thị trường."
+  },
+  "plan_memory": {
+    "plan_id": "plan_01",
+    "version": 1,
+    "is_active": true,
+    "parent_plan_id": null,
+    "change_reason": null,
+    "v1_original_summary": "Mua bàn học trong tháng này.",
+    "active_goals": [
+      {"goal_id": "goal_01", "title": "Mua bàn học", "target_amount_vnd": 2000000, "horizon_months": 1, "goal_type": "PURCHASE", "initial_saved_vnd": 0}
+    ]
+  },
+  "execution_request": {"draft_id": "draft_01", "confirm": true},
+  "execution_result": {
+    "status": "EXECUTED",
+    "debited_wallet_vnd": 2000000,
+    "new_wallet_balance_vnd": 11000000,
+    "transactions": [
+      {"transaction_id": "tx_01", "product_id": "TUI_THAN_TAI", "amount_vnd": 1000000},
+      {"transaction_id": "tx_02", "product_id": "TIET_KIEM_NGAN", "amount_vnd": 1000000}
+    ],
+    "updated_buckets": [
+      {"product_id": "TUI_THAN_TAI", "balance_vnd": 1000000},
+      {"product_id": "TIET_KIEM_NGAN", "balance_vnd": 1000000}
+    ]
+  },
+  "state_after_reload": {
+    "session_id": "sess_01",
+    "wallet_balance_vnd": 11000000,
+    "buckets": [
+      {"product_id": "TUI_THAN_TAI", "balance_vnd": 1000000},
+      {"product_id": "TIET_KIEM_NGAN", "balance_vnd": 1000000}
+    ],
+    "active_plan": {
+      "plan_id": "plan_01",
+      "version": 1,
+      "status": "EXECUTED",
+      "progress_ratio": 1.0,
+      "simulation": {
+        "policy_version": "2026.11.v1",
+        "effective_risk_level": 2,
+        "total_monthly_required_vnd": 2000000,
+        "safe_surplus_vnd": 2000000,
+        "feasibility": {"status": "FEASIBLE", "gap_vnd": 0, "options": []},
+        "allocations_by_product": [
+          {"product_id": "TUI_THAN_TAI", "name": "Túi Thần Tài (MoMo)", "monthly_vnd": 1000000, "ratio": 0.5, "annual_return": 0.04, "max_drawdown_12m": 0.0, "liquidity_days": 0},
+          {"product_id": "TIET_KIEM_NGAN", "name": "Tiết kiệm Online 1–3 tháng", "monthly_vnd": 1000000, "ratio": 0.5, "annual_return": 0.038, "max_drawdown_12m": 0.0, "liquidity_days": 1}
+        ],
+        "projection_series": [
+          {"month": 0, "principal_vnd": 0, "expected_vnd": 0, "pessimistic_vnd": 0},
+          {"month": 1, "principal_vnd": 2000000, "expected_vnd": 2000000, "pessimistic_vnd": 2000000}
+        ],
+        "goal_results": [{"goal_id": "goal_01", "expected_completion_month": 1}]
+      }
+    }
+  },
+  "simulated_transaction": {
+    "transaction_id": "tx_new_01",
+    "new_wallet_balance_vnd": 8000000,
+    "updated_cashflow": {
+      "session_id": "sess_01",
+      "source": "SANDBOX",
+      "income_stable_vnd": 13000000,
+      "expense_fixed_vnd": 5500000,
+      "expense_var_avg_vnd": 8500000,
+      "safe_surplus_vnd": 0,
+      "volatility_flag": false,
+      "emergency_fund": {"target_vnd": 16500000, "current_vnd": 16500000, "is_sufficient": true},
+      "leaks": []
+    },
+    "agent_alert": {"message": "Giao dịch mới đã được tính vào dòng tiền cập nhật."}
+  }
+}
