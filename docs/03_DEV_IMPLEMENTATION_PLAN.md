@@ -353,7 +353,38 @@ Prefix: `/api/v1/planner`
 
 ---
 
-## 7. Checklist Kiểm thử & Kiểm soát Rủi ro Kỹ thuật
+## 7. Quy trình 2 Dev Làm việc Song song & Quy định Viết Test Bắt buộc
+
+### A. Cơ chế để Dev A & Dev B làm song song không chờ nhau
+1. **Contract-First + Stub Server ngay Ngày 1:**
+   - Dev A deploy trước **5 stub endpoints** trả JSON mẫu chuẩn theo Mục 5 (chưa cần logic DB thật) lên nhánh `main` ngay ngày **25/11**.
+   - Dev B dựng `frontend/src/lib/api.ts` với biến `NEXT_PUBLIC_USE_MOCK=true|false`: ngày đầu có thể phát triển UI độc lập trên JSON mẫu, sau đó tắt mock để gọi thẳng FastAPI thật theo từng màn hình xong.
+2. **Quy ước Git Branch, Issues & Pull Request:**
+   - Mọi đầu việc đều gắn với **GitHub Issues** (`dev-a`, `dev-b`, `product`).
+   - Nhánh Dev A: `feat/be-<mo-ta>` (VD: `feat/be-cashflow-profiler`, `feat/be-portfolio-solver`).
+   - Nhánh Dev B: `feat/fe-<mo-ta>` (VD: `feat/fe-cashflow-dashboard`, `feat/fe-charts-sandbox`).
+   - **Quy tắc Merge vào `main`:** Bắt buộc tạo Pull Request, tham chiếu `Closes #<issue_id>`, và **GitHub Actions CI (`pytest -v` + Frontend build) phải PASS 100%** mới được merge. Không push code trực tiếp làm gãy nhánh `main`.
+
+### B. Quy định Viết Test Bắt buộc theo từng Module (CI Gate)
+Mỗi PR Backend của Dev A **bắt buộc phải kèm unit/integration test mới tương ứng** trong `backend/tests/` (chạy không cần internet hay API key thật nhờ mock LLM Gateway):
+
+| Module / File Code | File Test Bắt buộc | Các ca kiểm thử tối thiểu phải có |
+| :--- | :--- | :--- |
+| `data/policy_config.yaml` + `app/main.py` | `tests/test_planner_solver.py` | `/health` trả `200 OK`; đủ 6 sản phẩm với `min_order_vnd > 0`; kỳ hạn `< 3 năm` tuyệt đối `0%` cổ phiếu. |
+| `app/services/cashflow_service.py` (Module 1 + S4) | `tests/test_cashflow_service.py` | Freelancer (`Volatility > 25%`) dùng chặn dưới `min(I_m)`; phát hiện rò rỉ chi tiêu `> 15%`/`> 35%`; lọc chuyển nội bộ không tính trùng (S4); giao dịch không nội dung `> 500k` gắn `needs_review=True`. |
+| `app/services/goal_nlp_service.py` (Module 2) | `tests/test_goal_nlp.py` | Chuẩn hóa tiếng lóng (`45 củ`, `5 lốp`, `1 năm rưỡi`); thiếu biến số trả `NEEDS_CLARIFICATION` + `quick_options`; hỏi mã cổ phiếu (`HPG`, `FPT`) trả `OUT_OF_SCOPE_REJECTED` (mock LLM). |
+| `app/services/portfolio_solver.py` (Module 3 + S1) | `tests/test_planner_solver.py` | Chưa đủ Quỹ khẩn cấp bị khóa trần `effective_risk_level <= 2`; không giỏ nào nhỏ hơn `min_order_vnd`; `OVER_BUDGET` sinh đủ 3 phương án (`EXTEND_HORIZON`, `REDUCE_TARGET`, `CUT_LEAKS`); `Surplus <= 0` không gợi ý đầu tư rủi ro; `NEAR_MATURITY_6M` sinh lệnh chuyển về nguồn an toàn. |
+| `app/services/agent_orchestrator.py` & `execution_service.py` (Module 4 & 5) | `tests/test_agent_and_execution.py` | Mock Bedrock/Gemini gọi đúng Tool sequence; Memory Tầng 1 tạo `v1` $\rightarrow$ `v2` giữ nguyên `v1`; `Numeric Grounding Check` chặn con số AI bịa đặt; `execute_plan` trừ đúng số dư Ví Sandbox và giữ trạng thái sau reload. |
+
+*Lệnh chạy kiểm thử local trước khi tạo PR:*
+```powershell
+cd backend
+pytest -v --tb=short
+```
+
+---
+
+## 8. Checklist Kiểm thử cuối & Kiểm soát Rủi ro Kỹ thuật
 
 1. **Test bắt buộc bằng `pytest` (`tests/test_planner_solver.py`):**
    - Test mục tiêu < 3 năm với `risk_level=5`: tỷ trọng `QUY_CO_PHIEU` bắt buộc = `0%`.
