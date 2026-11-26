@@ -57,6 +57,9 @@ def _bedrock_schema(schema: dict) -> dict:
     """Adapt the Pydantic schema to Bedrock. Local validation still checks all constraints."""
     def visit(node: dict) -> dict:
         output = {key: value for key, value in node.items() if key not in UNSUPPORTED_BEDROCK_KEYS}
+        if "oneOf" in output:
+            output["anyOf"] = output.pop("oneOf")
+            output.pop("discriminator", None)
         for key in ("properties", "$defs"):
             if key in output:
                 output[key] = {name: visit(value) for name, value in output[key].items()}

@@ -312,6 +312,97 @@ Các giới hạn cần ghi khi review và nghiệm thu
    - `simulate_event(plan, "MARKET_DROP_20")`: Giả lập sụt -20% ở phần cổ phiếu, chứng minh bằng số liệu rằng Quỹ khẩn cấp và Trái phiếu giữ nguyên đệm an toàn, không bán tháo.
 
 ### Module 4: Agentic Orchestration Loop & 3-Tier Memory (`app/services/agent_orchestrator.py`)
+
+#### Triển khai #7 trên nhánh AI
+
+`AgentOrchestrator` nhận các service qua `planner_contracts.py` để chạy bằng
+mock trong lúc Core được review. `generate(session_id, request)` gọi Goal NLP,
+đưa trạng thái kế hoạch, lịch sử chat và câu hỏi đang chờ vào context, rồi dùng
+`AgentDecision` cho model chọn một tool mỗi vòng. Python kiểm tra thứ tự và
+tham số trước khi gọi service. Tối đa bốn tool mỗi lượt, timeout mặc định 5 giây
+cho toàn bộ lượt. Kết quả `AgentTurnResult` gồm response theo contract,
+`tools_used` và draft nếu đã được cho phép tạo.
+
+- Lượt đầu đủ dữ liệu tạo kế hoạch. Sửa kế hoạch đang có mặc định trả
+  `PREVIEW`. Caller chỉ truyền `apply_changes=True` sau xác nhận của UI để
+  lưu bản mới bằng `expected_active_plan_id`. LLM không cấp quyền này.
+- `allow_draft=True` là quyền tạo draft từ caller. Agent chỉ cho phép draft khi
+  kế hoạch đã lưu, khả thi và mức góp dương, đồng thời kiểm tra session và version
+  của draft. Tool thực thi trừ tiền nằm ngoài danh sách tool của Agent.
+- Khi xếp lại ưu tiên, Agent yêu cầu đủ mỗi goal ID đúng một lần. Với từ hai
+  mục tiêu, thứ tự được ánh xạ thành mức Solver sử dụng: đầu `HIGH`, cuối
+  `LOW`, các mục giữa `MEDIUM`. Một mục tiêu giữ mức hiện có. Cắt chi tiêu chỉ
+  được mô phỏng trong giới hạn rò rỉ đã phát hiện và luôn trả preview. Khi chi
+  tiêu thực tế thay đổi, phân tích lại cashflow trước khi áp dụng.
+- `clarification_id` phải khớp câu hỏi đang chờ của session. Giữ request gốc,
+  dữ liệu đã trích xuất, mức rủi ro và ngân sách qua lượt trả lời. Mức tiền AI
+  đề xuất chỉ hết trạng thái ước lượng khi người dùng xác nhận.
+- Context trạng thái kế hoạch giới hạn dưới 500 byte UTF-8, dùng làm bản tóm
+  tắt nhỏ. Dữ liệu gốc trong `v1_original_summary` được cung cấp đầy đủ ở
+  `original_plan` cho cả NLP và bộ chọn tool. Toàn bộ mục tiêu typed được đọc
+  riêng từ Memory để giữ số tiền và ID. Chat nạp tối đa 10 tin nhắn, phần rời
+  cửa sổ được tổng hợp thành sự kiện tối đa 150 từ. Sự kiện từ response có cấu
+  trúc giữ trạng thái, plan ID, mức góp và rủi ro; không cắt giữa JSON hoặc nối
+  số liệu từ các quyết định khác nhau.
+- Với kế hoạch đang active, NLP dùng schema nội bộ `ContextualGoalExtraction`
+  có `goal_id` và `changed_fields`. Backend giữ toàn bộ danh sách mục tiêu,
+  chỉ áp dụng trường đã chỉ định của mục tiêu được tham chiếu. Đổi tên vẫn giữ
+  ID, trường tiền sẵn và ưu tiên được giữ khi người dùng chưa yêu cầu sửa.
+  Nếu thiếu ID, chỉ dùng tên khi có đúng một mục tiêu khớp. ID lạ, tên đổi hoặc
+  tên trùng cần hỏi lại trước khi gọi Solver. Thêm/xóa mục tiêu trong kế hoạch
+  active cần contract riêng, hiện không áp dụng ngầm qua danh sách NLP trả về.
+- `search_product_prospectus` hiện trả `PRODUCT_QA_UNAVAILABLE`; nội dung RAG
+  thực hiện ở #9. Phần trả lời số liệu hiện dùng template từ Solver, bộ Grounding
+  đầy đủ và đánh giá Golden Set thuộc #8.
+
+Caller chịu trách nhiệm transaction DB cho cả lượt. Chỉ commit khi Agent hoàn
+tất; rollback khi timeout, lỗi service hoặc xung đột phiên bản. Các dịch vụ Core
+ở PR #18 hỗ trợ giao diện này. Khi chưa merge Core, test SQLite tương ứng được
+skip trên nhánh AI và có thể chạy bằng checkout tạm ghép với nhánh Core.
+`/plan/generate` hiện còn chờ wiring Core–Agent, chưa thể nghiệm thu qua HTTP.
+
+Smoke test Agent bằng Gemini thật đã gặp timeout ở ngân sách mặc định 5 giây,
+và một lần kiểm tra chẩn đoán gặp 503. Vì vậy chưa xác nhận được độ trễ hoặc
+toàn bộ vòng tool chọn bởi model thật. Cần giảm số lượt inference hoặc tối ưu
+model/prompt khi ghép #8; timeout có kiểm soát vẫn cần được ánh xạ thành thông
+báo thử lại ở API. Bedrock vẫn cần smoke test sau khi đăng nhập AWS.
+
+**Kết quả kiểm tra trước khi push #7**
+
+- Nhánh AI đạt 111 test, skip một module do thiếu Core MemoryStore. Khi ghép
+  Core `826f4b4`, toàn bộ 247 test backend đạt. Ca hồi quy dùng quyết định
+  model giả lập và Solver thật. Với hai mục tiêu cùng số tiền và kỳ hạn, ngân
+  sách 1.000.000 VND/tháng, ban đầu mỗi mục tiêu nhận 500.000 VND. Sau khi
+  ưu tiên đi Nhật, Solver cấp 750.000 VND cho đi Nhật và 250.000 VND cho mua xe.
+- **Pipeline** cần đo thời gian NLP và từng lần chọn tool để xác định bước
+  gây timeout, sau đó chạy trọn lượt với deadline 5 giây. Test lại qua HTTP
+  sau khi nối route và gọi tool tra cứu với tài liệu thật khi #9 sẵn sàng.
+- **Memory** đã kiểm tra giới hạn 499 byte của gói tóm tắt. Nếu ngân sách
+  500 token tính cả mục tiêu và kế hoạch gốc gửi riêng, cần đo tổng trên
+  payload thực tế với tokenizer của model và kế hoạch nhiều mục tiêu.
+- **Model** cần chạy bộ câu có đáp án trên Gemini và Bedrock, chấm intent,
+  mục tiêu, trường sửa và chuỗi tool. Ghi riêng tỷ lệ hoàn thành trong 5 giây.
+
+Kiểm chứng sau sửa lỗi đa mục tiêu
+
+- Test offline kiểm tra sửa một mục tiêu vẫn giữ mục tiêu còn lại, đổi tên giữ ID,
+  ID lạ và tên trùng bị hỏi lại, dữ liệu gốc tới được model, và summary giữ các
+  quyết định có cấu trúc.
+- Khi ghép với Core ở commit `826f4b4`, test SQLite thực sự lưu `v1`, chỉnh một
+  trong hai mục tiêu thành `v2`, đóng rồi mở DB để kiểm tra ID, mục tiêu còn lại
+  và dữ liệu gốc. Test thứ hai giả lập model lỗi sau khi draft đã được tạo và
+  rollback cả lượt, xác nhận không lưu kế hoạch/draft dở dang và ví giữ đúng số dư.
+- Gemini thật đã trả đúng ID `travel`, tên mới và kỳ hạn 36 tháng, cùng
+  `changed_fields=["title", "horizon_months"]` trong một smoke test NLP.
+  Lượt thử cả Agent và Core vẫn gặp timeout ở một request model, kể cả khi nới
+  ngân sách tổng lên 20 giây để chẩn đoán. Chưa có tỷ lệ chính xác của vòng
+  điều phối bằng model thật.
+- Test bằng output model giả lập xác nhận hành vi Python/Solver/DB khi nhận
+  từng quyết định, bao gồm lỗi provider. Đánh giá model cần chạy cùng một bộ câu
+  có đáp án về intent, goal ID, trường thay đổi, thứ tự tool và tham số. Khi API
+  lỗi, ghi là lỗi khả dụng, không tính lượt đó thành dự đoán đúng hoặc sai.
+  Báo riêng tỷ lệ khả dụng và tỷ lệ đúng trên các lượt thực sự có response.
+
 Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộc S2. Gateway gọi Bedrock hoặc Gemini.
 1. `analyze_cashflow_and_leaks(session_id, shock_amount_vnd=0)`
 2. `estimate_and_solve_portfolio(session_id, goals, risk_level, skip_ef=False)`

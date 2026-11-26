@@ -54,6 +54,7 @@ async def test_goal_extraction_uses_the_shared_model_and_normalized_input(gatewa
     assert json.loads(kwargs["prompt"]) == {
         "reference_date": "2026-11-26",
         "user_message": "Để dành 45000000 VND mua xe máy trong 12 tháng",
+        "context": None,
     }
 
 
@@ -223,3 +224,67 @@ async def test_tuition_estimate_requires_confirmation_and_preserves_horizon(gate
     assert result.quick_options == ["100.000.000 VND", "Nhập số tiền khác"]
     assert result.clarification_question.count("?") == 1
     assert "giả định" in result.clarification_question
+
+
+async def test_confirmed_estimate_is_not_asked_again(gateway: AsyncMock) -> None:
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN",
+        goals=[{"title":"Học thạc sĩ", "target_amount_vnd":100000000, "horizon_months":24}],
+    )
+    result = await GoalNLPService(gateway).analyze(
+        PlanGenerateRequest(raw_text="đồng ý"),
+        context={
+            "pending_clarification": {
+                "original_request": {"raw_text":"Học thạc sĩ trong 2 năm"},
+            },
+            "confirmed_amounts": [100000000],
+        },
+    )
+    assert isinstance(result, GoalExtractionResult)
+    assert result.goals[0].is_estimated_by_ai is False
+
+
+async def test_unstated_adjustment_amount_requires_confirmation(gateway: AsyncMock) -> None:
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="ADJUST_PLAN",
+        goals=[{"title":"Đi Nhật", "target_amount_vnd":80000000, "horizon_months":24}],
+    )
+    result = await GoalNLPService(gateway).analyze(
+        PlanGenerateRequest(raw_text="Tăng ngân sách đi Nhật giúp mình"),
+        context={"active_goals":[{"title":"Đi Nhật", "target_amount_vnd":40000000}]},
+    )
+    assert isinstance(result, PendingClarification)
+    assert result.extraction.goals[0].is_estimated_by_ai
+
+
+async def test_contextual_extraction_uses_ids_and_explicit_changed_fields(gateway: AsyncMock) -> None:
+    from app.services.goal_nlp_service import ContextualGoalExtraction
+    gateway.generate_structured.return_value = ContextualGoalExtraction(
+        intent="ADJUST_PLAN", goals=[{
+            "goal_id":"travel", "title":"Du lịch Nhật Bản", "horizon_months":36,
+            "changed_fields":["title","horizon_months"],
+        }],
+    )
+    result = await GoalNLPService(gateway).analyze(
+        PlanGenerateRequest(raw_text="Đổi tên mục tiêu đi Nhật, kéo dài lên 3 năm"),
+        context={"active_goals":[{
+            "goal_id":"travel", "title":"Đi Nhật",
+            "target_amount_vnd":40000000, "horizon_months":24,
+        }]},
+    )
+    assert result.goals[0].goal_id == "travel"
+    assert gateway.generate_structured.call_args.kwargs["response_model"] is ContextualGoalExtraction
+
+
+async def test_ambiguous_adjustment_preserves_model_clarification(gateway: AsyncMock) -> None:
+    from app.services.goal_nlp_service import ContextualGoalExtraction
+    gateway.generate_structured.return_value = ContextualGoalExtraction(
+        intent="ADJUST_PLAN", missing_clarification="Bạn muốn sửa mục tiêu nào?",
+        quick_options=["Đi Nhật (a)", "Đi Nhật (b)"],
+    )
+    result = await GoalNLPService(gateway).analyze(
+        PlanGenerateRequest(raw_text="Đổi kỳ hạn chuyến đi"),
+        context={"active_goals":[{"goal_id":"a","title":"Đi Nhật"}]},
+    )
+    assert isinstance(result, PendingClarification)
+    assert result.quick_options == ["Đi Nhật (a)", "Đi Nhật (b)"]

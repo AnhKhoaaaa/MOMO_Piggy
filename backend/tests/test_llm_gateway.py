@@ -191,3 +191,14 @@ async def test_interactions_http_errors_are_converted_to_gateway_errors(
     with pytest.raises(LLMGatewayError, match=f"gemini: HTTP {status_code}") as failure:
         await generate(gateway)
     assert "Provider detail" not in str(failure.value)
+
+
+def test_bedrock_tool_decision_schema_uses_supported_union():
+    from app.services.agent_orchestrator import AgentDecision
+    from app.services.llm_gateway import _bedrock_schema
+
+    schema = _bedrock_schema(AgentDecision.model_json_schema())
+    action = schema["properties"]["action"]
+    assert "anyOf" in action and "oneOf" not in action
+    assert "discriminator" not in action
+    assert schema["$defs"]["NegotiateTradeoffs"]["additionalProperties"] is False
