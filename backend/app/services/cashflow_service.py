@@ -122,11 +122,18 @@ class CashflowService:
         unit = cfg.rounding_unit_vnd
         if manual is not None:
             values = ManualCashflowInput.model_validate(manual)
+            persisted_shock = (
+                consent.configuration_json.get("manual_shock_vnd", 0)
+                if consent.configuration_json.get("manual_adjustment_month")
+                == month_start(self.today).isoformat()
+                else 0
+            )
             safe = max(
                 0,
                 values.income_stable_vnd
                 - values.expense_fixed_vnd
                 - values.expense_var_avg_vnd
+                - persisted_shock
                 - shock_amount_vnd,
             )
             target = cfg.emergency_fund_months * values.expense_fixed_vnd
@@ -281,6 +288,29 @@ class CashflowService:
             .where(UserCategoryRule.demo_session_id == session_id)
             .order_by(UserCategoryRule.created_at.desc(), UserCategoryRule.id)
         ).all()
+        groups = defaultdict(list)
+        for observed in rows:
+            if (
+                observed.direction == "OUTFLOW"
+                and observed.memo.strip()
+                and not observed.internal
+            ):
+                groups[(observed.counterparty_number, normalize(observed.memo))].append(
+                    observed
+                )
+
+        def recurring(row):
+            if row.direction != "OUTFLOW" or not row.memo.strip():
+                return False
+            matches = groups[(row.counterparty_number, normalize(row.memo))]
+            months = {
+                month_start(item.date)
+                for item in matches
+                if abs(item.date.day - row.date.day) <= 3
+                and abs(item.amount_vnd - row.amount_vnd) * 100 <= row.amount_vnd * 5
+            }
+            return len(months) >= 2
+
         labels, unknown = {}, []
         for row in rows:
             category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
@@ -288,6 +318,12 @@ class CashflowService:
                 category, confidence = CashflowCategory.INTERNAL_TRANSFER, 1.0
             elif (meta := existing.get(row.tx_id)) is not None:
                 category, confidence = CashflowCategory(meta.category), meta.confidence
+                if (
+                    category == CashflowCategory.UNCATEGORIZED
+                    and not meta.user_overridden
+                    and recurring(row)
+                ):
+                    category, confidence = CashflowCategory.EXPENSE_FIXED, 1.0
             else:
                 for rule in rules:
                     if (
@@ -336,6 +372,8 @@ class CashflowService:
                             if re.search(keywords, memo):
                                 category, confidence = assigned, 1.0
                                 break
+                if confidence == 0 and recurring(row):
+                    category, confidence = CashflowCategory.EXPENSE_FIXED, 1.0
             if not self._compatible(row, category):
                 category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
             if (

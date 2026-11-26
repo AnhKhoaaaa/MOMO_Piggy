@@ -150,7 +150,7 @@ def plan(**overrides):
 def test_migrations_match_models(migrated_engine):
     assert set(
         inspect(migrated_engine).get_table_names()
-    ) == CORE_TABLES | PLANNER_TABLES | {"alembic_version"}
+    ) == CORE_TABLES | PLANNER_TABLES | {"alembic_version", "execution_drafts"}
     with migrated_engine.connect() as connection:
         context = MigrationContext.configure(
             connection, opts={"compare_type": True, "compare_server_default": True}
@@ -441,9 +441,19 @@ def test_seven_routes_accept_session_dependency_without_changing_contract(
     try:
         with TestClient(app) as client:
             for method, path, payload in routes:
-                assert client.request(
-                    method, prefix + path, json=payload
-                ).status_code == (200 if path == "/cashflow/analyze" else 501)
+                expected = (
+                    200
+                    if path in ("/cashflow/analyze", "/state")
+                    else 501
+                    if path in ("/plan/generate", "/plan/v1/simulate-event")
+                    else 409
+                    if path.endswith("transactions/simulate")
+                    else 404
+                )
+                assert (
+                    client.request(method, prefix + path, json=payload).status_code
+                    == expected
+                )
             schema = client.get("/openapi.json").json()
         assert opened == closed
         assert len(opened) == 7

@@ -570,3 +570,36 @@ def test_ledger_exact_balance_disabled_self_and_overflow(db):
         )
     with pytest.raises(ValueError):
         LedgerService.execute_transfer(db, "a", clearing.id, wallet.id, 2**63)
+
+
+def test_recurring_ambiguous_memo_is_fixed_before_llm_but_blank_memo_stays_unknown(db):
+    rows = history(fixed=0)
+    for month, amount in [(9, 1_000_000), (10, 1_050_000), (11, 1_000_000)]:
+        rows.append(
+            CashflowTransactionOverride(
+                date=date(2026, month, 5),
+                direction="OUTFLOW",
+                amount_vnd=amount,
+                memo="CK CO HOA",
+            )
+        )
+        rows.append(
+            CashflowTransactionOverride(
+                date=date(2026, month, 5),
+                direction="OUTFLOW",
+                amount_vnd=600_000,
+                memo="",
+            )
+        )
+
+    calls = []
+
+    def unexpected(items):
+        calls.append(items)
+        raise AssertionError("Recurring and blank memos should not need an LLM")
+
+    _, result = configure(db, rows, categorizer=unexpected)
+    assert calls == []
+    assert result.expense_fixed_vnd == 1_016_667
+    assert result.expense_var_avg_vnd == 2_600_000
+    assert len(result.uncategorized_review_items) == 3
