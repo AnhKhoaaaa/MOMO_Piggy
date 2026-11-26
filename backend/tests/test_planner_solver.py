@@ -1,12 +1,17 @@
 """Core automated tests for Piggy FastAPI health and policy configuration."""
 
+from decimal import Decimal
+from fractions import Fraction
+from math import ceil
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.main import app
-from app.schemas.planner import ProductId
+from app.schemas.planner import CashflowAnalyzeResponse, ProductId, SolverGoal
 from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.portfolio_solver import PortfolioSolver, future_value, monthly_payment
 
 
 def test_health_endpoint() -> None:
@@ -41,14 +46,6 @@ def test_policy_rejects_invalid_allocation(weights: dict, message: str) -> None:
     config["allocation_matrix"]["lt_12m"]["default"] = weights
     with pytest.raises(ValidationError, match=message):
         PlannerPolicy.model_validate(config)
-
-
-from decimal import Decimal
-from fractions import Fraction
-from math import ceil
-
-from app.schemas.planner import CashflowAnalyzeResponse, SolverGoal
-from app.services.portfolio_solver import PortfolioSolver, future_value, monthly_payment
 
 
 def cashflow(budget=10_000_000, fixed=1_000_000, emergency=3_000_000, leaks=None):
@@ -196,21 +193,19 @@ def test_tradeoff_numbers_are_achievable_and_cut_option_requires_enough_real_lea
     result = solver.solve(cashflow(budget=2_000_000, leaks=[leak]), [goal()], 3)
     options = {o.type: o for o in result.feasibility.options}
     assert set(options) == {"EXTEND_HORIZON", "REDUCE_TARGET", "CUT_LEAKS"}
-    allocations = solver._split(
-        options["EXTEND_HORIZON"].monthly_vnd, solver._weights(11, 3, False)
-    )
-    rate = solver._rate(allocations)
     extended = options["EXTEND_HORIZON"]
-    assert (
-        future_value(0, extended.monthly_vnd, rate, extended.new_horizon_months)
-        >= 63_000_000
+    at_limit = solver.solve(
+        cashflow(budget=2_000_000), [goal(months=extended.new_horizon_months)], 3
     )
-    assert (
-        future_value(0, extended.monthly_vnd, rate, extended.new_horizon_months - 1)
-        < 63_000_000
+    assert at_limit.feasibility.status == "FEASIBLE"
+    assert at_limit.projection_series[-1].expected_vnd >= 63_000_000
+    before_limit = solver.solve(
+        cashflow(budget=2_000_000), [goal(months=extended.new_horizon_months - 1)], 3
     )
-    reduced = options["REDUCE_TARGET"]
-    assert reduced.new_target_vnd <= future_value(0, reduced.monthly_vnd, rate, 11)
+    assert before_limit.feasibility.status == "OVER_BUDGET"
+    assert_options_resolve(
+        solver, cashflow(budget=2_000_000, leaks=[leak]), [goal()], 3
+    )
     cut = options["CUT_LEAKS"]
     assert (
         sum(c.amount_vnd for c in cut.cuts) == cut.cut_vnd == result.feasibility.gap_vnd
@@ -230,6 +225,138 @@ def test_tradeoff_numbers_are_achievable_and_cut_option_requires_enough_real_lea
         3,
     )
     assert all(o.type != "CUT_LEAKS" for o in duplicated.feasibility.options)
+
+
+def assert_options_resolve(
+    solver, profile, goals, risk, *, skip_ef=False, override=None
+):
+    result = solver.solve(profile, goals, risk, skip_ef, override)
+    for option in result.feasibility.options:
+        adjusted, adjusted_profile, adjusted_override = goals, profile, override
+        if option.type == "CUT_LEAKS":
+            adjusted_profile = profile.model_copy(
+                update={"safe_surplus_vnd": profile.safe_surplus_vnd + option.cut_vnd}
+            )
+            if override is not None:
+                adjusted_override = option.monthly_vnd
+        else:
+            adjusted = []
+            for item in goals:
+                if item.goal_id == option.goal_id:
+                    if option.type == "EXTEND_HORIZON":
+                        assert option.new_horizon_months > item.horizon_months
+                        item = item.model_copy(
+                            update={"horizon_months": option.new_horizon_months}
+                        )
+                    else:
+                        assert 0 < option.new_target_vnd < item.target_amount_vnd
+                        item = item.model_copy(
+                            update={"target_amount_vnd": option.new_target_vnd}
+                        )
+                adjusted.append(item)
+            assert adjusted != goals
+        solved, details = solver.solve_with_details(
+            adjusted_profile, adjusted, risk, skip_ef, adjusted_override
+        )
+        assert solved.feasibility.status == "FEASIBLE", option
+        if option.type == "CUT_LEAKS":
+            assert solved.budget_vnd == option.monthly_vnd
+        else:
+            assert details[option.goal_id] == option.monthly_vnd
+    return result.feasibility.options
+
+
+def test_cut_leaks_accounts_for_increased_emergency_reserve_and_override():
+    leak = {
+        "category": "EXPENSE_OTHER",
+        "monthly_avg_vnd": 3_000_000,
+        "ratio": 0.2,
+        "suggested_cut_vnd": 1_400_000,
+    }
+    solver, goals = PortfolioSolver(), [goal(target=2_000_000, months=1)]
+    profile = cashflow(budget=2_000_000, emergency=0, leaks=[leak])
+    for override in (None, 2_000_000):
+        options = assert_options_resolve(solver, profile, goals, 5, override=override)
+        cut = next(o for o in options if o.type == "CUT_LEAKS")
+        assert cut.cut_vnd == 1_400_000
+        assert sum(c.amount_vnd for c in cut.cuts) == cut.cut_vnd
+    too_small = cashflow(
+        budget=2_000_000, emergency=0, leaks=[{**leak, "suggested_cut_vnd": 1_399_999}]
+    )
+    assert all(
+        o.type != "CUT_LEAKS"
+        for o in assert_options_resolve(solver, too_small, goals, 5)
+    )
+
+
+def test_extend_crossing_month_60_uses_new_safety_weights():
+    solver = PortfolioSolver()
+    target = int(future_value(0, 1_000_000, Decimal("0.055"), 60)) + 1
+    profile = cashflow(budget=1_000_000, emergency=0)
+    options = assert_options_resolve(
+        solver, profile, [goal(target=target, months=60)], 5, skip_ef=True
+    )
+    extended = next(o for o in options if o.type == "EXTEND_HORIZON")
+    assert extended.new_horizon_months > 61
+    assert (
+        future_value(0, 1_000_000, Decimal("0.04"), extended.new_horizon_months - 1)
+        < target
+    )
+
+
+@pytest.mark.parametrize("budget", [100_000, 100_001, 199_999, 200_000])
+def test_tight_budget_keeps_user_installment_and_no_internal_emergency_options(budget):
+    solver, goals = PortfolioSolver(), [goal(months=5)]
+    profile = cashflow(budget=budget, emergency=0)
+    _, details = solver.solve_with_details(profile, goals, 5)
+    assert details["g"] >= 100_000
+    options = assert_options_resolve(solver, profile, goals, 5)
+    assert {o.type for o in options} == {"EXTEND_HORIZON", "REDUCE_TARGET"}
+    assert {o.goal_id for o in options} == {"g"}
+
+
+def test_tradeoff_changes_one_goal_without_breaking_other_goals_and_rounding():
+    solver = PortfolioSolver()
+    goals = [
+        goal(target=1_800_001, months=1, goal_id="a"),
+        goal(target=1_500_001, months=1, goal_id="b"),
+    ]
+    options = assert_options_resolve(solver, cashflow(budget=2_500_001), goals, 3)
+    assert {o.goal_id for o in options if o.type == "REDUCE_TARGET"} == {"a", "b"}
+    assert all(o.monthly_vnd % 100_000 == 0 for o in options)
+    impossible = assert_options_resolve(solver, cashflow(budget=100_000), goals, 3)
+    assert impossible == []  # changing one goal alone cannot fix the shortfall
+
+
+def test_no_out_of_range_extension_or_unfundable_subunit_target():
+    solver = PortfolioSolver()
+    assert (
+        assert_options_resolve(
+            solver, cashflow(budget=99_999), [goal(target=1, months=1200)], 5
+        )
+        == []
+    )
+
+
+def test_pessimistic_projection_uses_initial_portfolio_with_zero_contributions():
+    solver = PortfolioSolver()
+    result = solver.solve(cashflow(budget=0), [goal(months=61, initial=80_000_000)], 5)
+    assert result.feasibility.status == "FEASIBLE"
+    assert result.planned_monthly_vnd == 0
+    assert (
+        result.projection_series[0].expected_vnd
+        == result.projection_series[0].pessimistic_vnd
+    )
+    drawdown = (
+        Decimal("0.15") * Decimal("-0.02")
+        + Decimal("0.35") * Decimal("-0.12")
+        + Decimal("0.50") * Decimal("-0.28")
+    )
+    expected = future_value(80_000_000, 0, Decimal("0.11625"), 12)
+    assert result.projection_series[12].expected_vnd == int(expected)
+    assert result.projection_series[12].pessimistic_vnd == int(
+        expected * (1 + drawdown)
+    )
 
 
 def test_multiple_goals_stop_contributions_at_each_horizon_and_keep_savings_once():

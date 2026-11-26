@@ -106,18 +106,21 @@ dọn dữ liệu sau mỗi test. Không dùng database ứng dụng cho biến 
 
 ## Portfolio solver (issue #3)
 
-`PortfolioSolver.solve` tu?n theo protocol ?? ch?t; ti?n d?ng int VND ? bi?n,
-Decimal cho PMT/FV, g?p cu?i th?ng, l?m tr?n m?c c?n g?p l?n 100k. Khi m?t gi?
-kh?ng ??t l?nh t?i thi?u, g?p v?o ngu?n an to?n v? t?nh l?i l?i su?t th?c t?.
-Khi thi?u EF, tr?n r?i ro v?n ?p d?ng c? khi `skip_ef=True`; ch? thanh kho?n v?
-Ti?t ki?m nh?n l?nh m?i. M?c ti?u `EMERGENCY` lu?n n?m ? T?i Th?n T?i.
+`PortfolioSolver.solve` nhận và trả số nguyên VND. Solver dùng Decimal cho
+PMT/FV, góp cuối tháng và làm tròn mức cần góp lên theo policy. Khi một giỏ
+dưới mức tối thiểu, solver gộp khoản góp và tính lại lãi suất thực tế. Khi
+thiếu quỹ khẩn cấp, trần rủi ro vẫn áp dụng với `skip_ef=True`. Chỉ giỏ thanh
+khoản và tiết kiệm nhận lệnh mới. Mục tiêu `EMERGENCY` dùng Túi Thần Tài.
 
-Ng?n s?ch hi?u l?c kh?ng v??t SafeSurplus. Projection t?nh v?n s?n ??ng m?t
-l?n v? d?ng g?p ? k? h?n ri?ng c?a t?ng m?c ti?u. K?ch b?n x?u l? c? gi?m theo
-weighted drawdown 12 th?ng, kh?ng nh?n m?c gi?m ?y l?p l?i h?ng th?ng.
-M?i ph??ng ?n Extend/Reduce tham chi?u m?t goal v? ng?n s?ch th?c t? ?? chia
-cho goal ??; khi nhi?u goal thi?u v?n, c?n ?p d?ng c?c ?i?u ch?nh t??ng ?ng.
-Ph??ng ?n gi? vector s?n ph?m hi?n h?nh ?? ??nh l??ng ?i?u ch?nh k? h?n.
-`CUT_LEAKS` ch? xu?t hi?n khi m?c c?t h?p l? ?? b? gap (??ng Contract v1).
-Kh?ng b?a l?a ch?n n?u ng?n s?ch qu? nh? ho?c kh?ng c? leak ?? l?n.
-Gi?i h?n x? l?: t?i ?a 20 m?c ti?u, k? h?n 1?1200 th?ng.
+Ngân sách hiệu lực giới hạn bởi SafeSurplus. Khi tự trích quỹ khẩn cấp, solver
+chừa ít nhất một đơn vị góp cho các mục tiêu còn thiếu vốn nếu ngân sách đủ.
+Dự phóng tính vốn sẵn một lần và dừng góp tại kỳ hạn riêng của từng mục tiêu.
+Kịch bản xấu áp dụng mức sụt giảm có trọng số trong 12 tháng, kể cả danh mục
+chỉ có vốn sẵn, sau đó giữ nguyên tỷ lệ giảm.
+
+Mỗi phương án kéo dài kỳ hạn hoặc giảm đích thay đổi một mục tiêu và chỉ xuất
+hiện nếu cả kế hoạch khả thi sau khi giải lại. Kéo dài kỳ hạn dùng danh mục
+của kỳ hạn mới. `CUT_LEAKS` tính cả phần quỹ khẩn cấp tăng theo ngân sách.
+Để áp dụng, cộng `cut_vnd` vào thặng dư; nếu đang đặt ngân sách riêng, dùng
+`monthly_vnd` làm ngân sách mới. Solver hỗ trợ tối đa 20 mục tiêu với kỳ hạn
+từ 1 đến 1.200 tháng.

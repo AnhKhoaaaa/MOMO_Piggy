@@ -1,10 +1,11 @@
 """Policy-driven portfolio math. VND outputs are integers; compounding uses Decimal."""
 
+from bisect import bisect_left
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.planner import (
     CashflowAnalyzeResponse,
@@ -19,11 +20,15 @@ from app.schemas.planner import (
     RiskLevel,
     SimulationResult,
     SolverGoal,
+    TradeoffOption,
 )
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import require_vnd
 from app.services.policy_loader import PlannerPolicy, load_policy
 
 MAX_MONTHS = 1200
+HORIZON_BANDS = ((1, 11), (12, 35), (36, 60), (61, MAX_MONTHS))
+EMERGENCY_GOAL_ID = "__emergency_fund__"
 ZERO = Decimal(0)
 ONE = Decimal(1)
 
@@ -45,9 +50,11 @@ def monthly_payment(
     target: int, initial: int, annual_rate: Decimal, months: int, unit: int = 100_000
 ) -> int:
     if type(months) is not int or not 1 <= months <= MAX_MONTHS:
-        raise ValueError(f"Horizon must be between 1 and {MAX_MONTHS} months")
+        raise DomainValidationError(
+            f"Horizon must be between 1 and {MAX_MONTHS} months"
+        )
     if type(unit) is not int or unit <= 0:
-        raise ValueError("Rounding unit must be positive")
+        raise DomainValidationError("Rounding unit must be positive")
     with localcontext() as context:
         context.prec = 64
         r = annual_rate / 12
@@ -117,6 +124,60 @@ class PortfolioSolver:
             )
             / total
         )
+
+    def _goal_weights(
+        self, goal: SolverGoal, risk: int, locked: bool
+    ) -> dict[ProductId, float]:
+        if goal.goal_type == "EMERGENCY":
+            return {ProductId.TUI_THAN_TAI: 1.0}
+        return self._weights(goal.horizon_months, risk, locked)
+
+    def _goal_schedules(
+        self, goals: list[SolverGoal], risk: int, locked: bool
+    ) -> list[GoalSchedule]:
+        schedules = []
+        for goal in goals:
+            weights = self._goal_weights(goal, risk, locked)
+            schedules.append(
+                GoalSchedule(
+                    goal,
+                    weights,
+                    self._required(goal, weights),
+                    goal.existing_savings_vnd,
+                )
+            )
+        return schedules
+
+    def _emergency_reserve(
+        self, budget: int, goal_required: int, emergency_due: int
+    ) -> int:
+        unit = self.policy.cashflow.rounding_unit_vnd
+        ratio = Fraction(str(self.policy.emergency_fund.multi_goal_reserve_ratio))
+        # Keep one whole installment available to user goals when any still need funding.
+        max_reserve = max(0, budget // unit - bool(goal_required)) * unit
+        desired = -(-budget * ratio // unit) * unit
+        reserve = min(desired, max_reserve, emergency_due)
+        return (
+            reserve
+            if reserve >= self.policy.products[ProductId.TUI_THAN_TAI].min_order_vnd
+            else 0
+        )
+
+    def _emergency_schedule(
+        self, target: int, current: int, reserve: int
+    ) -> GoalSchedule:
+        horizon = min(MAX_MONTHS, max(1, (target - current + reserve - 1) // reserve))
+        goal = SolverGoal(
+            goal_id=EMERGENCY_GOAL_ID,
+            title="Quỹ khẩn cấp",
+            target_amount_vnd=target,
+            existing_savings_vnd=current,
+            horizon_months=horizon,
+            priority="HIGH",
+            goal_type="EMERGENCY",
+        )
+        # The automatic reserve is a contribution policy. User goals drive affordability.
+        return GoalSchedule(goal, {ProductId.TUI_THAN_TAI: 1.0}, reserve, current, True)
 
     def _split(
         self, amount: int, weights: dict[ProductId, float]
@@ -218,18 +279,39 @@ class PortfolioSolver:
         skip_ef: bool = False,
         budget_override_vnd: int | None = None,
     ) -> SimulationResult:
-        risk_level = TypeAdapter(RiskLevel).validate_python(risk_level)
+        return self.solve_with_details(
+            cashflow, goals, risk_level, skip_ef, budget_override_vnd
+        )[0]
+
+    def solve_with_details(
+        self,
+        cashflow: CashflowAnalyzeResponse,
+        goals: list[SolverGoal],
+        risk_level: int,
+        skip_ef: bool = False,
+        budget_override_vnd: int | None = None,
+    ) -> tuple[SimulationResult, dict[str, int]]:
+        try:
+            risk_level = TypeAdapter(RiskLevel).validate_python(risk_level)
+        except ValidationError as exc:
+            raise DomainValidationError(
+                "Risk level must be an integer between 1 and 5"
+            ) from exc
         if type(skip_ef) is not bool:
-            raise ValueError("skip_ef must be Boolean")
+            raise DomainValidationError("skip_ef must be Boolean")
         if not goals or len({g.goal_id for g in goals}) != len(goals):
-            raise ValueError("Goals must be nonempty with unique goal_id values")
+            raise DomainValidationError(
+                "Goals must be nonempty with unique goal_id values"
+            )
         if len(goals) > 20:
-            raise ValueError("At most 20 goals are supported")
+            raise DomainValidationError("At most 20 goals are supported")
         for goal in goals:
+            if goal.goal_id == EMERGENCY_GOAL_ID:
+                raise DomainValidationError("Reserved emergency goal ID")
             require_vnd(goal.target_amount_vnd, positive=True)
             require_vnd(goal.existing_savings_vnd)
             if goal.horizon_months > MAX_MONTHS:
-                raise ValueError(f"Horizon exceeds {MAX_MONTHS} months")
+                raise DomainValidationError(f"Horizon exceeds {MAX_MONTHS} months")
         budget = cashflow.safe_surplus_vnd
         if budget_override_vnd is not None:
             budget = min(budget, require_vnd(budget_override_vnd))
@@ -243,73 +325,33 @@ class PortfolioSolver:
             if locked
             else risk_level
         )
-        schedules = [
-            GoalSchedule(
-                goal,
-                {ProductId.TUI_THAN_TAI: 1.0}
-                if goal.goal_type == "EMERGENCY"
-                else self._weights(goal.horizon_months, effective_risk, locked),
-                0,
-                goal.existing_savings_vnd,
-            )
-            for goal in goals
-        ]
-        for state in schedules:
-            state.required = self._required(state.goal, state.weights)
-        reserve = 0
+        goal_schedules = self._goal_schedules(goals, effective_risk, locked)
+        goal_required = sum(state.required for state in goal_schedules)
+        emergency_due = 0
         if (
             locked
             and not skip_ef
             and not any(g.goal_type == "EMERGENCY" for g in goals)
         ):
-            if any(g.goal_id == "__emergency_fund__" for g in goals):
-                raise ValueError("Reserved emergency goal ID")
-            unit = self.policy.cashflow.rounding_unit_vnd
-            reserve = min(
-                budget,
-                int(
-                    (
-                        Decimal(budget)
-                        * Decimal(
-                            str(self.policy.emergency_fund.multi_goal_reserve_ratio)
-                        )
-                        / unit
-                    ).to_integral_value(rounding=ROUND_CEILING)
-                )
-                * unit,
+            emergency_due = monthly_payment(
+                ef_target,
+                ef_current,
+                self._rate({ProductId.TUI_THAN_TAI: 1.0}),
+                1,
+                self.policy.cashflow.rounding_unit_vnd,
             )
-            horizon = min(g.horizon_months for g in goals)
-            if reserve:
-                horizon = min(
-                    MAX_MONTHS,
-                    max(1, (ef_target - ef_current + reserve - 1) // reserve),
-                )
-            ef_goal = SolverGoal(
-                goal_id="__emergency_fund__",
-                title="Quỹ khẩn cấp",
-                target_amount_vnd=ef_target,
-                existing_savings_vnd=ef_current,
-                horizon_months=horizon,
-                priority="HIGH",
-                goal_type="EMERGENCY",
-            )
-            weights = {ProductId.TUI_THAN_TAI: 1.0}
-            required = self._required(ef_goal, weights)
-            schedules.insert(
-                0, GoalSchedule(ef_goal, weights, required, ef_current, True)
-            )
-            reserve = min(budget, max(reserve, min(required, budget)))
-        total_required = sum(s.required for s in schedules)
+        reserve = self._emergency_reserve(budget, goal_required, emergency_due)
+        schedules = goal_schedules
+        budgets = self._budgets(goal_schedules, budget - reserve)
+        if reserve:
+            schedules = [
+                self._emergency_schedule(ef_target, ef_current, reserve),
+                *goal_schedules,
+            ]
+            budgets = [reserve, *budgets]
+        total_required = goal_required + reserve
         gap = max(0, total_required - budget)
         status = "FEASIBLE" if not gap else "OVER_BUDGET" if budget else "NO_SURPLUS"
-        budgets = [s.required for s in schedules]
-        if gap:
-            if schedules[0].emergency:
-                budgets = [min(reserve, schedules[0].required)] + self._budgets(
-                    schedules[1:], max(0, budget - min(reserve, schedules[0].required))
-                )
-            else:
-                budgets = self._budgets(schedules, budget)
         allocations = {}
         for state, amount in zip(schedules, budgets, strict=True):
             state.allocations = self._split(amount, state.weights)
@@ -317,7 +359,15 @@ class PortfolioSolver:
                 allocations[product] = allocations.get(product, 0) + value
         planned = sum(allocations.values())
         options = (
-            self._tradeoffs(schedules, budgets, cashflow, budget, gap)
+            self._tradeoffs(
+                goal_schedules,
+                cashflow,
+                budget,
+                total_required,
+                emergency_due,
+                effective_risk,
+                locked,
+            )
             if status == "OVER_BUDGET"
             else []
         )
@@ -333,7 +383,7 @@ class PortfolioSolver:
             )
             for p, value in sorted(allocations.items())
         ]
-        return SimulationResult(
+        simulation = SimulationResult(
             effective_risk_level=effective_risk,
             risk_cap_reason="EMERGENCY_FUND_INSUFFICIENT" if locked else None,
             total_monthly_required_vnd=total_required,
@@ -344,98 +394,167 @@ class PortfolioSolver:
             allocations_by_product=products,
             projection_series=self._projection(schedules),
         )
+        return simulation, {
+            state.goal.goal_id: sum((state.allocations or {}).values())
+            for state in schedules
+        }
 
-    def _tradeoffs(self, schedules, budgets, cashflow, budget, gap):
-        options = []
-        for state, available in zip(schedules, budgets, strict=True):
-            goal = state.goal
-            if state.required <= available or not available:
+    def _extend_horizon(
+        self, goal: SolverGoal, available: int, risk: int, locked: bool
+    ) -> ExtendHorizonOption | None:
+        # Search each band separately: a longer horizon may introduce a lower return.
+        for first, last in HORIZON_BANDS:
+            candidates = range(max(first, goal.horizon_months + 1), last + 1)
+            if not candidates:
                 continue
-            # Keep the actual product vector fixed when evaluating each counterfactual.
-            vector = self._split(available, state.weights)
-            actual = sum(vector.values())
-            if not actual:
-                continue
-            rate = self._rate(vector)
-            low, high = goal.horizon_months + 1, MAX_MONTHS
-            if (
-                future_value(state.initial, actual, rate, high)
-                >= goal.target_amount_vnd
-            ):
-                while low < high:
-                    mid = (low + high) // 2
-                    if (
-                        future_value(state.initial, actual, rate, mid)
-                        >= goal.target_amount_vnd
-                    ):
-                        high = mid
-                    else:
-                        low = mid + 1
-                options.append(
-                    ExtendHorizonOption(
-                        type="EXTEND_HORIZON",
-                        goal_id=goal.goal_id,
-                        new_horizon_months=low,
-                        monthly_vnd=actual,
-                    )
+
+            def required(months: int) -> int:
+                revised = goal.model_copy(update={"horizon_months": months})
+                return self._required(
+                    revised, self._goal_weights(revised, risk, locked)
                 )
-            reduced = int(
-                future_value(
-                    state.initial, actual, rate, goal.horizon_months
-                ).to_integral_value(rounding=ROUND_FLOOR)
+
+            index = bisect_left(
+                candidates, True, key=lambda months: required(months) <= available
             )
-            if reduced > 0:
-                options.append(
-                    ReduceTargetOption(
-                        type="REDUCE_TARGET",
-                        goal_id=goal.goal_id,
-                        new_target_vnd=min(goal.target_amount_vnd, reduced),
-                        monthly_vnd=actual,
-                    )
+            if index < len(candidates):
+                months = candidates[index]
+                return ExtendHorizonOption(
+                    type="EXTEND_HORIZON",
+                    goal_id=goal.goal_id,
+                    new_horizon_months=months,
+                    monthly_vnd=required(months),
                 )
-        remaining, cuts = gap, []
+        return None
+
+    def _reduce_target(
+        self, state: GoalSchedule, available: int
+    ) -> ReduceTargetOption | None:
+        goal = state.goal
+
+        def required(target: int) -> int:
+            return self._required(
+                goal.model_copy(update={"target_amount_vnd": target}), state.weights
+            )
+
+        index = bisect_left(
+            range(1, goal.target_amount_vnd),
+            True,
+            key=lambda target: required(target) > available,
+        )
+        if index == 0:
+            return None
+        return ReduceTargetOption(
+            type="REDUCE_TARGET",
+            goal_id=goal.goal_id,
+            new_target_vnd=index,
+            monthly_vnd=required(index),
+        )
+
+    def _cut_leaks(
+        self,
+        cashflow: CashflowAnalyzeResponse,
+        budget: int,
+        goal_required: int,
+        total_required: int,
+        emergency_due: int,
+    ) -> CutLeaksOption | None:
         # Per-category maxima are aggregated once even if a caller duplicates leak labels.
         by_category = {}
         for leak in cashflow.leaks:
             maximum = min(leak.monthly_avg_vnd, leak.suggested_cut_vnd)
             by_category[leak.category] = max(by_category.get(leak.category, 0), maximum)
-        if sum(by_category.values()) >= gap:
-            for category, maximum in sorted(by_category.items()):
-                cut = min(remaining, maximum)
-                if cut:
-                    cuts.append(LeakCut(category=category, amount_vnd=cut))
-                    remaining -= cut
-            options.append(
-                CutLeaksOption(
-                    type="CUT_LEAKS", cut_vnd=gap, monthly_vnd=budget + gap, cuts=cuts
-                )
+        # At whole rounding units, an extra unit of budget adds at most one unit of reserve.
+        unit = self.policy.cashflow.rounding_unit_vnd
+        first = (total_required + unit - 1) // unit
+        last = (budget + sum(by_category.values())) // unit
+        candidates = range(first, last + 1)
+
+        def affordable(units: int) -> bool:
+            revised = units * unit
+            return (
+                goal_required
+                + self._emergency_reserve(revised, goal_required, emergency_due)
+                <= revised
             )
+
+        index = bisect_left(candidates, True, key=affordable)
+        if index == len(candidates):
+            return None
+        revised_budget = candidates[index] * unit
+        remaining = revised_budget - budget
+        cuts = []
+        for category, maximum in sorted(by_category.items()):
+            cut = min(remaining, maximum)
+            if cut:
+                cuts.append(LeakCut(category=category, amount_vnd=cut))
+                remaining -= cut
+        return CutLeaksOption(
+            type="CUT_LEAKS",
+            cut_vnd=revised_budget - budget,
+            monthly_vnd=revised_budget,
+            cuts=cuts,
+        )
+
+    def _tradeoffs(
+        self,
+        schedules: list[GoalSchedule],
+        cashflow: CashflowAnalyzeResponse,
+        budget: int,
+        total_required: int,
+        emergency_due: int,
+        risk: int,
+        locked: bool,
+    ) -> list[TradeoffOption]:
+        options: list[TradeoffOption] = []
+        for state in schedules:
+            # Each option must fit while every other goal keeps its full commitment.
+            available = budget - (total_required - state.required)
+            if available < 0:
+                continue
+            extended = self._extend_horizon(state.goal, available, risk, locked)
+            if extended is not None:
+                options.append(extended)
+            reduced = self._reduce_target(state, available)
+            if reduced is not None:
+                options.append(reduced)
+        cut = self._cut_leaks(
+            cashflow,
+            budget,
+            sum(state.required for state in schedules),
+            total_required,
+            emergency_due,
+        )
+        if cut is not None:
+            options.append(cut)
         return options
 
     def _projection(self, schedules):
+        assumptions = []
+        for state in schedules:
+            vector = state.allocations or {}
+            weights = {p: Decimal(str(w)) for p, w in (vector or state.weights).items()}
+            drawdown = sum(
+                (
+                    w * Decimal(str(self.policy.products[p].max_drawdown_12m))
+                    for p, w in weights.items()
+                ),
+                ZERO,
+            ) / sum(weights.values())
+            assumptions.append(
+                (
+                    state,
+                    sum(vector.values()),
+                    self._rate(vector or state.weights),
+                    drawdown,
+                )
+            )
         series = []
         for month in range(max(s.goal.horizon_months for s in schedules) + 1):
             principal, expected, pessimistic = 0, ZERO, ZERO
-            for state in schedules:
+            for state, monthly, rate, drawdown in assumptions:
                 elapsed = min(month, state.goal.horizon_months)
-                vector = state.allocations or {}
-                monthly = sum(vector.values())
-                rate = self._rate(vector or state.weights)
                 value = future_value(state.initial, monthly, rate, elapsed)
-                weight = sum(vector.values())
-                drawdown = (
-                    sum(
-                        (
-                            Decimal(value)
-                            * Decimal(str(self.policy.products[p].max_drawdown_12m))
-                            for p, value in vector.items()
-                        ),
-                        ZERO,
-                    )
-                    / weight
-                    if weight
-                    else ZERO
-                )
                 principal += state.initial + monthly * elapsed
                 expected += value
                 pessimistic += value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
