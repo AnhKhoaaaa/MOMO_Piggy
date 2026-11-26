@@ -1,0 +1,170 @@
+import asyncio
+import json
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+import pytest
+from botocore.exceptions import ClientError
+from google import genai
+
+from app.schemas.planner import GoalExtractionResult
+from app.services.llm_gateway import LLMGateway, LLMGatewayError, LLMSettings
+
+VALID_JSON = '{"intent":"CREATE_PLAN"}'
+
+
+def make_gateway(**options) -> LLMGateway:
+    settings = {
+        "llm_provider": "bedrock",
+        "bedrock_model_id": "global.anthropic.claude-haiku-5-5",
+        "gemini_api_key": None,
+        "llm_bedrock_timeout_seconds": 4,
+        "llm_request_timeout_seconds": 5,
+    }
+    return LLMGateway(LLMSettings(_env_file=None, **(settings | options)))
+
+
+async def generate(gateway: LLMGateway, *, allow_fallback: bool = True) -> GoalExtractionResult:
+    return await gateway.generate_structured(
+        system="Extract goals",
+        prompt="User input",
+        response_model=GoalExtractionResult,
+        allow_fallback=allow_fallback,
+    )
+
+
+async def test_bedrock_uses_converse_json_schema_and_validates_the_response() -> None:
+    gateway = make_gateway()
+    gateway._bedrock_client = Mock()
+    gateway._bedrock_client.converse.return_value = {
+        "output": {"message": {"content": [{"text": VALID_JSON}]}},
+    }
+
+    result = await generate(gateway)
+
+    request = gateway._bedrock_client.converse.call_args.kwargs
+    schema = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+    goal_schema = schema["$defs"]["ExtractedGoal"]
+    assert request["modelId"] == "global.anthropic.claude-haiku-5-5"
+    assert schema["additionalProperties"] is False
+    assert goal_schema["additionalProperties"] is False
+    assert set(goal_schema["required"]) == set(goal_schema["properties"])
+    assert "exclusiveMinimum" not in goal_schema["properties"]["target_amount_vnd"]["anyOf"][0]
+    assert result.intent == "CREATE_PLAN"
+
+
+async def test_invalid_json_structure_is_retried_once() -> None:
+    gateway = make_gateway()
+    gateway._bedrock = AsyncMock(side_effect=[
+        '{"intent":"CREATE_PLAN","existing_savings_vnd":"5000000"}',
+        VALID_JSON,
+    ])
+
+    result = await generate(gateway)
+
+    assert result.intent == "CREATE_PLAN"
+    assert gateway._bedrock.await_count == 2
+    assert gateway._bedrock.call_args.args[1].startswith("User input\n\n")
+
+
+async def test_invalid_responses_exhaust_one_retry_without_reporting_raw_content() -> None:
+    gateway = make_gateway()
+    gateway._bedrock = AsyncMock(return_value="Invalid response with confidential text")
+
+    with pytest.raises(LLMGatewayError, match=r"^Structured inference failed \(bedrock: ValidationError\)$"):
+        await generate(gateway)
+
+    assert gateway._bedrock.await_count == 2
+
+
+async def test_bedrock_error_falls_back_with_the_same_schema() -> None:
+    gateway = make_gateway(gemini_api_key="test-key")
+    gateway._bedrock = AsyncMock(side_effect=ClientError(
+        {"Error": {"Code": "ThrottlingException", "Message": "Too many requests"}},
+        "Converse",
+    ))
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    assert gateway._gemini.call_args.args == gateway._bedrock.call_args.args
+
+
+async def test_bedrock_timeout_starts_gemini() -> None:
+    gateway = make_gateway(
+        gemini_api_key="test-key",
+        llm_bedrock_timeout_seconds=0.02,
+        llm_request_timeout_seconds=1,
+    )
+    bedrock_cancelled = asyncio.Event()
+
+    async def slow_bedrock(*args):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            bedrock_cancelled.set()
+
+    gateway._bedrock = slow_bedrock
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    assert bedrock_cancelled.is_set()
+    gateway._gemini.assert_awaited_once()
+
+
+async def test_gemini_fallback_respects_total_budget() -> None:
+    gateway = make_gateway(
+        gemini_api_key="test-key",
+        llm_bedrock_timeout_seconds=0.02,
+        llm_request_timeout_seconds=0.06,
+    )
+
+    async def never_finishes(*args):
+        await asyncio.Event().wait()
+
+    gateway._bedrock = never_finishes
+    gateway._gemini = AsyncMock(side_effect=never_finishes)
+
+    with pytest.raises(LLMGatewayError, match="gemini: TimeoutError"):
+        await generate(gateway)
+
+    gateway._gemini.assert_awaited_once()
+
+
+async def test_gemini_request_is_schema_constrained(monkeypatch: pytest.MonkeyPatch) -> None:
+    gateway = make_gateway(llm_provider="gemini", gemini_api_key="test-key")
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={
+            "id": "test",
+            "status": "completed",
+            "steps": [{"type": "model_output", "content": [{"type": "text", "text": VALID_JSON}]}],
+        })
+
+    client_factory = genai.Client
+
+    def make_client(*, api_key, http_options):
+        http_options.async_client_args = {"transport": httpx.MockTransport(respond)}
+        return client_factory(api_key=api_key, http_options=http_options)
+
+    monkeypatch.setattr("app.services.llm_gateway.genai.Client", make_client)
+
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+
+    assert len(requests) == 1
+    request = json.loads(requests[0].content)
+    assert request["response_format"]["mime_type"] == "application/json"
+    assert request["response_format"]["schema"] == GoalExtractionResult.model_json_schema()
+    assert request["store"] is False
+
+
+async def test_smoke_check_can_isolate_bedrock() -> None:
+    gateway = make_gateway(gemini_api_key="test-key")
+    gateway._bedrock = AsyncMock(side_effect=TimeoutError)
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+
+    with pytest.raises(LLMGatewayError, match="bedrock: TimeoutError"):
+        await generate(gateway, allow_fallback=False)
+
+    gateway._gemini.assert_not_called()
