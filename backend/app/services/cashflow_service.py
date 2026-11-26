@@ -24,6 +24,7 @@ from app.schemas.planner import (
     ProductId,
     UncategorizedReviewItem,
 )
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.persona_seed import seed_persona
 from app.services.planner_contracts import CashflowNotConfiguredError
@@ -68,9 +69,9 @@ class CashflowService:
 
     def configure(self, session_id: str, request: CashflowAnalyzeRequest):
         if not session_id or len(session_id) > 36:
-            raise ValueError("Session ID must contain 1–36 characters")
+            raise DomainValidationError("Session ID must contain 1–36 characters")
         if any(row.date > self.today for row in request.override_transactions):
-            raise ValueError("Cashflow history cannot contain future dates")
+            raise DomainValidationError("Cashflow history cannot contain future dates")
         self.adapter.ensure_session(session_id)
         lock_session(self.db, session_id)
         consent = self.db.scalar(
@@ -83,17 +84,16 @@ class CashflowService:
             consent = ConsentRecord(demo_session_id=session_id, purpose="PLANNING")
             self.db.add(consent)
         consent.granted = request.consent_granted
-        configuration = {
-            "manual": request.manual_cashflow.model_dump()
-            if request.manual_cashflow
-            else None
-        }
+        configuration = dict(consent.configuration_json or {})
+        configuration["manual"] = (
+            request.manual_cashflow.model_dump() if request.manual_cashflow else None
+        )
         if request.manual_cashflow is None and request.consent_granted:
             if request.override_transactions:
                 configuration["import_batch"] = self.adapter.import_history(
                     session_id, request.override_transactions
                 )
-            else:
+            elif not configuration.get("import_batch"):
                 seed_persona(self.adapter, session_id, request.persona_id, self.today)
         consent.configuration_json = configuration
         self.db.flush()
@@ -141,6 +141,7 @@ class CashflowService:
                 leaks=self._leaks(
                     values.income_stable_vnd,
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
+                    aggregate_only=True,
                 ),
             )
         if not consent.granted:
@@ -172,7 +173,7 @@ class CashflowService:
                 else:
                     variable[month] += row.amount_vnd
                     category_totals[category] += row.amount_vnd
-            if category == CashflowCategory.UNCATEGORIZED and row.amount_vnd > 500_000:
+            if self._needs_review(row, category):
                 review.append(
                     UncategorizedReviewItem(
                         tx_id=row.tx_id,
@@ -235,12 +236,19 @@ class CashflowService:
         )
 
     def _leaks(
-        self, income: int, averages: dict[CashflowCategory, int]
+        self,
+        income: int,
+        averages: dict[CashflowCategory, int],
+        *,
+        aggregate_only: bool = False,
     ) -> list[CashflowLeak]:
         cfg = self.policy.cashflow
         single_cap = math.floor(Fraction(str(cfg.single_leak_warn_ratio)) * income)
         total_cap = math.floor(Fraction(str(cfg.var_expense_warn_ratio)) * income)
-        cuts = {cat: max(0, amount - single_cap) for cat, amount in averages.items()}
+        cuts = {
+            cat: 0 if aggregate_only else max(0, amount - single_cap)
+            for cat, amount in averages.items()
+        }
         extra = max(0, sum(averages.values()) - total_cap - sum(cuts.values()))
         for category in sorted(averages, key=lambda cat: (-averages[cat], cat.value)):
             added = min(extra, averages[category] - cuts[category])
@@ -278,8 +286,7 @@ class CashflowService:
             category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
             if row.internal:
                 category, confidence = CashflowCategory.INTERNAL_TRANSFER, 1.0
-            elif row.tx_id in existing:
-                meta = existing[row.tx_id]
+            elif (meta := existing.get(row.tx_id)) is not None:
                 category, confidence = CashflowCategory(meta.category), meta.confidence
             else:
                 for rule in rules:
@@ -329,12 +336,19 @@ class CashflowService:
                             if re.search(keywords, memo):
                                 category, confidence = assigned, 1.0
                                 break
-                if confidence == 0 and row.memo.strip():
-                    unknown.append(row)
             if not self._compatible(row, category):
                 category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
+            if (
+                self.categorizer is not None
+                and category == CashflowCategory.UNCATEGORIZED
+                and row.memo.strip()
+                and (
+                    row.tx_id not in existing or not existing[row.tx_id].user_overridden
+                )
+            ):
+                unknown.append(row)
             labels[row.tx_id] = (category, confidence)
-        if unknown and self.categorizer:
+        if unknown and self.categorizer is not None:
             try:
                 predictions = self.categorizer(unknown)
                 for row in unknown:
@@ -364,11 +378,17 @@ class CashflowService:
                 self.db.add(meta)
             meta.category, meta.confidence = category.value, confidence
             meta.is_fixed = category == CashflowCategory.EXPENSE_FIXED
-            meta.needs_review = (
-                category == CashflowCategory.UNCATEGORIZED and row.amount_vnd > 500_000
-            )
+            meta.needs_review = self._needs_review(row, category)
         self.db.flush()
         return {key: value[0] for key, value in labels.items()}
+
+    @staticmethod
+    def _needs_review(row: ObservedTransaction, category: CashflowCategory) -> bool:
+        return (
+            row.direction == "OUTFLOW"
+            and category == CashflowCategory.UNCATEGORIZED
+            and row.amount_vnd > 500_000
+        )
 
     @staticmethod
     def _compatible(row: ObservedTransaction, category: CashflowCategory) -> bool:

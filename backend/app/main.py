@@ -1,7 +1,9 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.planner import router as planner_router
+from app.services.errors import DomainValidationError
 
 app = FastAPI(
     title="Piggy AI Wealth Copilot API",
@@ -18,6 +20,13 @@ app.add_middleware(
 )
 
 app.include_router(planner_router, prefix="/api/v1/planner", tags=["planner"])
+
+
+@app.exception_handler(DomainValidationError)
+def domain_validation_handler(
+    request: Request, exc: DomainValidationError
+) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.get("/health")

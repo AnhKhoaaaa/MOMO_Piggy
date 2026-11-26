@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from app.schemas.planner import (
     ProductId,
     SimulateTransactionRequest,
 )
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import LedgerService, require_vnd
 
 
@@ -39,26 +41,33 @@ class ObservedTransaction:
 def parse_cashflow_csv(content: str) -> list[CashflowTransactionOverride]:
     reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
     if reader.fieldnames != ["date", "direction", "amount_vnd", "memo"]:
-        raise ValueError(
+        raise DomainValidationError(
             "CSV columns must be date,direction,amount_vnd,memo in that order"
         )
     result = []
     for row in reader:
         if None in row or any(v is None for v in row.values()):
-            raise ValueError("Malformed CSV row")
+            raise DomainValidationError("Malformed CSV row")
         amount = row["amount_vnd"]
         if not amount.isascii() or not amount.isdecimal():
-            raise ValueError("CSV amount_vnd must contain integer digits")
-        result.append(
-            CashflowTransactionOverride(
+            raise DomainValidationError("CSV amount_vnd must contain integer digits")
+        digits = amount.lstrip("0") or "0"
+        if len(digits) > 19:
+            raise DomainValidationError("CSV amount_vnd exceeds BIGINT range")
+        try:
+            transaction = CashflowTransactionOverride(
                 date=row["date"],
                 direction=row["direction"],
-                amount_vnd=int(amount),
+                amount_vnd=require_vnd(int(digits), positive=True),
                 memo=row["memo"],
             )
-        )
+        except ValidationError as exc:
+            raise DomainValidationError(
+                f"Invalid CSV transaction at line {reader.line_num}"
+            ) from exc
+        result.append(transaction)
     if not result:
-        raise ValueError("CSV contains no transactions")
+        raise DomainValidationError("CSV contains no transactions")
     return result
 
 

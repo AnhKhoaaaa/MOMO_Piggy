@@ -32,12 +32,9 @@ def analyze_cashflow(
     session_id: str, payload: CashflowAnalyzeRequest, db: DatabaseSession
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
-    try:
-        result = CashflowService(db).configure(session_id, payload)
-        db.commit()
-        return result
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = CashflowService(db).configure(session_id, payload)
+    db.commit()
+    return result
 
 
 @router.post(
@@ -51,15 +48,12 @@ def import_cashflow_csv(
 ) -> CashflowSetupResponse:
     if not consent_granted:
         raise HTTPException(status_code=403, detail="Explicit read consent is required")
-    try:
-        rows = parse_cashflow_csv(content)
-        return analyze_cashflow(
-            session_id,
-            CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
-            db,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rows = parse_cashflow_csv(content)
+    return analyze_cashflow(
+        session_id,
+        CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
+        db,
+    )
 
 
 @router.post(
