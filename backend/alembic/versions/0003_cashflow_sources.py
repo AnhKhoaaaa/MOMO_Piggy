@@ -1,6 +1,7 @@
 """Persist cashflow setup and historical transaction observations."""
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
@@ -15,7 +16,7 @@ def upgrade():
         "consent_records",
         sa.Column(
             "configuration_json",
-            sa.JSON(),
+            sa.JSON().with_variant(postgresql.JSONB(), "postgresql"),
             nullable=False,
             server_default=sa.text("'{}'"),
         ),

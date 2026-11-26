@@ -19,6 +19,7 @@ from sqlalchemy import (
     text,
     true,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, VndAmount, new_id, utc_now
@@ -52,7 +53,9 @@ class ConsentRecord(PlannerRecord, Base):
         Boolean, default=False, server_default=false()
     )
     configuration_json: Mapped[dict] = mapped_column(
-        JSON, default=dict, server_default=text("'{}'")
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        server_default=text("'{}'"),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
