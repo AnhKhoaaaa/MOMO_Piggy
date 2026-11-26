@@ -9,6 +9,10 @@ cashflow:
   single_leak_warn_ratio: 0.15
   rounding_unit_vnd: 100000
 
+emergency_fund:
+  insufficient_risk_cap: 2
+  multi_goal_reserve_ratio: 0.40
+
 products:
   TUI_THAN_TAI:
     name: "Túi Thần Tài (MoMo)"

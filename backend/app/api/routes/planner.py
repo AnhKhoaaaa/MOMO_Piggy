@@ -2,19 +2,22 @@ from fastapi import APIRouter
 
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
-    CashflowAnalyzeResponse,
+    CashflowSetupResponse,
+    ExecutionDraft,
     PlanExecuteRequest,
+    PlanExecuteResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
     SimulateEventRequest,
     SimulateTransactionRequest,
+    SimulatedTxResponse,
 )
 
 router = APIRouter()
 
 
-@router.post("/sessions/{session_id}/cashflow/analyze", response_model=CashflowAnalyzeResponse)
-def analyze_cashflow(session_id: str, payload: CashflowAnalyzeRequest) -> CashflowAnalyzeResponse:
+@router.post("/sessions/{session_id}/cashflow/analyze", response_model=CashflowSetupResponse)
+def analyze_cashflow(session_id: str, payload: CashflowAnalyzeRequest) -> CashflowSetupResponse:
     """Module 1 stub endpoint — see docs/03_DEV_IMPLEMENTATION_PLAN.md."""
     raise NotImplementedError("Wire to CashflowService")
 
@@ -31,13 +34,21 @@ def simulate_event(session_id: str, plan_id: str, payload: SimulateEventRequest)
     raise NotImplementedError("Wire to PortfolioSolver.simulate_event")
 
 
-@router.post("/sessions/{session_id}/plan/{plan_id}/execute")
-def execute_plan(session_id: str, plan_id: str, payload: PlanExecuteRequest) -> dict:
+@router.post("/sessions/{session_id}/plan/{plan_id}/execution-draft", response_model=ExecutionDraft)
+def create_execution_draft(session_id: str, plan_id: str) -> ExecutionDraft:
+    """Prepare the first installment for explicit confirmation."""
+    raise NotImplementedError("Wire to ExecutionService.create_draft")
+
+
+@router.post("/sessions/{session_id}/plan/{plan_id}/execute", response_model=PlanExecuteResponse)
+def execute_plan(session_id: str, plan_id: str, payload: PlanExecuteRequest) -> PlanExecuteResponse:
     """Module 5: Execute first installment via Sandbox Ledger."""
     raise NotImplementedError("Wire to ExecutionService")
 
 
-@router.post("/sessions/{session_id}/sandbox/transactions/simulate")
-def simulate_sandbox_transaction(session_id: str, payload: SimulateTransactionRequest) -> dict:
+@router.post("/sessions/{session_id}/sandbox/transactions/simulate", response_model=SimulatedTxResponse)
+def simulate_sandbox_transaction(
+    session_id: str, payload: SimulateTransactionRequest
+) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
     raise NotImplementedError("Wire to SandboxAdapter & CashflowService")
