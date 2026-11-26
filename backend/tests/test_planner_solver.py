@@ -1,14 +1,11 @@
 """Core automated tests for Piggy FastAPI health and policy configuration."""
-from pathlib import Path
-
-import yaml
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.main import app
 from app.schemas.planner import ProductId
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-POLICY_CONFIG_PATH = REPO_ROOT / "data" / "policy_config.yaml"
+from app.services.policy_loader import PlannerPolicy, load_policy
 
 
 def test_health_endpoint() -> None:
@@ -21,23 +18,23 @@ def test_health_endpoint() -> None:
 
 def test_policy_config_integrity() -> None:
     """Verify policy_config.yaml contains required products, minimums, and matrix."""
-    assert POLICY_CONFIG_PATH.exists(), f"Missing {POLICY_CONFIG_PATH}"
-    policy = yaml.safe_load(POLICY_CONFIG_PATH.read_text(encoding="utf-8"))
+    policy = load_policy()
+    assert set(policy.products) == set(ProductId)
+    assert all(product.min_order_vnd > 0 for product in policy.products.values())
+    assert policy.allocation_matrix.lt_12m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
+    assert policy.allocation_matrix.m12_to_35m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
 
-    expected_products = {item.value for item in ProductId}
-    products = policy.get("products", {})
-    assert expected_products == products.keys()
 
-    for product_id, cfg in products.items():
-        assert cfg["min_order_vnd"] > 0, f"{product_id} must define positive min_order_vnd"
-        assert "annual_return" in cfg
-        assert "max_drawdown_12m" in cfg
-
-    matrix = policy.get("allocation_matrix", {})
-    assert {"lt_12m", "m12_to_35m", "m36_to_60m", "gt_60m"}.issubset(matrix.keys())
-    for risk_groups in matrix.values():
-        for weights in risk_groups.values():
-            assert weights.keys() <= expected_products
-    # Short-term goals (< 3 years) must never allocate to equity funds.
-    assert "QUY_CO_PHIEU" not in matrix["lt_12m"]["default"]
-    assert "QUY_CO_PHIEU" not in matrix["m12_to_35m"]["default"]
+@pytest.mark.parametrize(
+    ("weights", "message"),
+    [
+        ({"TUI_THAN_TAI": 0.5}, "Allocation weights must sum to 1"),
+        ({"QUY_CO_PHIEU": 1.0}, "Goals under 36 months"),
+        ({"UNKNOWN_PRODUCT": 1.0}, "UNKNOWN_PRODUCT"),
+    ],
+)
+def test_policy_rejects_invalid_allocation(weights: dict, message: str) -> None:
+    config = load_policy().model_dump()
+    config["allocation_matrix"]["lt_12m"]["default"] = weights
+    with pytest.raises(ValidationError, match=message):
+        PlannerPolicy.model_validate(config)

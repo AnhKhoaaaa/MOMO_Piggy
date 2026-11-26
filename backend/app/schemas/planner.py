@@ -6,14 +6,19 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 
 
 Vnd = Annotated[StrictInt, Field(ge=0)]
+NonNegativeVnd = Vnd
 PositiveVnd = Annotated[StrictInt, Field(gt=0)]
 PositiveInt = Annotated[StrictInt, Field(gt=0)]
+PositiveMonths = PositiveInt
 MonthIndex = Annotated[StrictInt, Field(ge=0)]
 RiskLevel = Annotated[StrictInt, Field(ge=1, le=5)]
 Ratio = Annotated[float, Field(strict=True, ge=0, le=1)]
+AnnualReturn = Annotated[float, Field(strict=True, ge=-1, le=1)]
 Drawdown = Annotated[float, Field(strict=True, ge=-1, le=0)]
 Identifier = Annotated[str, Field(min_length=1)]
 Direction = Literal["OUTFLOW", "INFLOW"]
+EventType = Literal["MARKET_DROP_20", "NEAR_MATURITY_6M"]
+PlanStatus = Literal["DRAFT", "EXECUTED"]
 
 
 class PlannerModel(BaseModel):
@@ -50,7 +55,7 @@ class SimulateTransactionRequest(PlannerModel):
     direction: Direction
     amount_vnd: PositiveVnd
     memo: str = ""
-    account_type: str = "EWALLET"
+    account_type: Literal["EWALLET", "SIMULATED_BANK", "SIMULATED_CARD"] = "EWALLET"
 
 
 class CashflowTransactionOverride(SimulateTransactionRequest):
@@ -129,7 +134,10 @@ class SolverGoal(ExtractedGoal):
 
 class GoalExtractionResult(PlannerModel):
     intent: Literal[
-        "CREATE_PLAN", "ADJUST_PLAN", "ASK_PRODUCT_QA", "OUT_OF_SCOPE_STOCK_PICK",
+        "CREATE_PLAN",
+        "ADJUST_PLAN",
+        "ASK_PRODUCT_QA",
+        "OUT_OF_SCOPE_STOCK_PICK",
         "OUT_OF_SCOPE_RETURN_GUARANTEE",
     ]
     goals: list[ExtractedGoal] = Field(default_factory=list)
@@ -183,7 +191,7 @@ class ProductAllocation(PlannerModel):
     name: str
     monthly_vnd: PositiveVnd
     ratio: Ratio
-    annual_return: Annotated[float, Field(strict=True, ge=-1, le=1)]
+    annual_return: AnnualReturn
     max_drawdown_12m: Drawdown
     liquidity_days: MonthIndex
 
@@ -288,7 +296,22 @@ class AgentMemoryContext(PlannerModel):
 
 
 class SimulateEventRequest(PlannerModel):
-    event_type: Literal["MARKET_DROP_20", "NEAR_MATURITY_6M"]
+    event_type: EventType
+
+
+class RebalanceMove(PlannerModel):
+    from_product_id: ProductId
+    to_product_id: ProductId
+    amount_vnd: PositiveVnd
+
+
+class SimulateEventResponse(PlannerModel):
+    event_type: EventType
+    impact_vnd: StrictInt
+    emergency_fund_intact: bool
+    recommended_action: Literal["REBALANCE_TO_SAFE", "HOLD_AND_DCA"]
+    rebalance_moves: list[RebalanceMove] = Field(default_factory=list)
+    explanation: str = Field(min_length=1)
 
 
 class DraftTransfer(PlannerModel):
@@ -350,3 +373,18 @@ class SimulatedTxResult(PlannerModel):
 
 class SimulatedTxResponse(SimulatedTxResult):
     agent_alert: str
+
+
+class ActivePlanState(PlannerModel):
+    plan_id: Identifier
+    version: PositiveInt
+    status: PlanStatus
+    simulation: SimulationResult
+    progress_ratio: Ratio | None = None
+
+
+class PlannerStateResponse(PlannerModel):
+    session_id: Identifier
+    wallet_balance_vnd: Vnd
+    buckets: list[BucketBalance] = Field(default_factory=list)
+    active_plan: ActivePlanState | None = None

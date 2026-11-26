@@ -59,9 +59,10 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 | :--- | :--- | :--- | :--- |
 | **S1** | **Cơ chế Bảo toàn vốn khi gần đích (Glide-path) & Nút Stress Test** | Nút bấm giả lập *"Còn 6 tháng tới ngày lấy tiền"* (tự đề xuất chuyển vốn từ Quỹ cổ phiếu về Túi Thần Tài/Tiết kiệm) và *"Thị trường giảm -20%"* (trấn an không bán tháo đáy). | US6.02, US6.04, US6.07 |
 | **S2** | **Hỏi đáp RAG dựa trên Bản cáo bạch thật** | Cho phép hỏi chi tiết về phí, thanh khoản, mức lỗ lịch sử của từng quỹ trong lộ trình và trả lời có trích dẫn nguồn tài liệu. | US6.01 |
-| **S3** | **Nhập mục tiêu bằng giọng nói (Voice)** | Tái sử dụng module Gipformer STT có sẵn trong `voice-pay-mvp` để nói trực tiếp mục tiêu bằng tiếng Việt. | Mở rộng UX |
 | **S4** | **Xử lý giao dịch chuyển khoản không nội dung / không rõ người nhận (4 tầng thực tế)** | (1) Nhận diện chu kỳ ngày/số tiền & lọc chuyển khoản nội bộ giữa các TK của chính mình (tránh tính trùng); (2) Tạm giữ vào nhóm *"Chưa phân loại"* theo nguyên tắc an toàn; (3) Hỏi xác nhận 1 chạm cho 2–3 khoản lớn nhất; (4) Ghi nhớ quy tắc riêng cho các tháng sau. | US2.03, BR-04 |
 | **S5** | **Trí nhớ hành vi dài hạn & Kiểm tra độ lệch (`AgentCore Memory & Drift Check`)** | Bật **Amazon Bedrock AgentCore Memory** (hoặc `user_memory_facts` có trạng thái `superseded`) để nhớ tâm lý/ưu tiên dài hạn của user; so sánh số dư thực tế trên Sandbox với kế hoạch gốc (`progress_gap_vnd`) để đề xuất bản `version + 1` hợp lý. | US6.07, US3.04 |
+
+S3 (nhập mục tiêu bằng giọng nói) được hoãn sau đợt thi này.
 
 ### COULD HAVE — Chỉ làm nếu còn dư thời gian ngày 02/12
 * **C1:** Upload file CSV sao kê ngân hàng / chi tiêu cá nhân từ bên ngoài để phân tích ngay trên web *(PRD: US2.04)*.

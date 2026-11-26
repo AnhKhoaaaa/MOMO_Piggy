@@ -124,5 +124,53 @@
       {"transaction_id": "tx_01", "product_id": "TUI_THAN_TAI", "amount_vnd": 1000000}
     ],
     "updated_buckets": [{"product_id": "TUI_THAN_TAI", "balance_vnd": 1000000}]
+  },
+  "simulate_event": {
+    "event_type": "NEAR_MATURITY_6M",
+    "impact_vnd": 0,
+    "emergency_fund_intact": true,
+    "recommended_action": "REBALANCE_TO_SAFE",
+    "rebalance_moves": [
+      {
+        "from_product_id": "QUY_CO_PHIEU",
+        "to_product_id": "TUI_THAN_TAI",
+        "amount_vnd": 5000000
+      }
+    ],
+    "explanation": "Chuyển phần vốn cổ phiếu sang Túi Thần Tài khi còn 6 tháng."
+  },
+  "state_after_reload": {
+    "session_id": "sess_01",
+    "wallet_balance_vnd": 12000000,
+    "buckets": [{"product_id": "TUI_THAN_TAI", "balance_vnd": 1000000}],
+    "active_plan": {
+      "plan_id": "plan_01",
+      "version": 1,
+      "status": "EXECUTED",
+      "progress_ratio": 1.0,
+      "simulation": {
+        "effective_risk_level": 2,
+        "total_monthly_required_vnd": 1000000,
+        "safe_surplus_vnd": 2000000,
+        "budget_vnd": 2000000,
+        "planned_monthly_vnd": 1000000,
+        "feasibility": {"status": "FEASIBLE", "gap_vnd": 0},
+        "allocations_by_product": [
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 1000000,
+            "ratio": 1.0,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "projection_series": [
+          {"month": 0, "principal_vnd": 0, "expected_vnd": 0, "pessimistic_vnd": 0},
+          {"month": 1, "principal_vnd": 1000000, "expected_vnd": 1000000, "pessimistic_vnd": 1000000}
+        ]
+      }
+    }
   }
 }

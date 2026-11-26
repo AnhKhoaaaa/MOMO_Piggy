@@ -1,1 +1,1 @@
-"""Module 5: Double-entry ledger execution and numeric grounding validator."""
+"""Module 5: Execution drafts and confirmed double-entry ledger transfers."""
