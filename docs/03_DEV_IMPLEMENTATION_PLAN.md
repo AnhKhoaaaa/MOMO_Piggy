@@ -54,11 +54,7 @@ Momo/
 │   ├── app/
 │   │   ├── api/routes/
 │   │   │   ├── ...                      # Các route sandbox có sẵn (accounts, transactions...)
-<<<<<<< HEAD
-│   │   │   └── planner.py               # [MỚI] Endpoints /api/v1/planner/*
-=======
-│   │   │   └── planner.py               # [MỚI] 6 endpoints /api/v1/planner/*
->>>>>>> origin/main
+│   │   │   └── planner.py               # [MỚI] 7 endpoints /api/v1/planner/*
 │   │   ├── models/
 │   │   │   ├── ...                      # Models có sẵn (DemoSession, Account, Transaction, AuditEvent)
 │   │   │   └── planner.py               # [MỚI] CashflowMeta, FinancialPlan, UserCategoryRule, ConsentRecord
@@ -88,11 +84,7 @@ Momo/
 └── piggy-web/                        # [MỚI] Frontend Next.js 15 + Tailwind + Recharts
     ├── src/app/                         # Dashboard chính 2 cột (Chat + Wealth Dashboard)
     ├── src/components/                  # CashflowPanel, GoalChat, AllocationPie, ProjectionChart, SandboxSim
-<<<<<<< HEAD
-    └── src/lib/api.ts                   # Typed API client khớp API của Backend
-=======
-    └── src/lib/api.ts                   # Typed API client khớp 6 endpoints của Backend
->>>>>>> origin/main
+    └── src/lib/api.ts                   # Typed API client khớp 7 endpoints của Backend
 ```
 
 ---
@@ -103,11 +95,7 @@ Momo/
 Giữ nguyên các bảng sẵn có của `Fintech-Sandbox-API` (`demo_sessions`, `users`, `accounts`, `transactions`, `ledger_entries`, `audit_events`) và bổ sung **6 bảng mới**:
 
 1. `consent_records`: `id`, `demo_session_id`, `purpose` (`PLANNING` | `MARKETING`), `granted` (bool), `updated_at`. (Kiểm soát quyền đọc lịch sử giao dịch theo `US1.01`).
-<<<<<<< HEAD
 2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `EXPENSE_OTHER`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
-=======
-2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `EXPENSE_ONEOFF`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
->>>>>>> origin/main
 3. `user_category_rules`: *(Phục vụ Should Have S4)* `id`, `demo_session_id`, `match_account_number`, `amount_min_vnd`, `amount_max_vnd`, `day_of_month_approx`, `assigned_category`, `created_at` — ghi nhớ quy tắc người dùng đã bấm xác nhận 1 chạm.
 4. `financial_plans`: *(Memory Tầng 1 — Must Have)* `id`, `demo_session_id`, `version` (int, bắt đầu từ `1`), `is_active` (bool), `parent_plan_id` (nullable), `change_reason` (text, ghi nhận lý do sửa sang `vN`), `policy_version`, `risk_level_input`, `effective_risk_level`, `safe_surplus_vnd`, `goals_json`, `allocation_json`, `projection_json`, `status` (`DRAFT` | `EXECUTED`), `created_at`.
 5. `chat_messages`: *(Memory Tầng 2 — Must Have)* `id`, `demo_session_id`, `role` (`USER` | `ASSISTANT`), `content` (text), `conversation_summary` (text nullable), `created_at` — giữ Sliding Window 8–10 lượt chat gần nhất.
@@ -290,30 +278,13 @@ Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộ
 - `budget_vnd` là ngân sách hiệu lực, lấy mức nhỏ hơn giữa `safe_surplus_vnd` và override nếu có. `total_monthly_required_vnd` là mức cần để đạt mục tiêu. `planned_monthly_vnd` là mức thực tế được dùng cho phân bổ, phóng chiếu và draft. `gap_vnd` bằng phần dương của mức cần góp trừ ngân sách hiệu lực. Khi còn thiếu và ngân sách bằng 0, trả `NO_SURPLUS` với khoản góp bằng 0 và danh sách phân bổ rỗng. Nếu đã đủ vốn thì `FEASIBLE` với gap bằng 0. Một phương án thay đổi kỳ hạn hoặc số tiền mục tiêu tham chiếu `goal_id` cụ thể. Chỉ trả `CUT_LEAKS` khi mức cắt khả thi đủ bù gap.
 - Chỉ `READY` mang `plan_id`. Với `preview=true`, trả `PREVIEW` khi đã đủ dữ liệu, dùng kết quả để thử mức góp và giữ nguyên kế hoạch đang chạy. Hai yêu cầu chọn mã cổ phiếu và cam kết lợi nhuận trả `OUT_OF_SCOPE_REJECTED`. Khi chưa có RAG, `ASK_PRODUCT_QA` trả `PRODUCT_QA_UNAVAILABLE`.
 
-<<<<<<< HEAD
-### Memory và thực thi Sandbox
+### Memory, Trạng thái và Thực thi Sandbox
 
 - Dev A triển khai `PlannerMemoryStore` theo session. `save_plan` kiểm tra `expected_active_plan_id` và cập nhật bản active trong cùng transaction, giữ nguyên bản gốc và lịch sử phiên bản. Truyền `None` khi tạo bản đầu tiên. Khi bản active đã đổi, báo `PlanVersionConflictError` để agent đọc lại. Dev B xây context từ bản gốc, bản active và tối đa 10 tin nhắn. Ngân sách context 500 tokens cho trạng thái kế hoạch do Dev B kiểm soát lúc dựng prompt.
 - Khi thiếu dữ liệu, Dev B lưu `PendingClarification` cùng lượt chat qua `save_turn`. Request tiếp theo mang `clarification_id` của cùng session. Agent dùng kết quả trích xuất và request gốc để hiểu câu trả lời ngắn. Khi đã giải quyết, lưu lượt mới với `pending_clarification=None`. Các yêu cầu chỉnh kế hoạch chỉ ghi phiên bản mới sau khi người dùng chọn áp dụng. Drift và Memory tầng 3 thuộc S5.
 - `create_draft` lấy khoản góp từ phiên bản đang active và thuộc session. Hai bước lập draft và xác nhận dùng cùng `draft_id`. Execute yêu cầu Boolean `confirm: true` và kiểm tra quyền sở hữu, phiên bản, số dư và số tiền trước khi ghi ledger. Khóa lần góp đầu theo kế hoạch trong transaction cùng các khoản chuyển và biên nhận. Retry cùng draft trả lại biên nhận đã lưu. Hai draft cho cùng kế hoạch vẫn chỉ được trừ tiền một lần. Route trả `409` khi phiên bản đã đổi hoặc một draft khác đã thực thi kỳ đầu.
-=======
-### 4. Thực thi Kỳ đầu tiên trên Sandbox Ledger
-`POST /api/v1/planner/sessions/{session_id}/plan/{plan_id}/execute`
-* **Request:** `{ "draft_id": "draft_01", "confirm": true }`
-* **Response:** `{ "status": "EXECUTED", "debited_wallet_vnd": 2000000, "new_wallet_balance_vnd": 11000000, "transactions": [...], "updated_buckets": [...] }`
-
-### 5. Giả lập Phát sinh Giao dịch Mới trên Lớp Sandbox
-`POST /api/v1/planner/sessions/{session_id}/sandbox/transactions/simulate`
-* **Request:** `{ "direction": "OUTFLOW", "amount_vnd": 3000000, "memo": "CK mua ve concert", "account_type": "EWALLET" }`
-* **Response:** `{ "transaction_id": "tx_new_01", "new_wallet_balance_vnd": 8000000, "updated_cashflow": {...}, "agent_alert": { "message": "Bạn vừa chi 3.000.000đ làm hụt tiền nhàn rỗi tháng này..." } }`
-
-Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chưa được ghi sổ. Sau khi API giả lập đã ghi giao dịch, tính lại dòng tiền từ Sandbox với `shock_amount_vnd=0`, rồi dùng `updated_cashflow` để Agent giải thích và đề xuất điều chỉnh.
-
-### 6. Đọc trạng thái sau khi tải lại trang
-`GET /api/v1/planner/sessions/{session_id}/state`
-
-`PlannerStateResponse` chứa `session_id`, `wallet_balance_vnd`, `buckets` và `active_plan` (hoặc `null` khi chưa có kế hoạch). Sau khi nối DB, endpoint đọc kế hoạch `is_active=True` và số dư đã lưu theo session. Payload mẫu ở mục `state_after_reload` trong fixture chung.
->>>>>>> origin/main
+- Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chưa được ghi sổ. Sau khi API `/sandbox/transactions/simulate` đã ghi giao dịch, đọc lại ledger để cập nhật cashflow (`shock_amount_vnd=0`), rồi dùng `updated_cashflow` để Agent bổ sung `agent_alert` và đề xuất điều chỉnh.
+- `GET /state` trả `PlannerStateResponse` (`session_id`, `wallet_balance_vnd`, `buckets`, `active_plan` từ bản `is_active=True` hoặc `null`) phục vụ tải lại trang (reload). Payload mẫu ở mục `state_after_reload` trong fixture chung.
 
 ---
 
