@@ -51,6 +51,9 @@ class ConsentRecord(PlannerRecord, Base):
     granted: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
+    configuration_json: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=text("'{}'")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )

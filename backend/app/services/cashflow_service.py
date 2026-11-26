@@ -1,1 +1,384 @@
-"""Module 1: Cashflow profiler, leak detection, and S4 uncategorized handling."""
+"""Deterministic cashflow profiling, with one optional batch categorizer call."""
+
+import logging
+import math
+import re
+import unicodedata
+from collections import defaultdict
+from collections.abc import Callable
+from datetime import date
+from fractions import Fraction
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import CashflowTransactionMeta, ConsentRecord, UserCategoryRule
+from app.schemas.planner import (
+    CashflowAnalyzeRequest,
+    CashflowAnalyzeResponse,
+    CashflowCategory,
+    CashflowLeak,
+    EmergencyFundStatus,
+    ManualCashflowInput,
+    ManualCashflowRequired,
+    ProductId,
+    UncategorizedReviewItem,
+)
+from app.services.ledger_service import lock_session, require_vnd
+from app.services.persona_seed import seed_persona
+from app.services.planner_contracts import CashflowNotConfiguredError
+from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.sandbox_adapter import (
+    ObservedTransaction,
+    SandboxAdapter,
+    month_start,
+)
+
+BatchCategorizer = Callable[[list[ObservedTransaction]], dict[str, tuple[str, float]]]
+EXPENSES = {
+    CashflowCategory.EXPENSE_FIXED,
+    CashflowCategory.EXPENSE_DINING,
+    CashflowCategory.EXPENSE_SHOPPING,
+    CashflowCategory.EXPENSE_OTHER,
+    CashflowCategory.UNCATEGORIZED,
+}
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
+    return " ".join(
+        re.sub(
+            r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c))
+        ).split()
+    )
+
+
+class CashflowService:
+    def __init__(
+        self,
+        db: Session,
+        policy: PlannerPolicy | None = None,
+        *,
+        today: date | None = None,
+        categorizer: BatchCategorizer | None = None,
+    ):
+        self.db, self.policy = db, policy or load_policy()
+        self.today, self.categorizer = today or date.today(), categorizer
+        self.adapter = SandboxAdapter(db)
+
+    def configure(self, session_id: str, request: CashflowAnalyzeRequest):
+        if not session_id or len(session_id) > 36:
+            raise ValueError("Session ID must contain 1–36 characters")
+        if any(row.date > self.today for row in request.override_transactions):
+            raise ValueError("Cashflow history cannot contain future dates")
+        self.adapter.ensure_session(session_id)
+        lock_session(self.db, session_id)
+        consent = self.db.scalar(
+            select(ConsentRecord).where(
+                ConsentRecord.demo_session_id == session_id,
+                ConsentRecord.purpose == "PLANNING",
+            )
+        )
+        if consent is None:
+            consent = ConsentRecord(demo_session_id=session_id, purpose="PLANNING")
+            self.db.add(consent)
+        consent.granted = request.consent_granted
+        configuration = {
+            "manual": request.manual_cashflow.model_dump()
+            if request.manual_cashflow
+            else None
+        }
+        if request.manual_cashflow is None and request.consent_granted:
+            if request.override_transactions:
+                configuration["import_batch"] = self.adapter.import_history(
+                    session_id, request.override_transactions
+                )
+            else:
+                seed_persona(self.adapter, session_id, request.persona_id, self.today)
+        consent.configuration_json = configuration
+        self.db.flush()
+        if not request.consent_granted and request.manual_cashflow is None:
+            return ManualCashflowRequired(
+                status="MANUAL_CASHFLOW_REQUIRED", session_id=session_id
+            )
+        return self.analyze(session_id)
+
+    def analyze(
+        self, session_id: str, shock_amount_vnd: int = 0
+    ) -> CashflowAnalyzeResponse:
+        require_vnd(shock_amount_vnd)
+        consent = self.db.scalar(
+            select(ConsentRecord).where(
+                ConsentRecord.demo_session_id == session_id,
+                ConsentRecord.purpose == "PLANNING",
+            )
+        )
+        if consent is None:
+            raise CashflowNotConfiguredError(
+                "Configure consent or manual cashflow first"
+            )
+        manual = consent.configuration_json.get("manual")
+        cfg = self.policy.cashflow
+        unit = cfg.rounding_unit_vnd
+        if manual is not None:
+            values = ManualCashflowInput.model_validate(manual)
+            safe = max(
+                0,
+                values.income_stable_vnd
+                - values.expense_fixed_vnd
+                - values.expense_var_avg_vnd
+                - shock_amount_vnd,
+            )
+            target = cfg.emergency_fund_months * values.expense_fixed_vnd
+            return CashflowAnalyzeResponse(
+                session_id=session_id,
+                **values.model_dump(),
+                safe_surplus_vnd=safe // unit * unit,
+                volatility_flag=False,
+                emergency_fund=EmergencyFundStatus(
+                    target_vnd=target, current_vnd=0, is_sufficient=target == 0
+                ),
+                leaks=self._leaks(
+                    values.income_stable_vnd,
+                    {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
+                ),
+            )
+        if not consent.granted:
+            raise CashflowNotConfiguredError("Read consent has been revoked")
+        months = [
+            month_start(self.today, offset)
+            for offset in range(1 - cfg.window_months, 1)
+        ]
+        rows = self.adapter.history(
+            session_id,
+            months[0],
+            self.today,
+            consent.configuration_json.get("import_batch"),
+        )
+        categories = self._classify(session_id, rows)
+        income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
+        category_totals, review = defaultdict(int), []
+        for row in rows:
+            category = categories[row.tx_id]
+            month = month_start(row.date)
+            if category == CashflowCategory.INCOME_STABLE:
+                income[month] += row.amount_vnd
+            elif (
+                row.direction == "OUTFLOW"
+                and category != CashflowCategory.INTERNAL_TRANSFER
+            ):
+                if category == CashflowCategory.EXPENSE_FIXED:
+                    fixed[month] += row.amount_vnd
+                else:
+                    variable[month] += row.amount_vnd
+                    category_totals[category] += row.amount_vnd
+            if category == CashflowCategory.UNCATEGORIZED and row.amount_vnd > 500_000:
+                review.append(
+                    UncategorizedReviewItem(
+                        tx_id=row.tx_id,
+                        amount_vnd=row.amount_vnd,
+                        date=row.date,
+                        memo=row.memo,
+                        suggested_options=[
+                            CashflowCategory.EXPENSE_FIXED,
+                            CashflowCategory.EXPENSE_OTHER,
+                            "ONE_OFF",
+                        ],
+                    )
+                )
+        monthly_income = [income[m] for m in months]
+        mean = Fraction(sum(monthly_income), len(months))
+        volatility = (
+            Fraction(max(monthly_income) - min(monthly_income), 1) / mean
+            if mean
+            else Fraction(0)
+        )
+        volatile = volatility > Fraction(str(cfg.volatility_threshold))
+        stable = min(monthly_income) if volatile else math.floor(mean)
+        fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(months)))
+        variable_avg = math.ceil(Fraction(sum(variable.values()), len(months)))
+        safe = max(
+            0, stable - fixed_avg - max(variable[m] for m in months) - shock_amount_vnd
+        )
+        target = cfg.emergency_fund_months * fixed_avg
+        current = self.adapter.bucket_balances(session_id).get(
+            ProductId.TUI_THAN_TAI, 0
+        )
+        averages = {
+            category: math.ceil(Fraction(amount, len(months)))
+            for category, amount in category_totals.items()
+        }
+        leaks = self._leaks(stable, averages)
+        leaking = {leak.category for leak in leaks}
+        for meta in self.db.scalars(
+            select(CashflowTransactionMeta).where(
+                CashflowTransactionMeta.demo_session_id == session_id,
+                CashflowTransactionMeta.transaction_id.in_([row.tx_id for row in rows]),
+            )
+        ):
+            meta.is_overspending = CashflowCategory(meta.category) in leaking
+        self.db.flush()
+        return CashflowAnalyzeResponse(
+            session_id=session_id,
+            income_stable_vnd=stable,
+            expense_fixed_vnd=fixed_avg,
+            expense_var_avg_vnd=variable_avg,
+            safe_surplus_vnd=safe // unit * unit,
+            volatility_flag=volatile,
+            emergency_fund=EmergencyFundStatus(
+                target_vnd=target, current_vnd=current, is_sufficient=current >= target
+            ),
+            leaks=leaks,
+            uncategorized_review_items=sorted(
+                review, key=lambda item: (-item.amount_vnd, item.tx_id)
+            )[:3],
+        )
+
+    def _leaks(
+        self, income: int, averages: dict[CashflowCategory, int]
+    ) -> list[CashflowLeak]:
+        cfg = self.policy.cashflow
+        single_cap = math.floor(Fraction(str(cfg.single_leak_warn_ratio)) * income)
+        total_cap = math.floor(Fraction(str(cfg.var_expense_warn_ratio)) * income)
+        cuts = {cat: max(0, amount - single_cap) for cat, amount in averages.items()}
+        extra = max(0, sum(averages.values()) - total_cap - sum(cuts.values()))
+        for category in sorted(averages, key=lambda cat: (-averages[cat], cat.value)):
+            added = min(extra, averages[category] - cuts[category])
+            cuts[category] += added
+            extra -= added
+        return [
+            CashflowLeak(
+                category=cat,
+                monthly_avg_vnd=averages[cat],
+                ratio=averages[cat] / income if income else 0.0,
+                suggested_cut_vnd=cut,
+            )
+            for cat, cut in sorted(cuts.items())
+            if cut > 0
+        ]
+
+    def _classify(
+        self, session_id: str, rows: list[ObservedTransaction]
+    ) -> dict[str, CashflowCategory]:
+        existing = {
+            m.transaction_id: m
+            for m in self.db.scalars(
+                select(CashflowTransactionMeta).where(
+                    CashflowTransactionMeta.demo_session_id == session_id
+                )
+            ).all()
+        }
+        rules = self.db.scalars(
+            select(UserCategoryRule)
+            .where(UserCategoryRule.demo_session_id == session_id)
+            .order_by(UserCategoryRule.created_at.desc(), UserCategoryRule.id)
+        ).all()
+        labels, unknown = {}, []
+        for row in rows:
+            category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
+            if row.internal:
+                category, confidence = CashflowCategory.INTERNAL_TRANSFER, 1.0
+            elif row.tx_id in existing:
+                meta = existing[row.tx_id]
+                category, confidence = CashflowCategory(meta.category), meta.confidence
+            else:
+                for rule in rules:
+                    if (
+                        rule.match_account_number == row.counterparty_number
+                        and row.amount_vnd >= rule.amount_min_vnd
+                        and (
+                            rule.amount_max_vnd is None
+                            or row.amount_vnd <= rule.amount_max_vnd
+                        )
+                        and (
+                            rule.day_of_month_approx is None
+                            or abs(row.date.day - rule.day_of_month_approx) <= 3
+                        )
+                    ):
+                        category, confidence = (
+                            CashflowCategory(rule.assigned_category),
+                            1.0,
+                        )
+                        break
+                if confidence == 0:
+                    memo = normalize(row.memo)
+                    if row.direction == "INFLOW":
+                        if re.search(r"\b(luong|salary|payroll)\b", memo):
+                            category, confidence = CashflowCategory.INCOME_STABLE, 1.0
+                        elif re.search(r"\b(thuong|bonus)\b", memo):
+                            category, confidence = CashflowCategory.INCOME_ONEOFF, 1.0
+                    else:
+                        for keywords, assigned in [
+                            (
+                                r"\b(tien nha|phong tro|dien nuoc|hoc phi|bao hiem|rent)\b",
+                                CashflowCategory.EXPENSE_FIXED,
+                            ),
+                            (
+                                r"\b(shopee|tiktok|shopping)\b",
+                                CashflowCategory.EXPENSE_SHOPPING,
+                            ),
+                            (
+                                r"\b(grab food|grabfood|tra sua|com trua|an uong|food)\b",
+                                CashflowCategory.EXPENSE_DINING,
+                            ),
+                            (
+                                r"\b(sieu thi|do dung|concert)\b",
+                                CashflowCategory.EXPENSE_OTHER,
+                            ),
+                        ]:
+                            if re.search(keywords, memo):
+                                category, confidence = assigned, 1.0
+                                break
+                if confidence == 0 and row.memo.strip():
+                    unknown.append(row)
+            if not self._compatible(row, category):
+                category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
+            labels[row.tx_id] = (category, confidence)
+        if unknown and self.categorizer:
+            try:
+                predictions = self.categorizer(unknown)
+                for row in unknown:
+                    try:
+                        category, confidence = predictions[row.tx_id]
+                        category = CashflowCategory(category)
+                        if (
+                            type(confidence) in (int, float)
+                            and math.isfinite(confidence)
+                            and 0.7 <= confidence <= 1
+                            and self._compatible(row, category)
+                        ):
+                            labels[row.tx_id] = (category, float(confidence))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+            except Exception:  # noqa: BLE001 -- provider failures must keep safe labels
+                logging.getLogger(__name__).warning(
+                    "Batch categorization failed; retaining safe uncategorized labels"
+                )
+        for row in rows:
+            category, confidence = labels[row.tx_id]
+            meta = existing.get(row.tx_id)
+            if meta is None:
+                meta = CashflowTransactionMeta(
+                    demo_session_id=session_id, transaction_id=row.tx_id
+                )
+                self.db.add(meta)
+            meta.category, meta.confidence = category.value, confidence
+            meta.is_fixed = category == CashflowCategory.EXPENSE_FIXED
+            meta.needs_review = (
+                category == CashflowCategory.UNCATEGORIZED and row.amount_vnd > 500_000
+            )
+        self.db.flush()
+        return {key: value[0] for key, value in labels.items()}
+
+    @staticmethod
+    def _compatible(row: ObservedTransaction, category: CashflowCategory) -> bool:
+        if category == CashflowCategory.INTERNAL_TRANSFER:
+            return row.internal
+        if category == CashflowCategory.UNCATEGORIZED:
+            return True
+        return (
+            category in EXPENSES
+            if row.direction == "OUTFLOW"
+            else category
+            in {CashflowCategory.INCOME_STABLE, CashflowCategory.INCOME_ONEOFF}
+        )

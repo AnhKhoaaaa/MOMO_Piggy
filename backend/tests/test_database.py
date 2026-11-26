@@ -11,7 +11,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import BigInteger, delete, inspect, select, text
+from sqlalchemy import BigInteger, MetaData, Table, delete, inspect, select, text
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
@@ -76,7 +76,7 @@ def migrated_engine(engine):
     return engine
 
 
-def seed_core(db):
+def seed_core(db, legacy=False):
     now = datetime.now(UTC)
     db.add(
         DemoSession(
@@ -108,6 +108,21 @@ def seed_core(db):
         ]
     )
     db.flush()
+    if legacy:
+        tx_table = Table("transactions", MetaData(), autoload_with=db.connection())
+        db.execute(
+            tx_table.insert().values(
+                id="tx-a",
+                demo_session_id="session-a",
+                source_account_id="wallet",
+                destination_account_id="bucket",
+                amount_vnd=123_456,
+                fee_vnd=0,
+                status="SUCCESS",
+                created_at=now,
+            )
+        )
+        return
     db.add(
         Transaction(
             id="tx-a",
@@ -150,7 +165,7 @@ def test_migrations_match_models(migrated_engine):
 def test_upgrade_and_downgrade_preserve_sandbox_data(engine):
     migrate(engine, "0001_sandbox_core")
     with Session(engine) as db:
-        seed_core(db)
+        seed_core(db, legacy=True)
         db.add_all(
             [
                 LedgerEntry(
@@ -187,7 +202,10 @@ def test_upgrade_and_downgrade_preserve_sandbox_data(engine):
     assert set(inspect(engine).get_table_names()) == CORE_TABLES | {"alembic_version"}
     with Session(engine) as db:
         assert db.get(Account, "wallet").available_balance_vnd == 9_876_543_210
-        assert db.get(Transaction, "tx-a").amount_vnd == 123_456
+        assert (
+            db.scalar(select(Transaction.amount_vnd).where(Transaction.id == "tx-a"))
+            == 123_456
+        )
         assert len(db.scalars(select(LedgerEntry)).all()) == 2
         assert db.scalar(select(AuditEvent)).metadata_json == {"amount_vnd": 123_456}
     migrate(engine, "base", downgrade=True)
@@ -423,10 +441,9 @@ def test_seven_routes_accept_session_dependency_without_changing_contract(
     try:
         with TestClient(app) as client:
             for method, path, payload in routes:
-                assert (
-                    client.request(method, prefix + path, json=payload).status_code
-                    == 501
-                )
+                assert client.request(
+                    method, prefix + path, json=payload
+                ).status_code == (200 if path == "/cashflow/analyze" else 501)
             schema = client.get("/openapi.json").json()
         assert opened == closed
         assert len(opened) == 7

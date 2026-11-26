@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -18,6 +18,8 @@ from app.schemas.planner import (
     SimulateEventResponse,
     SimulateTransactionRequest,
 )
+from app.services.cashflow_service import CashflowService
+from app.services.sandbox_adapter import parse_cashflow_csv
 
 router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -29,8 +31,35 @@ DatabaseSession = Annotated[Session, Depends(get_db)]
 def analyze_cashflow(
     session_id: str, payload: CashflowAnalyzeRequest, db: DatabaseSession
 ) -> CashflowSetupResponse:
-    """Module 1 stub endpoint — see docs/03_DEV_IMPLEMENTATION_PLAN.md."""
-    raise HTTPException(status_code=501, detail="CashflowService is not wired yet")
+    """Configure consent/manual/history and compute cashflow from persisted input."""
+    try:
+        result = CashflowService(db).configure(session_id, payload)
+        db.commit()
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post(
+    "/sessions/{session_id}/cashflow/import-csv", response_model=CashflowSetupResponse
+)
+def import_cashflow_csv(
+    session_id: str,
+    db: DatabaseSession,
+    content: Annotated[str, Body(media_type="text/csv")],
+    consent_granted: bool = False,
+) -> CashflowSetupResponse:
+    if not consent_granted:
+        raise HTTPException(status_code=403, detail="Explicit read consent is required")
+    try:
+        rows = parse_cashflow_csv(content)
+        return analyze_cashflow(
+            session_id,
+            CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
+            db,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post(
