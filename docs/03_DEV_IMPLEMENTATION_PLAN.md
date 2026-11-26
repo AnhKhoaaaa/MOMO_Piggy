@@ -54,7 +54,7 @@ Momo/
 │   ├── app/
 │   │   ├── api/routes/
 │   │   │   ├── ...                      # Các route sandbox có sẵn (accounts, transactions...)
-│   │   │   └── planner.py               # [MỚI] 6 endpoints /api/v1/planner/*
+│   │   │   └── planner.py               # [MỚI] 7 endpoints /api/v1/planner/*
 │   │   ├── models/
 │   │   │   ├── ...                      # Models có sẵn (DemoSession, Account, Transaction, AuditEvent)
 │   │   │   └── planner.py               # [MỚI] CashflowMeta, FinancialPlan, UserCategoryRule, ConsentRecord
@@ -84,7 +84,7 @@ Momo/
 └── piggy-web/                        # [MỚI] Frontend Next.js 15 + Tailwind + Recharts
     ├── src/app/                         # Dashboard chính 2 cột (Chat + Wealth Dashboard)
     ├── src/components/                  # CashflowPanel, GoalChat, AllocationPie, ProjectionChart, SandboxSim
-    └── src/lib/api.ts                   # Typed API client khớp 6 endpoints của Backend
+    └── src/lib/api.ts                   # Typed API client khớp 7 endpoints của Backend
 ```
 
 ---
@@ -95,7 +95,7 @@ Momo/
 Giữ nguyên các bảng sẵn có của `Fintech-Sandbox-API` (`demo_sessions`, `users`, `accounts`, `transactions`, `ledger_entries`, `audit_events`) và bổ sung **6 bảng mới**:
 
 1. `consent_records`: `id`, `demo_session_id`, `purpose` (`PLANNING` | `MARKETING`), `granted` (bool), `updated_at`. (Kiểm soát quyền đọc lịch sử giao dịch theo `US1.01`).
-2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `EXPENSE_ONEOFF`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
+2. `cashflow_transactions_meta`: `id`, `transaction_id` (FK -> `transactions.id`), `demo_session_id`, `category` (`INCOME_STABLE`, `INCOME_ONEOFF`, `EXPENSE_FIXED`, `EXPENSE_DINING`, `EXPENSE_SHOPPING`, `EXPENSE_OTHER`, `INTERNAL_TRANSFER`, `UNCATEGORIZED`), `is_fixed` (bool), `needs_review` (bool), `user_overridden` (bool), `confidence` (float).
 3. `user_category_rules`: *(Phục vụ Should Have S4)* `id`, `demo_session_id`, `match_account_number`, `amount_min_vnd`, `amount_max_vnd`, `day_of_month_approx`, `assigned_category`, `created_at` — ghi nhớ quy tắc người dùng đã bấm xác nhận 1 chạm.
 4. `financial_plans`: *(Memory Tầng 1 — Must Have)* `id`, `demo_session_id`, `version` (int, bắt đầu từ `1`), `is_active` (bool), `parent_plan_id` (nullable), `change_reason` (text, ghi nhận lý do sửa sang `vN`), `policy_version`, `risk_level_input`, `effective_risk_level`, `safe_surplus_vnd`, `goals_json`, `allocation_json`, `projection_json`, `status` (`DRAFT` | `EXECUTED`), `created_at`.
 5. `chat_messages`: *(Memory Tầng 2 — Must Have)* `id`, `demo_session_id`, `role` (`USER` | `ASSISTANT`), `content` (text), `conversation_summary` (text nullable), `created_at` — giữ Sliding Window 8–10 lượt chat gần nhất.
@@ -194,10 +194,11 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
        horizon_months: int | None
        priority: Literal["HIGH", "MEDIUM", "LOW"]
        goal_type: Literal["EMERGENCY", "PURCHASE", "TRAVEL", "HOUSE", "RETIREMENT", "GENERAL"]
-       is_estimated_by_ai: bool = False  # True nếu user nói mơ hồ ("đi Nhật 1 tuần") và AI ước lượng mức tham khảo
+       is_estimated_by_ai: bool = False  # True nếu AI ước lượng mức tham khảo
+       existing_savings_vnd: int = 0  # Chỉ điền khi vốn thuộc mục tiêu này
 
    class GoalExtractionResult(BaseModel):
-       intent: Literal["CREATE_PLAN", "ADJUST_PLAN", "ASK_PRODUCT_QA", "OUT_OF_SCOPE_STOCK_PICK", "OUT_OF_SCOPE_GUARANTEED_RETURN"]
+       intent: Literal["CREATE_PLAN", "ADJUST_PLAN", "ASK_PRODUCT_QA", "OUT_OF_SCOPE_STOCK_PICK", "OUT_OF_SCOPE_RETURN_GUARANTEE"]
        goals: list[ExtractedGoal]
        risk_hint: int | None
        existing_savings_vnd: int = 0
@@ -205,12 +206,12 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
        missing_clarification: str | None
        quick_options: list[str] = []     # VD: ["6 tháng", "12 tháng", "24 tháng"]
    ```
-3. **Kiểm tra tại Backend:** Trả về `OUT_OF_SCOPE_REJECTED` với `refusal_reason` là `STOCK_PICK` hoặc `GUARANTEED_RETURN` cho hai intent ngoài phạm vi. Nếu thiếu biến số không thể tự ước lượng, trả `NEEDS_CLARIFICATION` kèm đúng 1 câu hỏi và `quick_options`.
+3. **Kiểm tra tại Backend:** Trả về `OUT_OF_SCOPE_REJECTED` khi `intent` là `OUT_OF_SCOPE_STOCK_PICK` hoặc `OUT_OF_SCOPE_RETURN_GUARANTEE`. Nếu thiếu biến số không thể tự ước lượng, trả `NEEDS_CLARIFICATION` kèm đúng 1 câu hỏi và `quick_options`.
 
 ### Module 3: Quantitative Portfolio Solver & Glide-Path (`app/services/portfolio_solver.py`)
 1. **Kiểm tra Quỹ khẩn cấp & Khóa trần rủi ro:**
    - $\text{EF}_{\text{target}} = 3 \times E_{\text{fixed}}$.
-   - Nếu Quỹ khẩn cấp chưa đủ, áp dụng `effective_risk = min(user_risk, 2)`. Chỉ tự thêm mục tiêu **Quỹ khẩn cấp** khi `skip_ef=False` (100% vào `TUI_THAN_TAI`, trích trước 40% của `SafeSurplus` nếu có thêm mục tiêu khác).
+   - Nếu quỹ chưa đủ, áp dụng `emergency_fund.insufficient_risk_cap` ngay cả khi người dùng bỏ qua lập quỹ (`skip_ef=True`). Khi người dùng chọn lập quỹ (`skip_ef=False`), thêm mục tiêu ưu tiên Quỹ khẩn cấp vào `TUI_THAN_TAI` và lấy tỷ lệ dành cho quỹ khi có nhiều mục tiêu từ `emergency_fund.multi_goal_reserve_ratio`.
    - Khi người dùng chưa chỉ định mục đích cho vốn sẵn, bù phần thiếu Quỹ khẩn cấp trước rồi phân bổ phần dư cho mục tiêu có kỳ hạn ngắn nhất trước. Hạch toán mỗi khoản một lần và nêu cách phân bổ trong lời giải thích.
 2. **Tính lãi suất kỳ vọng & Tiền góp hàng tháng (PMT):**
    - Từ `(horizon_months, effective_risk)` trong `policy_config.yaml`, lấy vector tỷ trọng $(w_1, \dots, w_6)$.
@@ -225,14 +226,14 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
    - Nếu $\sum_k \text{PMT}_k > \text{SafeSurplus}$ $\rightarrow$ `OVER_BUDGET`, Solver tự tính 3 phương án có số thật:
      - **Option A (`EXTEND_HORIZON`):** Tìm $T'_k$ tối thiểu để $\text{PMT}(T'_k) \le \text{AvailableBudget}_k$.
      - **Option B (`REDUCE_TARGET`):** Tính $\text{Target}'_k$ tối đa đạt được với đúng ngân sách hiện có.
-     - **Option C (`CUT_LEAKS`):** Chỉ đích danh nhóm rò rỉ từ Module 1 cần cắt đúng `gap = TotalPMT - SafeSurplus` (nếu tổng `suggested_cut_vnd >= gap`).
+     - **Option C (`CUT_LEAKS`):** Chỉ rõ số tiền cắt theo từng category. Chỉ thêm phương án khi tổng mức cắt cho phép đủ bù chênh lệch từ ngân sách đang dùng.
 4. **Chuỗi phóng chiếu & Stress Test / Glide-Path:**
    - Sinh `projection_series` theo từng tháng $t = 0 \dots T_{\max}$ gồm `principal_vnd`, `expected_vnd`, `pessimistic_vnd` (dựa trên `weighted_drawdown = sum(w_j * max_drawdown_12m_j)`).
    - `simulate_event(plan, "NEAR_MATURITY_6M")`: Tính chính xác số tiền cần chuyển từ `QUY_CO_PHIEU` / `QUY_CAN_BANG` sang `TUI_THAN_TAI` / `TIET_KIEM_6M` khi còn $\le 12$ tháng.
    - `simulate_event(plan, "MARKET_DROP_20")`: Giả lập sụt -20% ở phần cổ phiếu, chứng minh bằng số liệu rằng Quỹ khẩn cấp và Trái phiếu giữ nguyên đệm an toàn, không bán tháo.
 
 ### Module 4: Agentic Orchestration Loop & 3-Tier Memory (`app/services/agent_orchestrator.py`)
-Chạy trên **Amazon Bedrock AgentCore Runtime** (hoặc Gemini Function Calling) với **5 Tools**:
+Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộc S2. Gateway gọi Bedrock hoặc Gemini.
 1. `analyze_cashflow_and_leaks(session_id, shock_amount_vnd=0)`
 2. `estimate_and_solve_portfolio(session_id, goals, risk_level, skip_ef=False)`
 3. `negotiate_goal_tradeoffs(session_id, goals, priority_order, cut_leaks_vnd)`
@@ -248,108 +249,42 @@ Chạy trên **Amazon Bedrock AgentCore Runtime** (hoặc Gemini Function Callin
   2. Agent kết hợp `progress_gap_vnd` + ưu tiên trong Preference Memory $\rightarrow$ gọi `negotiate_goal_tradeoffs` tính phương án bù hợp lý (ví dụ tăng góp hoặc cắt nhóm rò rỉ), trình user duyệt rồi mới lưu thành `version + 1` (vẫn giữ bản gốc `v1` để đối chiếu).
 
 ### Module 5: Sandbox Execution & Numeric Grounding
-* **Execution (`execution_service.py`, Dev A):** Tạo draft gắn với session và phiên bản kế hoạch. Khi user gửi đúng `draft_id` và xác nhận, kiểm tra draft còn hợp lệ, khóa việc thực thi lặp, ghi tất cả `LedgerService.execute_transfer`, cập nhật `financial_plans.status = "EXECUTED"` và ghi `AuditEvent` trong cùng transaction DB. Nếu một lệnh lỗi, rollback cả đợt. Retry cùng draft trả lại kết quả đã ghi sổ.
-* **Numeric Grounding Check (`grounding_validator.py`, Dev B):** Regex quét số tiền (`tr`, `triệu`, `đ`, `VND`) và `%` trong câu trả lời LLM. Nếu có số liệu lệch với `SimulationResult` hoặc tham số policy đã dùng, thay bằng mẫu câu chuẩn kèm số liệu từ Backend.
+* **Execution (`execution_service.py`, Dev A):** Mở transaction DB, đảm bảo các tài khoản giỏ đầu tư tồn tại trong `DemoSession`, tạo draft gắn với session và phiên bản kế hoạch (`create_draft`). Khi user gửi đúng `draft_id` và xác nhận `confirm: true`, khóa thực thi lặp, gọi `LedgerService.execute_transfer` chuyển tiền từ `Ví MoMo Sandbox` sang từng giỏ, cập nhật `financial_plans.status = "EXECUTED"` và ghi `AuditEvent`. Nếu một lệnh lỗi, rollback cả đợt; retry cùng `draft_id` trả lại biên nhận đã ghi sổ.
+* **Numeric Grounding Check (`grounding_validator.py`, Dev B):** Dùng AI chọn ý và dùng template backend điền số tiền, tỷ lệ, thời hạn từ đúng trường của `SimulationResult` hoặc tham số policy đã dùng (kèm regex kiểm tra bảo vệ trước khi trả). Khoản ước lượng từ NLP có nhãn riêng trong lời giải thích.
 
 ---
 
-## 5. API Contract Đầy đủ (Chốt Ngày 26/11)
+## 5. Planner Contract v1
 
-Prefix: `/api/v1/planner`
+[Schema Pydantic](../backend/app/schemas/planner.py) định nghĩa payload.
+[Service protocols](../backend/app/services/planner_contracts.py) định nghĩa chữ ký Dev A triển khai và Dev B gọi.
+[Fixture JSON dùng chung](../backend/tests/fixtures/planner_contract_v1.json) có ví dụ cho kế hoạch, cashflow, hỏi bổ sung, vốn sẵn theo mục tiêu, ngân sách bằng 0, retry thực thi và đọc trạng thái sau reload.
 
-Model dùng chung ở [`schemas/planner.py`](../backend/app/schemas/planner.py). Dùng [`planner_contract.json`](../backend/tests/fixtures/planner_contract.json) để mock và kiểm thử trước khi nối các service.
+| Phương thức và đường dẫn sau `/api/v1/planner/sessions/{session_id}` | Payload |
+| :--- | :--- |
+| `POST /cashflow/analyze` | `CashflowAnalyzeRequest` → `CashflowAnalyzeResponse` hoặc `MANUAL_CASHFLOW_REQUIRED`. |
+| `POST /plan/generate` | `PlanGenerateRequest` → `READY`, `PREVIEW`, `NEEDS_CLARIFICATION`, `OUT_OF_SCOPE_REJECTED` hoặc `PRODUCT_QA_UNAVAILABLE`. |
+| `GET /state` | `PlannerStateResponse` (đọc `wallet_balance_vnd`, `buckets` và `active_plan` sau khi tải lại trang). |
+| `POST /plan/{plan_id}/execution-draft` | Tạo `ExecutionDraft` từ phiên bản đang active. |
+| `POST /plan/{plan_id}/execute` | `PlanExecuteRequest` → `PlanExecuteResponse`. |
+| `POST /sandbox/transactions/simulate` | `SimulateTransactionRequest` → `SimulatedTxResponse`. |
+| `POST /plan/{plan_id}/simulate-event` | `SimulateEventRequest` → `SimulateEventResponse` (`event_type`, `impact_vnd`, `emergency_fund_intact`, `recommended_action`, `rebalance_moves`, `explanation`). |
 
-### 1. Phân tích Dòng tiền
-`POST /api/v1/planner/sessions/{session_id}/cashflow/analyze`
-```json
-// Request
-{
-  "persona_id": "minh_anh",
-  "consent_granted": true,
-  "override_transactions": []
-}
-// Response 200
-{
-  "session_id": "sess_01",
-  "source": "SANDBOX",
-  "income_stable_vnd": 13000000,
-  "expense_fixed_vnd": 5500000,
-  "expense_var_avg_vnd": 5500000,
-  "safe_surplus_vnd": 2000000,
-  "volatility_flag": false,
-  "emergency_fund": { "target_vnd": 16500000, "current_vnd": 0, "is_sufficient": false },
-  "leaks": [
-    { "category": "EXPENSE_SHOPPING", "monthly_avg_vnd": 2400000, "ratio": 0.185, "suggested_cut_vnd": 1000000 }
-  ],
-  "uncategorized_review_items": [
-    { "tx_id": "tx_99", "amount_vnd": 4000000, "date": "2026-11-12", "memo": "", "suggested_options": ["INTERNAL_TRANSFER", "EXPENSE_ONEOFF", "EXPENSE_FIXED"] }
-  ]
-}
-```
+### Cashflow và Solver
 
-Khi `consent_granted=false`, gửi `manual_cashflow` gồm `income_stable_vnd`, `expense_fixed_vnd`, `expense_var_avg_vnd`. Trả `source="MANUAL"` và xử lý bằng các số nhập tay, không đọc lịch sử Sandbox.
+- Tiền dùng `int` VND, mức góp và số dư trong contract là số không âm. Tỷ lệ dùng hệ 1. `max_drawdown_12m` dùng số âm hoặc 0. `EXPENSE_OTHER` bao quát chi biến đổi ngoài ăn uống và mua sắm. `ONE_OFF` là lựa chọn xử lý giao dịch, nằm ngoài enum category.
+- `CashflowService.configure` lưu consent theo session. Thiếu consent và ba số nhập tay thì trả `MANUAL_CASHFLOW_REQUIRED`. Khi đã cung cấp `manual_cashflow`, dùng các số nhập tay. `CashflowService.analyze` dùng nguồn đã cấu hình và kiểm tra consent trước khi truy cập dữ liệu ví. Service báo `CashflowNotConfiguredError` khi chưa có nguồn sử dụng được. `shock_amount_vnd` là giả định chi một lần trong tháng hiện tại cho khoản chưa ghi vào ledger. Sau khi giả lập giao dịch, đọc lại ledger để cập nhật cashflow. Dev B bổ sung `agent_alert` từ kết quả Dev A trả về.
+- Dev B chuyển `ExtractedGoal` thành `SolverGoal` sau khi đủ số tiền và kỳ hạn. `GoalExtractionResult.existing_savings_vnd` giữ vốn chưa gán. Khi vốn dùng cho nhiều mục tiêu, hỏi cách phân bổ rồi chuyển đúng số vốn vào `SolverGoal.existing_savings_vnd` của từng mục tiêu. Mỗi `goal_id` là duy nhất trong kế hoạch và giữ nguyên khi chỉnh cùng mục tiêu. `risk_level` của request, mặc định 2, là mức dùng để solve. `risk_hint` là gợi ý để xác nhận với người dùng.
+- `budget_vnd` là ngân sách hiệu lực, lấy mức nhỏ hơn giữa `safe_surplus_vnd` và override nếu có. `total_monthly_required_vnd` là mức cần để đạt mục tiêu. `planned_monthly_vnd` là mức thực tế được dùng cho phân bổ, phóng chiếu và draft. `gap_vnd` bằng phần dương của mức cần góp trừ ngân sách hiệu lực. Khi còn thiếu và ngân sách bằng 0, trả `NO_SURPLUS` với khoản góp bằng 0 và danh sách phân bổ rỗng. Nếu đã đủ vốn thì `FEASIBLE` với gap bằng 0. Một phương án thay đổi kỳ hạn hoặc số tiền mục tiêu tham chiếu `goal_id` cụ thể. Chỉ trả `CUT_LEAKS` khi mức cắt khả thi đủ bù gap.
+- Chỉ `READY` mang `plan_id`. Với `preview=true`, trả `PREVIEW` khi đã đủ dữ liệu, dùng kết quả để thử mức góp và giữ nguyên kế hoạch đang chạy. Hai yêu cầu chọn mã cổ phiếu và cam kết lợi nhuận trả `OUT_OF_SCOPE_REJECTED`. Khi chưa có RAG, `ASK_PRODUCT_QA` trả `PRODUCT_QA_UNAVAILABLE`.
 
-### 2. Sinh Kế hoạch & Đàm phán bằng Ngôn ngữ Tự nhiên
-`POST /api/v1/planner/sessions/{session_id}/plan/generate`
-```json
-// Request
-{
-  "raw_text": "Để dành 45 củ mua xe máy trong 1 năm",
-  "risk_level": 3,
-  "skip_emergency_fund": false,
-  "monthly_budget_override_vnd": null
-}
-// Response 200
-{
-  "plan_id": "plan_01",
-  "status": "READY",
-  "policy_version": "2026.11.v1",
-  "effective_risk_level": 2,
-  "risk_cap_reason": "Khóa trần Mức 2 (Thận trọng) do chưa đủ Quỹ khẩn cấp 16.500.000đ",
-  "total_monthly_required_vnd": 3700000,
-  "safe_surplus_vnd": 2000000,
-  "feasibility": {
-    "status": "OVER_BUDGET",
-    "gap_vnd": 1700000,
-    "options": [
-      { "type": "EXTEND_HORIZON", "label": "Kéo dài kỳ hạn lên 22 tháng (góp 2.0tr/tháng)", "goal_id": "goal_01", "new_horizon_months": 22, "monthly_vnd": 2000000 },
-      { "type": "REDUCE_TARGET", "label": "Giảm mục tiêu xuống 24.500.000đ trong 12 tháng", "goal_id": "goal_01", "new_target_vnd": 24500000, "monthly_vnd": 2000000 },
-      { "type": "CUT_LEAKS", "label": "Chỉ cắt được 1.000.000đ/tháng, còn thiếu 700.000đ", "available": false, "cut_vnd": 1000000, "monthly_vnd": 3700000, "cuts": [{ "category": "EXPENSE_SHOPPING", "amount_vnd": 1000000 }] }
-    ]
-  },
-  "allocations_by_product": [
-    { "product_id": "TUI_THAN_TAI", "name": "Túi Thần Tài (MoMo)", "monthly_vnd": 1000000, "ratio": 0.50, "annual_return": 0.04, "max_drawdown_12m": 0.0, "liquidity_days": 0 },
-    { "product_id": "TIET_KIEM_6M", "name": "Tiết kiệm Online 6–12 tháng", "monthly_vnd": 1000000, "ratio": 0.50, "annual_return": 0.055, "max_drawdown_12m": 0.0, "liquidity_days": 1 }
-  ],
-  "projection_series": [
-    { "month": 0, "principal_vnd": 0, "expected_vnd": 0, "pessimistic_vnd": 0 },
-    { "month": 12, "principal_vnd": 24000000, "expected_vnd": 24610000, "pessimistic_vnd": 24610000 }
-  ],
-  "ai_explanation": "..."
-}
-```
+### Memory, Trạng thái và Thực thi Sandbox
 
-### 3. Giả lập Biến cố Thị trường / Đáo hạn (Should Have S1)
-`POST /api/v1/planner/sessions/{session_id}/plan/{plan_id}/simulate-event`
-* **Request:** `{ "event_type": "MARKET_DROP_20" | "NEAR_MATURITY_6M" }`
-* **Response:** `{ "event_type": "...", "impact_vnd": ..., "emergency_fund_intact": true, "recommended_action": "REBALANCE_TO_SAFE" | "HOLD_AND_DCA", "rebalance_moves": [...], "explanation": "..." }`
-
-### 4. Thực thi Kỳ đầu tiên trên Sandbox Ledger
-`POST /api/v1/planner/sessions/{session_id}/plan/{plan_id}/execute`
-* **Request:** `{ "draft_id": "draft_01", "confirm": true }`
-* **Response:** `{ "status": "EXECUTED", "debited_wallet_vnd": 2000000, "new_wallet_balance_vnd": 11000000, "transactions": [...], "updated_buckets": [...] }`
-
-### 5. Giả lập Phát sinh Giao dịch Mới trên Lớp Sandbox
-`POST /api/v1/planner/sessions/{session_id}/sandbox/transactions/simulate`
-* **Request:** `{ "direction": "OUTFLOW", "amount_vnd": 3000000, "memo": "CK mua ve concert", "account_type": "EWALLET" }`
-* **Response:** `{ "transaction_id": "tx_new_01", "new_wallet_balance_vnd": 8000000, "updated_cashflow": {...}, "agent_alert": { "message": "Bạn vừa chi 3.000.000đ làm hụt tiền nhàn rỗi tháng này..." } }`
-
-Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chưa được ghi sổ. Sau khi API giả lập đã ghi giao dịch, tính lại dòng tiền từ Sandbox với `shock_amount_vnd=0`, rồi dùng `updated_cashflow` để Agent giải thích và đề xuất điều chỉnh.
-
-### 6. Đọc trạng thái sau khi tải lại trang
-`GET /api/v1/planner/sessions/{session_id}/state`
-
-`PlannerStateResponse` chứa `session_id`, `wallet_balance_vnd`, `buckets` và `active_plan` (hoặc `null` khi chưa có kế hoạch). Sau khi nối DB, endpoint đọc kế hoạch `is_active=True` và số dư đã lưu theo session. Payload mẫu ở mục `state_after_reload` trong fixture chung.
+- Dev A triển khai `PlannerMemoryStore` theo session. `save_plan` kiểm tra `expected_active_plan_id` và cập nhật bản active trong cùng transaction, giữ nguyên bản gốc và lịch sử phiên bản. Truyền `None` khi tạo bản đầu tiên. Khi bản active đã đổi, báo `PlanVersionConflictError` để agent đọc lại. Dev B xây context từ bản gốc, bản active và tối đa 10 tin nhắn. Ngân sách context 500 tokens cho trạng thái kế hoạch do Dev B kiểm soát lúc dựng prompt.
+- Khi thiếu dữ liệu, Dev B lưu `PendingClarification` cùng lượt chat qua `save_turn`. Request tiếp theo mang `clarification_id` của cùng session. Agent dùng kết quả trích xuất và request gốc để hiểu câu trả lời ngắn. Khi đã giải quyết, lưu lượt mới với `pending_clarification=None`. Các yêu cầu chỉnh kế hoạch chỉ ghi phiên bản mới sau khi người dùng chọn áp dụng. Drift và Memory tầng 3 thuộc S5.
+- `create_draft` lấy khoản góp từ phiên bản đang active và thuộc session. Hai bước lập draft và xác nhận dùng cùng `draft_id`. Execute yêu cầu Boolean `confirm: true` và kiểm tra quyền sở hữu, phiên bản, số dư và số tiền trước khi ghi ledger. Khóa lần góp đầu theo kế hoạch trong transaction cùng các khoản chuyển và biên nhận. Retry cùng draft trả lại biên nhận đã lưu. Hai draft cho cùng kế hoạch vẫn chỉ được trừ tiền một lần. Route trả `409` khi phiên bản đã đổi hoặc một draft khác đã thực thi kỳ đầu.
+- Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chưa được ghi sổ. Sau khi API `/sandbox/transactions/simulate` đã ghi giao dịch, đọc lại ledger để cập nhật cashflow (`shock_amount_vnd=0`), rồi dùng `updated_cashflow` để Agent bổ sung `agent_alert` và đề xuất điều chỉnh.
+- `GET /state` trả `PlannerStateResponse` (`session_id`, `wallet_balance_vnd`, `buckets`, `active_plan` từ bản `is_active=True` hoặc `null`) phục vụ tải lại trang (reload). Payload mẫu ở mục `state_after_reload` trong fixture chung.
 
 ---
 
@@ -359,11 +294,11 @@ Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chư
 
 | Ngày | Mục tiêu chung | Dev A (Core Backend, DB, Sandbox, Solver) | Dev B (AI Agent, NLP, Memory, RAG, AWS) | Product / Business |
 | :--- | :--- | :--- | :--- | :--- |
-| **25/11** | Dựng nền | Mở rộng `Fintech-Sandbox-API`; migration 6 bảng mới (`financial_plans` có `version`/`is_active`, `chat_messages`, `user_memory_facts`...); chuẩn bị `policy_config.yaml` và scaffold các route. | Dựng `llm_gateway.py` (Bedrock `converse` primary + Gemini fallback) + kế thừa `vi_financial_itn.py`; thiết lập cấu hình AWS Bedrock / AgentCore. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
+| **25/11 (Hôm nay)** | Chốt Contract & Dựng nền | Mở rộng `Fintech-Sandbox-API`; migration 6 bảng mới (`financial_plans` có `version`/`is_active`, `chat_messages`, `user_memory_facts`...); `policy_config.yaml`, `policy_loader.py` & 7 planner stub endpoints. | Dựng `llm_gateway.py` (Bedrock `converse` primary + Gemini fallback) + kế thừa `vi_financial_itn.py`; thiết lập cấu hình AWS Bedrock / AgentCore. | Chốt 3 Persona mẫu + tải Factsheet PDF thật, điền phiếu 8 trường vào `data/knowledge/`. |
 | **26/11** | Xong Engine Thu chi & Goal NLP | Code `sandbox_adapter.py` + **Module 1 (`cashflow_service.py`)** + script seed 3–6 tháng giao dịch thật cho 3 Persona (kèm giao dịch không dấu & 2 ca S4). | Code **Module 2 (`goal_nlp_service.py`)** với `Structured Output` (tiếng lóng, đa mục tiêu, hỏi bù 1 biến số, từ chối mã cổ phiếu Điều 72) + viết `tests/test_goal_nlp.py`. | Rà soát dữ liệu giao dịch seed + hoàn thiện số liệu chuẩn 50/30/20 có nguồn trích dẫn. |
-| **27/11** | Xong Bộ giải Toán học & Agent Loop | Code **Module 3 (`portfolio_solver.py`)**: Quỹ khẩn cấp, khóa trần rủi ro, `min_order_vnd`, PMT/FV, 3 phương án vượt sức + `tests/test_planner_solver.py`. | Code **Module 4 (`agent_orchestrator.py` 5 Tools + Memory Tầng 1–2 `v1..vN`, `chat_messages`)** dùng interface mock của Solver để chạy song song. | Chốt mẫu câu từ chối Điều 72 Luật CK + test 15 câu lệnh mẫu (Golden Set) + bắt đầu phác thảo UI/UX. |
-| **28/11** | Ghép Backend–AI & Simple Test UI | Code **Module 5 (`execution_service.py` gọi `LedgerService.execute_transfer`)** + endpoint `/sandbox/transactions/simulate` + dựng **Simple Test UI** (trang tối giản test đủ 4 bước + reload DB). | Ghép Agent Orchestrator vào Solver thật của Dev A + hoàn thiện `Numeric Grounding Check` + test chạy 15 câu Golden Set & `tests/test_agent_and_execution.py`. | Đối chiếu số Solver với Excel tính tay + **Chốt và bàn giao đề xuất Wireframe / UI/UX** cho 2 Dev. |
-| **29/11** | **CỘT MỐC ĐÓNG BĂNG MUST HAVE** | Chốt toàn bộ luồng DB + Solver + Execution chạy thông suốt trên Simple Test UI; reload giữ nguyên số dư Ví Sandbox. | Chốt toàn bộ luồng NLP + Agent 5 Tools + Memory Tầng 1–2 + Anti-Hallucination chạy ổn định; pass 100% `pytest`. | **Nghiệm thu vòng 1** trên Simple Test UI theo đủ 7 tiêu chí Acceptance Criteria (`01_PRODUCT_SCOPE_AND_SUCCESS.md`). |
+| **27/11** | Xong Bộ giải Toán học & Agent Loop | Code **Module 3 (`portfolio_solver.py`)**: Quỹ khẩn cấp, khóa trần rủi ro, `min_order_vnd`, PMT/FV, 3 phương án vượt sức + `tests/test_planner_solver.py`. | Code **Module 4 (`agent_orchestrator.py` + Memory Tầng 1–2 `v1..vN`, `chat_messages`)** dùng interface mock của Solver để chạy song song. | Chốt mẫu câu từ chối Điều 72 Luật CK + test 15 câu lệnh mẫu (Golden Set) + bắt đầu phác thảo UI/UX. |
+| **28/11** | Ghép Backend–AI & Simple Test UI | Code **Module 5 (`execution_service.py` gọi `LedgerService.execute_transfer`)** + endpoint `/sandbox/transactions/simulate` + dựng **Simple Test UI** (trang tối giản test đủ 4 bước + reload DB). | Ghép Agent Orchestrator vào Solver thật của Dev A + hoàn thiện `Numeric Grounding Check` + test các ca Must Have trong Golden Set & `tests/test_agent_and_execution.py`. | Đối chiếu số Solver với Excel tính tay + **Chốt và bàn giao đề xuất Wireframe / UI/UX** cho 2 Dev. |
+| **29/11** | **CỘT MỐC ĐÓNG BĂNG MUST HAVE** | Chốt toàn bộ luồng DB + Solver + Execution chạy thông suốt trên Simple Test UI; reload giữ nguyên số dư Ví Sandbox. | Chốt toàn bộ luồng NLP + Agent + Memory Tầng 1–2 + Anti-Hallucination chạy ổn định; pass 100% `pytest`. | **Nghiệm thu vòng 1** trên Simple Test UI theo đủ 7 tiêu chí Acceptance Criteria (`01_PRODUCT_SCOPE_AND_SUCCESS.md`). |
 | **30/11** | Deploy AWS + Should Have (S1, S2, S4, S5) | Code **S1** (`MARKET_DROP_20`, `NEAR_MATURITY_6M` Glide-path) + **S4** (4 tầng giao dịch không nội dung, `user_category_rules`) + dựng khung UI chính thức theo thiết kế của Product. | Code **S2** (`search_product_prospectus` RAG) + **S5** (bật Bedrock AgentCore Memory Tầng 3 + `Drift Check`) + Deploy Docker lên **AWS EC2 / App Runner + AgentCore Runtime**. | Test thử các ca khó trên URL AWS + rà soát giao diện mới so với Wireframe đã đề xuất. |
 | **01/12** | Hoàn thiện UI chính thức & Tối ưu Latency | Hoàn thiện Dashboard biểu đồ (Recharts), What-if Slider, Ví Sandbox & thẻ S4 theo UI/UX của Product. | Tối ưu prompt/caching (latency < 5s), kiểm soát AWS billing (< $15) + hỗ trợ hoàn thiện luồng Chat Agentic & đối chiếu `v1` vs `vN` trên UI. | Hoàn thiện Slide (tối đa 10 trang PDF) kèm trích dẫn số liệu nghiên cứu thật. |
 | **02/12** | Đóng băng Code & Quay Video | Freeze code (chỉ sửa bug crash); hoàn thiện `README.md` (khai báo tài sản có sẵn theo Điều 28). | Freeze hạ tầng AWS + kiểm tra log/bảo mật (loại bỏ key bí mật khỏi repo). | Quay & dựng Video Demo (≤ 3 phút) trên Live URL + soạn PDF hướng dẫn sử dụng (1 trang A4). |
@@ -374,8 +309,8 @@ Dùng `shock_amount_vnd` cho khoản chi người dùng nêu trong chat và chư
 ## 7. Quy trình 2 Dev Làm việc Song song & Quy định Viết Test Bắt buộc
 
 ### A. Cơ chế để Dev A & Dev B làm song song không chờ nhau
-1. **Chốt Pydantic Schemas (`app/schemas/planner.py`) và 6 route trong PR contract ngày 26/11**
-   - **Dev A** cung cấp model, stub routes ở Mục 5, policy loader và fixture JSON. `SandboxAdapter` sẽ nối dữ liệu từ DB theo cùng schema.
+1. **Interface-First qua Pydantic Schemas (`app/schemas/planner.py`) & 7 Stubs ngay Ngày 1:**
+   - **Dev A** cung cấp Pydantic models, 7 stub routes ở Mục 5, `policy_loader.py`, `planner_contracts.py` và fixture JSON. `SandboxAdapter` sẽ nối dữ liệu từ DB theo cùng schema.
    - **Dev B** phát triển song song toàn bộ phần AI (`llm_gateway.py`, `goal_nlp_service.py`, `agent_orchestrator.py`) bằng cách gọi vào interface của `CashflowService` / `PortfolioSolver` (hoặc mock kết quả trả về theo đúng Pydantic schema) mà không phải chờ Dev A code xong toán học hay DB.
    - **UI/UX làm sau theo mô hình 2 pha:** Từ 25–29/11 chỉ dùng **Simple Test UI** (Swagger `/docs` hoặc 1 trang test đơn giản không cầu kỳ style) để kiểm chứng logic và độ chính xác. Từ 30/11–01/12, sau khi Product giao thiết kế UI/UX, cả 2 Dev cùng dùng Kiro để ghép nhanh giao diện Next.js chính thức lên bộ API đã chạy ổn định.
 2. **Quy ước Git Branch, Issues & Pull Request:**
@@ -391,7 +326,7 @@ Mỗi Pull Request của cả Dev A và Dev B **bắt buộc phải kèm unit/in
 | :--- | :--- | :--- | :--- |
 | **Dev A** | `data/policy_config.yaml` + `app/main.py` | `tests/test_planner_solver.py` | `/health` trả `200 OK`; đủ 6 sản phẩm với `min_order_vnd > 0`; kỳ hạn `< 3 năm` tuyệt đối `0%` cổ phiếu. |
 | **Dev A** | `cashflow_service.py` (Module 1 + S4) | `tests/test_cashflow_service.py` | Freelancer (`Volatility > 25%`) dùng chặn dưới `min(I_m)`; phát hiện rò rỉ chi tiêu `> 15%`/`> 35%`; lọc chuyển nội bộ không tính trùng (S4); giao dịch không nội dung `> 500k` gắn `needs_review=True`. |
-| **Dev A** | `portfolio_solver.py` (Module 3 + S1) | `tests/test_planner_solver.py` | Chưa đủ Quỹ khẩn cấp bị khóa trần `effective_risk_level <= 2`; không giỏ nào nhỏ hơn `min_order_vnd`; `OVER_BUDGET` sinh đủ 3 phương án (`EXTEND_HORIZON`, `REDUCE_TARGET`, `CUT_LEAKS`); `Surplus <= 0` không gợi ý đầu tư rủi ro; `NEAR_MATURITY_6M` sinh lệnh chuyển về nguồn an toàn. |
+| **Dev A** | `portfolio_solver.py` (Module 3 + S1) | `tests/test_planner_solver.py` | Chưa đủ Quỹ khẩn cấp bị khóa trần `effective_risk_level <= 2`; không giỏ nào nhỏ hơn `min_order_vnd`; `OVER_BUDGET` sinh phương án kéo dài hoặc giảm mục tiêu và thêm `CUT_LEAKS` khi đủ mức cắt; `Surplus <= 0` không gợi ý đầu tư rủi ro; `NEAR_MATURITY_6M` sinh lệnh chuyển về nguồn an toàn. |
 | **Dev B** | `goal_nlp_service.py` (Module 2) | `tests/test_goal_nlp.py` | Chuẩn hóa tiếng lóng (`45 củ`, `5 lốp`, `1 năm rưỡi`); thiếu biến số trả `NEEDS_CLARIFICATION` + `quick_options`; hỏi mã cổ phiếu (`HPG`, `FPT`) trả `OUT_OF_SCOPE_REJECTED` (mock LLM). |
 | **Dev A + Dev B** | `agent_orchestrator.py` (Dev B) & `execution_service.py` (Dev A) | `tests/test_agent_and_execution.py` | Mock Bedrock/Gemini gọi đúng Tool sequence; Memory Tầng 1 tạo `v1` $\rightarrow$ `v2` giữ nguyên `v1`; `Numeric Grounding Check` chặn con số AI bịa đặt; `execute_plan` trừ đúng số dư Ví Sandbox và giữ trạng thái sau reload. |
 

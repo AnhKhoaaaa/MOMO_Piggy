@@ -3,12 +3,12 @@
 from math import isclose
 from os import environ
 from pathlib import Path
-from typing import Self, get_args
+from typing import Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.planner import AnnualReturn, Drawdown, PositiveMonths, PositiveVnd, ProductId, Ratio
+from app.schemas.planner import AnnualReturn, Drawdown, PositiveMonths, PositiveVnd, ProductId, Ratio, RiskLevel
 
 
 class PolicySection(BaseModel):
@@ -23,6 +23,11 @@ class CashflowPolicy(PolicySection):
     var_expense_warn_ratio: Ratio
     single_leak_warn_ratio: Ratio
     rounding_unit_vnd: PositiveVnd
+
+
+class EmergencyFundPolicy(PolicySection):
+    insufficient_risk_cap: RiskLevel
+    multi_goal_reserve_ratio: Ratio
 
 
 class ProductPolicy(PolicySection):
@@ -62,13 +67,14 @@ class GlidePathPolicy(PolicySection):
 class PlannerPolicy(PolicySection):
     version: str = Field(min_length=1)
     cashflow: CashflowPolicy
+    emergency_fund: EmergencyFundPolicy
     products: dict[ProductId, ProductPolicy]
     allocation_matrix: AllocationMatrix
     glide_path: GlidePathPolicy
 
     @model_validator(mode="after")
     def validate_allocations(self) -> Self:
-        missing_products = set(get_args(ProductId)) - self.products.keys()
+        missing_products = set(ProductId) - self.products.keys()
         if missing_products:
             raise ValueError(f"Missing policy products: {', '.join(sorted(missing_products))}")
 
@@ -78,7 +84,7 @@ class PlannerPolicy(PolicySection):
                 if not isclose(sum(weights.values()), 1.0, rel_tol=0, abs_tol=1e-9):
                     raise ValueError(f"Allocation weights must sum to 1 for {band_name}.{risk_name}")
         for weights in (matrix.lt_12m.default, matrix.m12_to_35m.default):
-            if weights.get("QUY_CO_PHIEU", 0) > 0:
+            if weights.get(ProductId.QUY_CO_PHIEU, 0) > 0:
                 raise ValueError("Goals under 36 months cannot allocate to QUY_CO_PHIEU")
         if not isclose(sum(self.glide_path.target_safe_split.values()), 1.0, rel_tol=0, abs_tol=1e-9):
             raise ValueError("Glide-path weights must sum to 1")

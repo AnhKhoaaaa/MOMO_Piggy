@@ -2,7 +2,8 @@ from fastapi import APIRouter, HTTPException
 
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
-    CashflowAnalyzeResponse,
+    CashflowSetupResponse,
+    ExecutionDraft,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlanGenerateRequest,
@@ -10,15 +11,15 @@ from app.schemas.planner import (
     PlannerStateResponse,
     SimulateEventRequest,
     SimulateEventResponse,
-    SimulatedTxResult,
+    SimulatedTxResponse,
     SimulateTransactionRequest,
 )
 
 router = APIRouter()
 
 
-@router.post("/sessions/{session_id}/cashflow/analyze", response_model=CashflowAnalyzeResponse)
-def analyze_cashflow(session_id: str, payload: CashflowAnalyzeRequest) -> CashflowAnalyzeResponse:
+@router.post("/sessions/{session_id}/cashflow/analyze", response_model=CashflowSetupResponse)
+def analyze_cashflow(session_id: str, payload: CashflowAnalyzeRequest) -> CashflowSetupResponse:
     """Module 1 stub endpoint — see docs/03_DEV_IMPLEMENTATION_PLAN.md."""
     raise HTTPException(status_code=501, detail="CashflowService is not wired yet")
 
@@ -41,13 +42,21 @@ def simulate_event(session_id: str, plan_id: str, payload: SimulateEventRequest)
     raise HTTPException(status_code=501, detail="PortfolioSolver.simulate_event is not wired yet")
 
 
+@router.post("/sessions/{session_id}/plan/{plan_id}/execution-draft", response_model=ExecutionDraft)
+def create_execution_draft(session_id: str, plan_id: str) -> ExecutionDraft:
+    """Prepare the first installment for explicit confirmation."""
+    raise HTTPException(status_code=501, detail="ExecutionService.create_draft is not wired yet")
+
+
 @router.post("/sessions/{session_id}/plan/{plan_id}/execute", response_model=PlanExecuteResponse)
 def execute_plan(session_id: str, plan_id: str, payload: PlanExecuteRequest) -> PlanExecuteResponse:
     """Module 5: Execute first installment via Sandbox Ledger."""
     raise HTTPException(status_code=501, detail="ExecutionService is not wired yet")
 
 
-@router.post("/sessions/{session_id}/sandbox/transactions/simulate", response_model=SimulatedTxResult)
-def simulate_sandbox_transaction(session_id: str, payload: SimulateTransactionRequest) -> SimulatedTxResult:
+@router.post("/sessions/{session_id}/sandbox/transactions/simulate", response_model=SimulatedTxResponse)
+def simulate_sandbox_transaction(
+    session_id: str, payload: SimulateTransactionRequest
+) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
     raise HTTPException(status_code=501, detail="SandboxAdapter and CashflowService are not wired yet")

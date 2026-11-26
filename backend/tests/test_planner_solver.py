@@ -1,6 +1,4 @@
 """Core automated tests for Piggy FastAPI health and policy configuration."""
-from typing import get_args
-
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -21,10 +19,10 @@ def test_health_endpoint() -> None:
 def test_policy_config_integrity() -> None:
     """Verify policy_config.yaml contains required products, minimums, and matrix."""
     policy = load_policy()
-    assert set(policy.products) == set(get_args(ProductId))
+    assert set(policy.products) == set(ProductId)
     assert all(product.min_order_vnd > 0 for product in policy.products.values())
-    assert policy.allocation_matrix.lt_12m.default.get("QUY_CO_PHIEU", 0) == 0
-    assert policy.allocation_matrix.m12_to_35m.default.get("QUY_CO_PHIEU", 0) == 0
+    assert policy.allocation_matrix.lt_12m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
+    assert policy.allocation_matrix.m12_to_35m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
 
 
 @pytest.mark.parametrize(
@@ -35,7 +33,7 @@ def test_policy_config_integrity() -> None:
         ({"UNKNOWN_PRODUCT": 1.0}, "UNKNOWN_PRODUCT"),
     ],
 )
-def test_policy_rejects_invalid_allocation(weights, message):
+def test_policy_rejects_invalid_allocation(weights: dict, message: str) -> None:
     config = load_policy().model_dump()
     config["allocation_matrix"]["lt_12m"]["default"] = weights
     with pytest.raises(ValidationError, match=message):
