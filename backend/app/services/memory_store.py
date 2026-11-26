@@ -3,7 +3,7 @@
 import json
 from datetime import timedelta
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,9 +19,12 @@ from app.schemas.planner import (
     SimulationResult,
     SolverGoal,
 )
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.planner_contracts import PlanVersionConflictError
 from app.services.policy_loader import load_policy
+from app.services.portfolio_solver import EMERGENCY_GOAL_ID
+from app.services.sandbox_adapter import SandboxAdapter
 
 
 class PlannerMemoryStore:
@@ -39,22 +42,28 @@ class PlannerMemoryStore:
         risk_level_input: int | None = None,
         goal_contributions: dict[str, int] | None = None,
     ) -> PlanMemoryContext:
-        if not goals or len({g.goal_id for g in goals}) != len(goals):
-            raise ValueError("Plan goals must be nonempty and uniquely identified")
-        input_risk = TypeAdapter(RiskLevel).validate_python(
-            simulation.effective_risk_level
-            if risk_level_input is None
-            else risk_level_input
-        )
+        goal_ids = {g.goal_id for g in goals}
+        if not goals or len(goal_ids) != len(goals) or EMERGENCY_GOAL_ID in goal_ids:
+            raise DomainValidationError(
+                "Plan goals must be nonempty and uniquely identified by user goal IDs"
+            )
+        try:
+            input_risk = TypeAdapter(RiskLevel).validate_python(
+                simulation.effective_risk_level
+                if risk_level_input is None
+                else risk_level_input
+            )
+        except ValidationError as exc:
+            raise DomainValidationError(
+                "Risk level must be an integer between 1 and 5"
+            ) from exc
         if goal_contributions is not None:
-            if set(goal_contributions) - (
-                {g.goal_id for g in goals} | {"__emergency_fund__"}
-            ):
-                raise ValueError("Unknown goal contribution identity")
+            if set(goal_contributions) - (goal_ids | {EMERGENCY_GOAL_ID}):
+                raise DomainValidationError("Unknown goal contribution identity")
             for amount in goal_contributions.values():
                 require_vnd(amount)
             if sum(goal_contributions.values()) != simulation.planned_monthly_vnd:
-                raise ValueError(
+                raise DomainValidationError(
                     "Goal contributions must equal the planned installment"
                 )
         lock_session(self.db, session_id)
@@ -160,16 +169,22 @@ class PlannerMemoryStore:
         pending_clarification: PendingClarification | None,
         conversation_summary: str | None = None,
     ) -> None:
+        SandboxAdapter(self.db).ensure_session(session_id)
         lock_session(self.db, session_id)
         consent = self.db.scalar(
-            select(ConsentRecord).where(
+            select(ConsentRecord)
+            .where(
                 ConsentRecord.demo_session_id == session_id,
                 ConsentRecord.purpose == "PLANNING",
             )
+            .execution_options(populate_existing=True)
         )
         if consent is None:
-            raise ValueError("Configure cashflow before saving a turn")
-        config = dict(consent.configuration_json)
+            consent = ConsentRecord(
+                demo_session_id=session_id, purpose="PLANNING", granted=False
+            )
+            self.db.add(consent)
+        config = dict(consent.configuration_json or {})
         config["pending_clarification"] = (
             pending_clarification.model_dump(mode="json")
             if pending_clarification

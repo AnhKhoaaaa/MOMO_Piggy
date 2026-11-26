@@ -126,54 +126,45 @@ của kỳ hạn mới. `CUT_LEAKS` tính cả phần quỹ khẩn cấp tăng t
 từ 1 đến 1.200 tháng.
 
 
-## Execution v? Simple Test UI (issue #4)
+## Execution và giao diện kiểm thử (issue #4)
 
-Sau khi `alembic upgrade head` l?n revision `0004_execution_state`, kh?i ??ng
-API v? m? **http://localhost:8000/test-ui**. B?n b??c g?m c?u h?nh Persona/
-nh?p tay/CSV, nh?p m?c ti?u v? th? m?c g?p, t?o draft r?i x?c nh?n, v? gi? l?p
-thu/chi m?i. Trang d?ng c?c API th?t, v? projection t? response v? ??c l?i DB
-khi reload. ??y l? giao di?n ki?m th? Core; route ng?n ng? t? nhi?n
-`/plan/generate` ch? Dev B n?i NLP/Orchestrator, c?n `simulate-event` thu?c #5.
+Chạy `alembic upgrade head` tới revision `0004_execution_state`, khởi động API
+và mở **http://localhost:8000/test-ui**. Cấu hình Persona, nhập tay hoặc CSV, rồi
+nhập mục tiêu và thử mức góp. Sau khi lưu kế hoạch, tạo draft và xác nhận kỳ
+góp đầu. Có thể giả lập giao dịch thu hoặc chi để tính lại kế hoạch. Khi tải
+lại trang, API đọc ví, giỏ và kế hoạch từ DB. Giao diện chỉ cho xác nhận lại
+draft đang chờ của kế hoạch active. Route `/plan/generate` chờ Dev B nối NLP và
+Orchestrator. `simulate-event` thuộc issue #5.
 
-Route b? sung `POST .../plan/solve` nh?n `CorePlanSolveRequest` trong
-`app/schemas/core.py`, ho?n to?n gi? nguy?n schema Contract v1. Save c?n
-`expected_active_plan_id` ??ng b?n active (ho?c null khi t?o ??u ti?n).
-`preview=true` kh?ng l?u plan m?i v? kh?ng ghi ledger. UI d?ng session UUID
-ri?ng; chuy?n Persona b?ng c?ch t?o phi?n m?i. D? li?u ch? l? Sandbox.
+`POST .../plan/solve` nhận `CorePlanSolveRequest` trong `app/schemas/core.py`.
+Khi lưu, truyền `expected_active_plan_id` của kế hoạch active, hoặc `null` khi
+tạo lần đầu. `preview=true` chỉ tính bản xem thử. Tạo phiên Sandbox mới để
+chuyển Persona.
 
-Execution l?u draft v? receipt trong DB; writer lock theo session c?ng unique
-index cho k? ho?ch ?? th?c thi ng?n hai request/two-draft tr? v? l?p. Tr??c khi
-execute, ki?m tra l?i session/plan/version/policy, cashflow, tr?n r?i ro, l?nh
-t?i thi?u v? ?? s? d? cho to?n b? ??t. M?i transfer, audit, receipt v? tr?ng th?i
-plan n?m trong m?t transaction; service kh?ng t? commit. Retry c?ng draft tr?
-bi?n nh?n c? k? c? khi plan m?i ?? thay b?n active. GET state d?ng c?ng lock
-?? tr? v?, gi?, plan v? ti?n ?? nh?t qu?n.
+Execution kiểm tra phiên, phiên bản, policy, cashflow, điều kiện quỹ khẩn cấp,
+mức lệnh tối thiểu và số dư cho cả đợt trước khi ghi sổ. Giao dịch, audit,
+biên nhận và trạng thái kế hoạch nằm trong cùng transaction. Khóa theo phiên
+và unique index ngăn xác nhận đồng thời trích tiền hai lần. Gửi lại cùng draft
+trả biên nhận đã lưu, kể cả khi đã có kế hoạch active mới. `GET /state` dùng
+cùng khóa để đọc số dư, kế hoạch và tiến độ nhất quán.
 
-Ti?n ?? d?ng v?n g?n l?c xu?t hi?n goal l?n ??u c?ng c?c kho?n g?p ?? ghi s?
-cho c?ng goal_id qua c?c version; kh?ng l?y qu? kh?n c?p l?m ti?n ?? ho?n th?nh
-m?c ti?u kh?c. M?c ti?u gi? c?ng goal_id khi ch?nh k? h?n/target. T?nh t? kho?n
-g?p g?c, ch?a t? ghi nh?n NAV/l?i ph?t sinh sau th?c thi. `solve_with_details`
-tr? th?m map g?p theo goal ?? l?u `goal_contributions` v?o `save_plan`; Dev B
-c? th? d?ng n? ?? hi?n th? ti?n ?? ch?nh x?c. V?i b?n ghi c? thi?u attribution,
-progress tr? null thay v? ?o?n. C?c v?n s?n sau v1 c?n ???c ??i so?t ri?ng.
+Tiến độ tính vốn sẵn khai trong phiên bản hiện hành cộng khoản góp gốc đã ghi
+sổ cho cùng `goal_id` qua các phiên bản. Vốn sẵn là khoản dành riêng ngoài các
+khoản góp Sandbox. Quỹ khẩn cấp tự trích được theo dõi riêng. Khi `save_plan`
+được gọi qua Contract v1, Execution khôi phục khoản góp từng mục tiêu từ bản
+mô phỏng đã lưu và đối soát với tổng theo sản phẩm. `solve_with_details` vẫn
+có thể cung cấp số tiền trực tiếp qua `goal_contributions`. Tiến độ trả `null`
+nếu dữ liệu cũ thiếu số góp và bản mô phỏng không thể đối soát.
 
-`PlannerMemoryStore` cung c?p optimistic versioning, recent 10 messages v?
-pending clarification b?n v?ng qua restart ?? Dev B d?ng context. Gateway,
-NLP, tool orchestration v? grounding v?n do Dev B tri?n khai. Core kh?ng t?
-g?i LLM khi x?c nh?n ho?c t? ?p d?ng phi?n b?n sau m?t giao d?ch m?i.
+`PlannerMemoryStore` lưu phiên bản kế hoạch, 10 tin nhắn gần nhất, tóm tắt và
+câu hỏi cần làm rõ. Có thể lưu lượt chat đầu tiên trước khi cấu hình cashflow.
+Phiên mới mặc định chưa có quyền đọc sao kê. Cấu hình lại cashflow giữ thông
+tin hội thoại đã lưu.
 
-V?i nh?p tay, chi Sandbox m?i ???c l?u nh? shock c?a th?ng hi?n t?i v? tr?
-??ng m?t l?n, kh?ng ??c ng?m l?ch s? v?. Sang th?ng m?i shock ?y h?t hi?u l?c.
-V?i l?ch s? Sandbox, lu?n ??c l?i ledger sau giao d?ch v?i shock gi? ??nh = 0.
+Với nhập tay, khoản chi Sandbox mới được trừ một lần trong tháng hiện tại.
+Với sao kê Sandbox, khoản chi đã nằm trong ledger và được tính lại từ lịch sử.
+Cashflow dùng ngày Việt Nam UTC+7. Timestamp ledger lưu UTC.
 
-Downgrade `0004` gi? nguy?n t?i kho?n, giao d?ch v? audit nh?ng x?a draft,
-receipt, snapshot simulation v? attribution; c?n backup tr??c khi downgrade
-n?u mu?n kh?i ph?c kh? n?ng retry/state cho plan c?.
-
-Ki?m th? g?m x?c nh?n ??ng th?i b?ng hai DB session, c?ng draft/kh?c draft,
-race l?u version, l?i gi?a ??t chuy?n, cashflow thay ??i, consent b? thu h?i,
-policy ??i, wallet disabled, ti?n thi?u/??ng ??, d? li?u sai ki?u/overflow,
-HTTP E2E, preview kh?ng ??i state, reload v? downgrade sau khi ?? th?c thi.
-
-C?a s? ng?y/th?ng cashflow d?ng UTC+7 Vi?t Nam, ??c l?p timezone server.
-Timestamp ledger v?n l?u UTC; truy v?n ??i ??ng bi?n 00:00 Vi?t Nam sang UTC.
+Downgrade `0004` giữ tài khoản, giao dịch và audit. Bước này xóa draft, biên
+nhận, bản mô phỏng đã lưu và số góp theo mục tiêu. Sao lưu nếu cần giữ khả
+năng retry và phục hồi tiến độ cho kế hoạch cũ.

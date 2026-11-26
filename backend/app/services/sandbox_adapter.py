@@ -9,6 +9,8 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database.base import new_id
@@ -83,16 +85,27 @@ class SandboxAdapter:
         self.db = db
 
     def ensure_session(self, session_id: str) -> DemoSession:
+        if not session_id or len(session_id) > 36:
+            raise DomainValidationError("Session ID must contain 1–36 characters")
         row = self.db.get(DemoSession, session_id)
         if row is None:
-            row = DemoSession(
-                id=session_id,
-                display_name="Piggy Sandbox",
-                seed_scenario="custom",
-                expires_at=datetime.now(UTC) + timedelta(days=30),
+            # Cashflow and the first chat turn can both open the same Sandbox session.
+            insert = (
+                postgresql_insert
+                if self.db.get_bind().dialect.name == "postgresql"
+                else sqlite_insert
             )
-            self.db.add(row)
-            self.db.flush()
+            self.db.execute(
+                insert(DemoSession)
+                .values(
+                    id=session_id,
+                    display_name="Piggy Sandbox",
+                    seed_scenario="custom",
+                    expires_at=datetime.now(UTC) + timedelta(days=30),
+                )
+                .on_conflict_do_nothing(index_elements=[DemoSession.id])
+            )
+            row = self.db.get(DemoSession, session_id)
         return row
 
     def account(self, session_id: str, kind: str = "EWALLET") -> Account:

@@ -132,7 +132,10 @@ def simulate_sandbox_transaction(
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=f"Ti?n nh?n r?i an to?n hi?n l? {result.updated_cashflow.safe_surplus_vnd:,} VND/th?ng. T?nh l?i k? ho?ch ?? xem ph??ng ?n ph? h?p.",
+        agent_alert=(
+            f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. "
+            "Tính lại kế hoạch để xem phương án phù hợp."
+        ),
     )
 
 

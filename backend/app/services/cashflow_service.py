@@ -69,17 +69,17 @@ class CashflowService:
         self.adapter = SandboxAdapter(db)
 
     def configure(self, session_id: str, request: CashflowAnalyzeRequest):
-        if not session_id or len(session_id) > 36:
-            raise DomainValidationError("Session ID must contain 1–36 characters")
         if any(row.date > self.today for row in request.override_transactions):
             raise DomainValidationError("Cashflow history cannot contain future dates")
         self.adapter.ensure_session(session_id)
         lock_session(self.db, session_id)
         consent = self.db.scalar(
-            select(ConsentRecord).where(
+            select(ConsentRecord)
+            .where(
                 ConsentRecord.demo_session_id == session_id,
                 ConsentRecord.purpose == "PLANNING",
             )
+            .execution_options(populate_existing=True)
         )
         if consent is None:
             consent = ConsentRecord(demo_session_id=session_id, purpose="PLANNING")
