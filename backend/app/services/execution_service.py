@@ -1,1 +1,264 @@
-"""Module 5: Execution drafts and confirmed double-entry ledger transfers."""
+"""Persisted execution drafts and exactly-once first installments."""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database.base import new_id
+from app.models import AuditEvent, ExecutionDraftRecord, FinancialPlan
+from app.schemas.planner import (
+    ActivePlanState,
+    BucketBalance,
+    DraftTransfer,
+    ExecutedTransfer,
+    ExecutionDraft,
+    PlanExecuteRequest,
+    PlanExecuteResponse,
+    PlannerStateResponse,
+    SimulationResult,
+)
+from app.services.cashflow_service import CashflowService
+from app.services.ledger_service import (
+    InsufficientFundsError,
+    LedgerService,
+    ServiceNotFoundError,
+    lock_session,
+)
+from app.services.planner_contracts import PlanVersionConflictError
+from app.services.policy_loader import load_policy
+from app.services.sandbox_adapter import SandboxAdapter
+
+
+class ExecutionService:
+    def __init__(self, db: Session):
+        self.db, self.adapter, self.policy = db, SandboxAdapter(db), load_policy()
+
+    def _plan(self, session_id: str, plan_id: str) -> FinancialPlan:
+        plan = self.db.scalar(
+            select(FinancialPlan)
+            .where(
+                FinancialPlan.demo_session_id == session_id, FinancialPlan.id == plan_id
+            )
+            .execution_options(populate_existing=True)
+        )
+        if plan is None:
+            raise ServiceNotFoundError("Plan not found in current session")
+        if not plan.is_active or plan.status != "DRAFT":
+            raise PlanVersionConflictError(
+                "Plan changed or its first installment was already executed"
+            )
+        return plan
+
+    def _validate_simulation(
+        self, session_id: str, plan: FinancialPlan
+    ) -> SimulationResult:
+        simulation = SimulationResult.model_validate(plan.simulation_json)
+        if plan.policy_version != self.policy.version:
+            raise PlanVersionConflictError("Policy changed; regenerate the plan")
+        if simulation.planned_monthly_vnd == 0:
+            raise ValueError("A zero-contribution plan cannot be executed")
+        current = CashflowService(self.db).analyze(session_id)
+        if simulation.planned_monthly_vnd > current.safe_surplus_vnd:
+            raise PlanVersionConflictError(
+                "Cashflow changed; recompute the plan before executing"
+            )
+        if len({a.product_id for a in simulation.allocations_by_product}) != len(
+            simulation.allocations_by_product
+        ):
+            raise ValueError("Duplicate product allocation")
+        ef_short = (
+            current.emergency_fund.current_vnd
+            < self.policy.cashflow.emergency_fund_months * current.expense_fixed_vnd
+        )
+        for allocation in simulation.allocations_by_product:
+            product = self.policy.products[allocation.product_id]
+            if allocation.monthly_vnd < product.min_order_vnd:
+                raise ValueError("Transfer is below the product minimum order")
+            if ef_short and product.group not in (
+                "LIQUIDITY",
+                "SAVINGS_SHORT",
+                "SAVINGS_MED",
+            ):
+                raise PlanVersionConflictError(
+                    "Emergency fund protection changed; regenerate plan"
+                )
+        return simulation
+
+    def create_draft(self, session_id: str, plan_id: str) -> ExecutionDraft:
+        lock_session(self.db, session_id)
+        plan = self._plan(session_id, plan_id)
+        simulation = self._validate_simulation(session_id, plan)
+        draft = ExecutionDraft(
+            draft_id=new_id(),
+            session_id=session_id,
+            plan_id=plan.id,
+            plan_version=plan.version,
+            total_vnd=simulation.planned_monthly_vnd,
+            transfers=[
+                DraftTransfer(product_id=a.product_id, amount_vnd=a.monthly_vnd)
+                for a in simulation.allocations_by_product
+            ],
+        )
+        self.db.add(
+            ExecutionDraftRecord(
+                id=draft.draft_id,
+                demo_session_id=session_id,
+                plan_id=plan_id,
+                plan_version=plan.version,
+                payload_json=draft.model_dump(mode="json"),
+            )
+        )
+        self.db.flush()
+        return draft
+
+    def execute(
+        self, session_id: str, plan_id: str, request: PlanExecuteRequest
+    ) -> PlanExecuteResponse:
+        if request.confirm is not True:
+            raise ValueError("Explicit Boolean confirmation is required")
+        lock_session(self.db, session_id)
+        record = self.db.scalar(
+            select(ExecutionDraftRecord)
+            .where(
+                ExecutionDraftRecord.id == request.draft_id,
+                ExecutionDraftRecord.demo_session_id == session_id,
+                ExecutionDraftRecord.plan_id == plan_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if record is None:
+            raise ServiceNotFoundError("Draft not found for the plan and session")
+        if record.executed:
+            return PlanExecuteResponse.model_validate(record.receipt_json)
+        plan = self._plan(session_id, plan_id)
+        if plan.version != record.plan_version:
+            raise PlanVersionConflictError("Draft refers to a stale plan version")
+        simulation = self._validate_simulation(session_id, plan)
+        draft = ExecutionDraft.model_validate(record.payload_json)
+        expected = [
+            (a.product_id, a.monthly_vnd) for a in simulation.allocations_by_product
+        ]
+        if (
+            draft.session_id != session_id
+            or draft.plan_id != plan_id
+            or draft.draft_id != record.id
+            or draft.plan_version != plan.version
+            or draft.total_vnd != simulation.planned_monthly_vnd
+            or [(t.product_id, t.amount_vnd) for t in draft.transfers] != expected
+        ):
+            raise PlanVersionConflictError("Draft contents differ from the saved plan")
+        wallet = self.adapter.account(session_id)
+        if wallet.available_balance_vnd < draft.total_vnd:
+            raise InsufficientFundsError(
+                "Wallet does not cover the full first installment"
+            )
+        transfers = []
+        for transfer in draft.transfers:
+            bucket = self.adapter.account(session_id, transfer.product_id.value)
+            tx = LedgerService.execute_transfer(
+                self.db,
+                session_id,
+                wallet.id,
+                bucket.id,
+                transfer.amount_vnd,
+                idempotency_key=f"plan:{plan_id}:{transfer.product_id.value}",
+                memo=f"Piggy installment {plan.version}",
+            )
+            transfers.append(
+                ExecutedTransfer(**transfer.model_dump(), transaction_id=tx.id)
+            )
+        receipt = PlanExecuteResponse(
+            status="EXECUTED",
+            draft_id=draft.draft_id,
+            debited_wallet_vnd=draft.total_vnd,
+            new_wallet_balance_vnd=wallet.available_balance_vnd,
+            transactions=transfers,
+            updated_buckets=[
+                BucketBalance(product_id=p, balance_vnd=value)
+                for p, value in sorted(self.adapter.bucket_balances(session_id).items())
+            ],
+        )
+        record.receipt_json, record.executed, plan.status = (
+            receipt.model_dump(mode="json"),
+            True,
+            "EXECUTED",
+        )
+        self.db.add(
+            AuditEvent(
+                demo_session_id=session_id,
+                actor_type="USER",
+                actor_id=session_id,
+                event_type="PLAN_EXECUTED",
+                entity_type="FINANCIAL_PLAN",
+                entity_id=plan_id,
+                metadata_json={
+                    "draft_id": draft.draft_id,
+                    "plan_version": plan.version,
+                    "total_vnd": draft.total_vnd,
+                    "transaction_ids": [t.transaction_id for t in transfers],
+                },
+            )
+        )
+        self.db.flush()
+        return receipt
+
+    def confirm_execution(
+        self, session_id: str, plan_id: str, request: PlanExecuteRequest
+    ) -> PlanExecuteResponse:
+        return self.execute(session_id, plan_id, request)
+
+    def state(self, session_id: str) -> PlannerStateResponse:
+        # Share the writer lock so wallet, buckets, plan and progress form one view.
+        lock_session(self.db, session_id)
+        active = self.db.scalar(
+            select(FinancialPlan).where(
+                FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active
+            )
+        )
+        state = None
+        if active:
+            simulation = SimulationResult.model_validate(active.simulation_json)
+            state = ActivePlanState(
+                plan_id=active.id,
+                version=active.version,
+                status=active.status,
+                simulation=simulation,
+                progress_ratio=self._progress(session_id, active),
+            )
+        return PlannerStateResponse(
+            session_id=session_id,
+            wallet_balance_vnd=self.adapter.wallet_balance(session_id),
+            buckets=[
+                BucketBalance(product_id=p, balance_vnd=value)
+                for p, value in sorted(self.adapter.bucket_balances(session_id).items())
+            ],
+            active_plan=state,
+        )
+
+    def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
+        targets = {g["goal_id"]: g["target_amount_vnd"] for g in active.goals_json}
+        initial, contributed = {}, dict.fromkeys(targets, 0)
+        executed_ids = set(
+            self.db.scalars(
+                select(ExecutionDraftRecord.plan_id).where(
+                    ExecutionDraftRecord.demo_session_id == session_id,
+                    ExecutionDraftRecord.executed,
+                )
+            ).all()
+        )
+        for plan in self.db.scalars(
+            select(FinancialPlan)
+            .where(FinancialPlan.demo_session_id == session_id)
+            .order_by(FinancialPlan.version)
+        ):
+            for goal in plan.goals_json:
+                initial.setdefault(goal["goal_id"], goal["existing_savings_vnd"])
+            if plan.id in executed_ids:
+                if not plan.goal_contributions_json:
+                    return None  # old integrations can omit attribution; never invent progress
+                for goal_id in targets:
+                    contributed[goal_id] += plan.goal_contributions_json.get(goal_id, 0)
+        funded = sum(
+            min(target, initial.get(g, 0) + contributed[g])
+            for g, target in targets.items()
+        )
+        return funded / sum(targets.values()) if targets else None

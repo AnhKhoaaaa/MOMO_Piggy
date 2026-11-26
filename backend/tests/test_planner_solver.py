@@ -1,4 +1,5 @@
 """Core automated tests for Piggy FastAPI health and policy configuration."""
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -22,7 +23,9 @@ def test_policy_config_integrity() -> None:
     assert set(policy.products) == set(ProductId)
     assert all(product.min_order_vnd > 0 for product in policy.products.values())
     assert policy.allocation_matrix.lt_12m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
-    assert policy.allocation_matrix.m12_to_35m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
+    assert (
+        policy.allocation_matrix.m12_to_35m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
+    )
 
 
 @pytest.mark.parametrize(
@@ -38,3 +41,294 @@ def test_policy_rejects_invalid_allocation(weights: dict, message: str) -> None:
     config["allocation_matrix"]["lt_12m"]["default"] = weights
     with pytest.raises(ValidationError, match=message):
         PlannerPolicy.model_validate(config)
+
+
+from decimal import Decimal
+from fractions import Fraction
+from math import ceil
+
+from app.schemas.planner import CashflowAnalyzeResponse, SolverGoal
+from app.services.portfolio_solver import PortfolioSolver, future_value, monthly_payment
+
+
+def cashflow(budget=10_000_000, fixed=1_000_000, emergency=3_000_000, leaks=None):
+    return CashflowAnalyzeResponse(
+        session_id="a",
+        income_stable_vnd=20_000_000,
+        expense_fixed_vnd=fixed,
+        expense_var_avg_vnd=3_000_000,
+        safe_surplus_vnd=budget,
+        volatility_flag=False,
+        emergency_fund={
+            "target_vnd": fixed * 3,
+            "current_vnd": emergency,
+            "is_sufficient": emergency >= fixed * 3,
+        },
+        leaks=leaks or [],
+    )
+
+
+def goal(target=63_000_000, months=11, initial=0, goal_id="g", **kwargs):
+    return SolverGoal(
+        goal_id=goal_id,
+        title="Test",
+        target_amount_vnd=target,
+        horizon_months=months,
+        existing_savings_vnd=initial,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("months", [1, 11, 12, 35, 36, 60, 61, 1200])
+@pytest.mark.parametrize("risk", [1, 2, 3, 4, 5])
+def test_horizon_and_risk_boundaries_conserve_cash_and_product_minimums(months, risk):
+    solver = PortfolioSolver()
+    result = solver.solve(cashflow(), [goal(months=months)], risk)
+    assert (
+        sum(a.monthly_vnd for a in result.allocations_by_product)
+        == result.planned_monthly_vnd
+        <= result.budget_vnd
+    )
+    assert sum(a.ratio for a in result.allocations_by_product) == pytest.approx(1)
+    assert all(
+        a.monthly_vnd >= solver.policy.products[a.product_id].min_order_vnd
+        for a in result.allocations_by_product
+    )
+    if months < 36:
+        assert all(
+            a.product_id != ProductId.QUY_CO_PHIEU
+            for a in result.allocations_by_product
+        )
+    assert len(result.projection_series) == months + 1
+    assert result.projection_series[0].principal_vnd == 0
+    assert all(p.pessimistic_vnd <= p.expected_vnd for p in result.projection_series)
+    if result.feasibility.status == "FEASIBLE":
+        assert result.projection_series[-1].expected_vnd >= 63_000_000
+
+
+@pytest.mark.parametrize("skip", [True, False])
+def test_emergency_fund_risk_lock_cannot_be_skipped(skip):
+    solver = PortfolioSolver()
+    result = solver.solve(
+        cashflow(emergency=2_999_999), [goal(months=120)], 5, skip_ef=skip
+    )
+    assert result.effective_risk_level == 2
+    assert result.risk_cap_reason == "EMERGENCY_FUND_INSUFFICIENT"
+    assert all(
+        solver.policy.products[a.product_id].group
+        in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
+        for a in result.allocations_by_product
+    )
+    unlocked = solver.solve(cashflow(emergency=3_000_000), [goal(months=120)], 5)
+    assert unlocked.effective_risk_level == 5 and unlocked.risk_cap_reason is None
+
+
+@pytest.mark.parametrize("initial", [0, 20_000_000, 63_000_000, 80_000_000])
+def test_zero_rate_payment_and_projection_match_fraction_oracle(initial):
+    policy = load_policy().model_copy(deep=True)
+    for p in policy.products.values():
+        p.annual_return = 0.0
+    result = PortfolioSolver(policy).solve(cashflow(), [goal(initial=initial)], 3)
+    expected = ceil(Fraction(max(0, 63_000_000 - initial), 11 * 100_000)) * 100_000
+    assert result.total_monthly_required_vnd == expected
+    assert result.projection_series[0].expected_vnd == initial
+    assert (
+        result.projection_series[-1].principal_vnd
+        == result.projection_series[-1].expected_vnd
+        == initial + expected * 11
+    )
+
+
+@pytest.mark.parametrize(
+    "annual", [Decimal(0), Decimal("0.04"), Decimal("0.14"), Decimal("-0.02")]
+)
+def test_pmt_fv_compounding_and_round_up(annual):
+    amount = monthly_payment(63_123_457, 9_876_543, annual, 37)
+    assert amount % 100_000 == 0
+    assert future_value(9_876_543, amount, annual, 37) >= 63_123_457
+    assert future_value(9_876_543, max(0, amount - 100_000), annual, 37) < 63_123_457
+    assert future_value(123, 456, annual, 0) == 123
+
+
+def test_minimum_order_merge_recalculates_actual_return_and_subminimum_budget():
+    solver = PortfolioSolver()
+    result = solver.solve(cashflow(), [goal(target=200_001, months=11)], 5)
+    assert [a.product_id for a in result.allocations_by_product] == [
+        ProductId.TUI_THAN_TAI
+    ]
+    assert result.projection_series[-1].expected_vnd >= 200_001
+    tiny = solver.solve(cashflow(budget=9_999), [goal()], 5)
+    assert tiny.planned_monthly_vnd == 0 and tiny.allocations_by_product == []
+    assert tiny.feasibility.status == "OVER_BUDGET"
+    exact = solver.solve(cashflow(budget=10_000), [goal()], 5)
+    assert exact.planned_monthly_vnd == 10_000
+
+
+@pytest.mark.parametrize("override", [None, 0, 1_000_000, 100_000_000])
+def test_effective_budget_zero_surplus_and_override_clamp(override):
+    result = PortfolioSolver().solve(
+        cashflow(budget=2_000_000), [goal()], 3, budget_override_vnd=override
+    )
+    assert result.budget_vnd == (
+        2_000_000 if override is None else min(override, 2_000_000)
+    )
+    assert result.feasibility.gap_vnd == max(
+        0, result.total_monthly_required_vnd - result.budget_vnd
+    )
+    if override == 0:
+        assert (
+            result.feasibility.status == "NO_SURPLUS"
+            and result.allocations_by_product == []
+        )
+    zero = PortfolioSolver().solve(cashflow(budget=0), [goal(initial=100_000_000)], 5)
+    assert zero.feasibility.status == "FEASIBLE"
+    assert zero.planned_monthly_vnd == 0
+
+
+def test_tradeoff_numbers_are_achievable_and_cut_option_requires_enough_real_leaks():
+    solver = PortfolioSolver()
+    leak = {
+        "category": "EXPENSE_SHOPPING",
+        "monthly_avg_vnd": 10_000_000,
+        "ratio": 0.5,
+        "suggested_cut_vnd": 5_000_000,
+    }
+    result = solver.solve(cashflow(budget=2_000_000, leaks=[leak]), [goal()], 3)
+    options = {o.type: o for o in result.feasibility.options}
+    assert set(options) == {"EXTEND_HORIZON", "REDUCE_TARGET", "CUT_LEAKS"}
+    allocations = solver._split(
+        options["EXTEND_HORIZON"].monthly_vnd, solver._weights(11, 3, False)
+    )
+    rate = solver._rate(allocations)
+    extended = options["EXTEND_HORIZON"]
+    assert (
+        future_value(0, extended.monthly_vnd, rate, extended.new_horizon_months)
+        >= 63_000_000
+    )
+    assert (
+        future_value(0, extended.monthly_vnd, rate, extended.new_horizon_months - 1)
+        < 63_000_000
+    )
+    reduced = options["REDUCE_TARGET"]
+    assert reduced.new_target_vnd <= future_value(0, reduced.monthly_vnd, rate, 11)
+    cut = options["CUT_LEAKS"]
+    assert (
+        sum(c.amount_vnd for c in cut.cuts) == cut.cut_vnd == result.feasibility.gap_vnd
+    )
+    assert cut.monthly_vnd == result.total_monthly_required_vnd
+    insufficient = solver.solve(
+        cashflow(budget=2_000_000, leaks=[{**leak, "suggested_cut_vnd": 1}]),
+        [goal()],
+        3,
+    )
+    assert all(o.type != "CUT_LEAKS" for o in insufficient.feasibility.options)
+    duplicated = solver.solve(
+        cashflow(
+            budget=2_000_000, leaks=[{**leak, "suggested_cut_vnd": 2_000_000}] * 3
+        ),
+        [goal()],
+        3,
+    )
+    assert all(o.type != "CUT_LEAKS" for o in duplicated.feasibility.options)
+
+
+def test_multiple_goals_stop_contributions_at_each_horizon_and_keep_savings_once():
+    solver = PortfolioSolver()
+    goals = [
+        goal(target=20_000_000, months=12, initial=5_000_000, goal_id="trip"),
+        goal(target=100_000_000, months=60, initial=9_000_000, goal_id="house"),
+    ]
+    result = solver.solve(cashflow(), goals, 5)
+    assert result.projection_series[0].principal_vnd == 14_000_000
+    increments = [
+        b.principal_vnd - a.principal_vnd
+        for a, b in zip(result.projection_series, result.projection_series[1:])
+    ]
+    assert increments[0] == result.planned_monthly_vnd
+    assert increments[12] < increments[11]
+    assert result.projection_series[-1].expected_vnd >= 120_000_000
+    tight = solver.solve(cashflow(budget=123_457), goals, 5)
+    assert tight.planned_monthly_vnd <= 123_457
+    assert all(
+        o.goal_id in {"trip", "house"}
+        for o in tight.feasibility.options
+        if hasattr(o, "goal_id")
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("risk_level", 0),
+        ("risk_level", 6),
+        ("risk_level", True),
+        ("budget_override_vnd", -1),
+        ("budget_override_vnd", 1.0),
+        ("budget_override_vnd", True),
+        ("skip_ef", 1),
+    ],
+)
+def test_service_input_guards(field, value):
+    values = {"risk_level": 3, field: value}
+    with pytest.raises(ValueError):
+        PortfolioSolver().solve(cashflow(), [goal()], **values)
+
+
+def test_empty_duplicate_goals_and_bounded_horizon():
+    for goals in [[], [goal(), goal()], [goal(months=1201)]]:
+        with pytest.raises(ValueError):
+            PortfolioSolver().solve(cashflow(), goals, 3)
+
+
+def test_negative_returns_and_large_integer_values_are_finite_and_conservative():
+    policy = load_policy().model_copy(deep=True)
+    for p in policy.products.values():
+        p.annual_return = -0.02
+    result = PortfolioSolver(policy).solve(
+        cashflow(budget=10**16),
+        [goal(target=10**17 + 1, months=37, initial=10**16 + 3)],
+        5,
+    )
+    assert result.projection_series[-1].expected_vnd >= 10**17 + 1
+    assert all(type(p.expected_vnd) is int for p in result.projection_series)
+    assert (
+        result.projection_series[-1].expected_vnd
+        < result.projection_series[-1].principal_vnd
+    )
+
+
+def test_explicit_emergency_goal_is_always_liquid_and_not_duplicated():
+    solver = PortfolioSolver()
+    result = solver.solve(
+        cashflow(emergency=0),
+        [goal(target=3_000_000, months=60, goal_type="EMERGENCY")],
+        5,
+    )
+    assert len(result.allocations_by_product) == 1
+    assert result.allocations_by_product[0].product_id == ProductId.TUI_THAN_TAI
+    assert result.projection_series[0].principal_vnd == 0
+
+
+def test_goal_budget_distribution_respects_priority_caps_and_integer_remainders():
+    solver = PortfolioSolver()
+    from app.services.portfolio_solver import GoalSchedule
+
+    states = [
+        GoalSchedule(goal(goal_id="high", priority="HIGH"), {}, 100_000, 0),
+        GoalSchedule(goal(goal_id="low", priority="LOW"), {}, 100_000, 0),
+    ]
+    assert solver._budgets(states, 100_001) == [75_001, 25_000]
+    assert solver._budgets(states, 199_999) == [100_000, 99_999]
+    assert solver._budgets(states, 300_000) == [100_000, 100_000]
+
+
+def test_tiny_rounding_and_random_new_goal_values_are_not_fixture_outputs():
+    solver = PortfolioSolver()
+    for amount in [1, 99_999, 500_003, 7_654_321, 63_123_457]:
+        for months in [1, 11, 37]:
+            result = solver.solve(
+                cashflow(budget=100_000_000), [goal(target=amount, months=months)], 3
+            )
+            assert result.feasibility.status == "FEASIBLE"
+            assert result.projection_series[-1].expected_vnd >= amount
+            assert result.total_monthly_required_vnd % 100_000 == 0

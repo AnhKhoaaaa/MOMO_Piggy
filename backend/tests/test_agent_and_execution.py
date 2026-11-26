@@ -1,0 +1,669 @@
+"""Core execution integration and adversarial state tests; no live LLM is required."""
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    AuditEvent,
+    ExecutionDraftRecord,
+    FinancialPlan,
+    LedgerEntry,
+    Transaction,
+)
+from app.schemas.planner import (
+    CashflowAnalyzeRequest,
+    ChatMessage,
+    PendingClarification,
+    PlanExecuteRequest,
+    SimulateTransactionRequest,
+    SolverGoal,
+)
+from app.services.cashflow_service import CashflowService
+from app.services.execution_service import ExecutionService
+from app.services.ledger_service import InsufficientFundsError, LedgerService
+from app.services.memory_store import PlannerMemoryStore
+from app.services.planner_contracts import PlanVersionConflictError
+from app.services.portfolio_solver import PortfolioSolver
+from app.services.sandbox_adapter import SandboxAdapter
+from app.services.sandbox_service import SandboxService
+
+
+def prepare(db, session="a", *, budget=None, months=11, initial=0):
+    cashflow = CashflowService(db).configure(
+        session, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
+    )
+    goals = [
+        SolverGoal(
+            goal_id="g",
+            title="Mục tiêu",
+            target_amount_vnd=63_000_000,
+            horizon_months=months,
+            existing_savings_vnd=initial,
+        )
+    ]
+    simulation, contributions = PortfolioSolver().solve_with_details(
+        cashflow, goals, 3, budget_override_vnd=budget
+    )
+    memory = PlannerMemoryStore(db).save_plan(
+        session,
+        expected_active_plan_id=None,
+        goals=goals,
+        simulation=simulation,
+        risk_level_input=3,
+        goal_contributions=contributions,
+    )
+    db.commit()
+    return memory.plan_id, goals, simulation, contributions
+
+
+def draft_for(db, plan_id, session="a"):
+    draft = ExecutionService(db).create_draft(session, plan_id)
+    db.commit()
+    return draft
+
+
+def test_full_execution_balanced_ledger_audit_receipt_and_reload(db, db_engine):
+    plan_id, goals, simulation, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    assert SandboxAdapter(db).wallet_balance("a") == 20_000_000  # draft never debits
+    assert len(draft.transfers) == 2
+    receipt = ExecutionService(db).execute(
+        "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    )
+    db.commit()
+    assert receipt.debited_wallet_vnd == simulation.planned_monthly_vnd
+    assert receipt.new_wallet_balance_vnd == 20_000_000 - receipt.debited_wallet_vnd
+    with Session(db_engine) as fresh:
+        service = ExecutionService(fresh)
+        assert (
+            service.execute(
+                "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+            )
+            == receipt
+        )
+        state = service.state("a")
+        assert state.active_plan.status == "EXECUTED"
+        assert state.active_plan.progress_ratio == pytest.approx(
+            receipt.debited_wallet_vnd / goals[0].target_amount_vnd
+        )
+        assert state.wallet_balance_vnd == receipt.new_wallet_balance_vnd
+        buckets = {b.product_id: b.balance_vnd for b in state.buckets}
+        for transfer in receipt.transactions:
+            opening = 45_000_000 if transfer.product_id == "TUI_THAN_TAI" else 0
+            assert buckets[transfer.product_id] == opening + transfer.amount_vnd
+            entries = fresh.scalars(
+                select(LedgerEntry).where(
+                    LedgerEntry.transaction_id == transfer.transaction_id
+                )
+            ).all()
+            assert len(entries) == 2
+            assert (
+                sum(
+                    e.amount_vnd * (1 if e.direction == "CREDIT" else -1)
+                    for e in entries
+                )
+                == 0
+            )
+        audit = fresh.scalar(
+            select(AuditEvent).where(AuditEvent.event_type == "PLAN_EXECUTED")
+        )
+        assert audit.metadata_json["total_vnd"] == receipt.debited_wallet_vnd
+        assert audit.metadata_json["transaction_ids"] == [
+            t.transaction_id for t in receipt.transactions
+        ]
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(Transaction)
+                .where(Transaction.status == "SUCCESS")
+            )
+            == 2
+        )
+
+
+def test_two_drafts_only_one_can_debit_and_receipt_retry_survives_new_version(db):
+    plan_id, goals, simulation, contributions = prepare(db)
+    first, second = draft_for(db, plan_id), draft_for(db, plan_id)
+    service = ExecutionService(db)
+    receipt = service.execute(
+        "a", plan_id, PlanExecuteRequest(draft_id=first.draft_id, confirm=True)
+    )
+    db.commit()
+    with pytest.raises(PlanVersionConflictError):
+        service.execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=second.draft_id, confirm=True)
+        )
+    db.rollback()
+    next_plan = PlannerMemoryStore(db).save_plan(
+        "a",
+        expected_active_plan_id=plan_id,
+        goals=goals,
+        simulation=simulation,
+        goal_contributions=contributions,
+    )
+    db.commit()
+    assert next_plan.version == 2
+    assert (
+        service.execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=first.draft_id, confirm=True)
+        )
+        == receipt
+    )
+    assert service.state("a").active_plan.progress_ratio == pytest.approx(
+        receipt.debited_wallet_vnd / 63_000_000
+    )
+
+
+def test_stale_draft_wrong_plan_wrong_session_and_unknown_draft(db):
+    plan_id, goals, simulation, contributions = prepare(db)
+    draft = draft_for(db, plan_id)
+    next_plan = PlannerMemoryStore(db).save_plan(
+        "a",
+        expected_active_plan_id=plan_id,
+        goals=goals,
+        simulation=simulation,
+        goal_contributions=contributions,
+    )
+    db.commit()
+    with pytest.raises(PlanVersionConflictError):
+        ExecutionService(db).execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+        )
+    db.rollback()
+    SandboxAdapter(db).ensure_session("b")
+    db.commit()
+    for session, plan, draft_id in [
+        ("b", plan_id, draft.draft_id),
+        ("a", next_plan.plan_id, draft.draft_id),
+        ("a", next_plan.plan_id, "missing"),
+    ]:
+        with pytest.raises(LookupError):
+            ExecutionService(db).execute(
+                session, plan, PlanExecuteRequest(draft_id=draft_id, confirm=True)
+            )
+        db.rollback()
+    assert SandboxAdapter(db).wallet_balance("a") == 20_000_000
+
+
+@pytest.mark.parametrize("funding", [None, -1, 0, 1])
+def test_insufficient_and_exact_wallet_balance(db, funding):
+    plan_id, _, simulation, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    wallet = SandboxAdapter(db).account("a")
+    wallet.available_balance_vnd = (
+        0 if funding is None else simulation.planned_monthly_vnd + funding
+    )
+    db.commit()
+    if funding is None or funding < 0:
+        with pytest.raises(InsufficientFundsError):
+            ExecutionService(db).execute(
+                "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+            )
+        db.rollback()
+        assert db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+    else:
+        receipt = ExecutionService(db).execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+        )
+        assert receipt.new_wallet_balance_vnd == funding
+
+
+@pytest.mark.parametrize("fail_at", [1, 2])
+def test_http_batch_failure_rolls_back_every_transfer_bucket_audit_and_receipt(
+    db, db_engine, api_client, monkeypatch, fail_at
+):
+    plan_id, _, _, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    original, calls = LedgerService.execute_transfer, []
+
+    def failing(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == fail_at:
+            raise InsufficientFundsError("Injected transfer failure")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(LedgerService, "execute_transfer", failing)
+    response = api_client.post(
+        f"/api/v1/planner/sessions/a/plan/{plan_id}/execute",
+        json={"draft_id": draft.draft_id, "confirm": True},
+    )
+    assert response.status_code == 400
+    with Session(db_engine) as fresh:
+        assert SandboxAdapter(fresh).wallet_balance("a") == 20_000_000
+        assert fresh.get(FinancialPlan, plan_id).status == "DRAFT"
+        assert fresh.get(ExecutionDraftRecord, draft.draft_id).executed is False
+        assert fresh.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+        assert fresh.scalar(select(func.count()).select_from(AuditEvent)) == 0
+        assert SandboxAdapter(fresh).bucket_balances("a") == {
+            "TUI_THAN_TAI": 45_000_000
+        }
+
+
+@pytest.mark.parametrize("same_draft", [True, False])
+def test_concurrent_confirmation_serializes_debits_on_real_database(
+    db, db_engine, same_draft
+):
+    plan_id, _, simulation, _ = prepare(db)
+    first = draft_for(db, plan_id)
+    second = first if same_draft else draft_for(db, plan_id)
+    barrier = Barrier(2)
+
+    def worker(draft_id):
+        with Session(db_engine) as session:
+            barrier.wait(timeout=10)
+            try:
+                receipt = ExecutionService(session).execute(
+                    "a", plan_id, PlanExecuteRequest(draft_id=draft_id, confirm=True)
+                )
+                session.commit()
+                return receipt.model_dump()
+            except PlanVersionConflictError:
+                session.rollback()
+                return "CONFLICT"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(worker, [first.draft_id, second.draft_id]))
+    assert (
+        (results[0] == results[1]) if same_draft else (results.count("CONFLICT") == 1)
+    )
+    with Session(db_engine) as fresh:
+        assert (
+            SandboxAdapter(fresh).wallet_balance("a")
+            == 20_000_000 - simulation.planned_monthly_vnd
+        )
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(Transaction)
+                .where(Transaction.status == "SUCCESS")
+            )
+            == 2
+        )
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(ExecutionDraftRecord)
+                .where(ExecutionDraftRecord.executed)
+            )
+            == 1
+        )
+
+
+def test_version_save_race_preserves_original_and_one_active_version(db, db_engine):
+    plan_id, goals, simulation, contributions = prepare(db)
+    original = db.get(FinancialPlan, plan_id).simulation_json
+    db.rollback()
+    barrier = Barrier(2)
+
+    def worker(_):
+        with Session(db_engine) as session:
+            barrier.wait(timeout=10)
+            try:
+                result = PlannerMemoryStore(session).save_plan(
+                    "a",
+                    expected_active_plan_id=plan_id,
+                    goals=goals,
+                    simulation=simulation,
+                    goal_contributions=contributions,
+                )
+                session.commit()
+                return result.version
+            except PlanVersionConflictError:
+                return "CONFLICT"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(worker, range(2)))
+    assert sorted(map(str, results)) == ["2", "CONFLICT"]
+    with Session(db_engine) as fresh:
+        assert fresh.get(FinancialPlan, plan_id).simulation_json == original
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(FinancialPlan)
+                .where(FinancialPlan.is_active)
+            )
+            == 1
+        )
+        assert fresh.scalar(select(func.count()).select_from(FinancialPlan)) == 2
+
+
+def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_shock(
+    db,
+):
+    plan_id, _, _, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    result = SandboxService(db).simulate_transaction(
+        "a",
+        SimulateTransactionRequest(
+            direction="OUTFLOW", amount_vnd=6_000_000, memo="concert"
+        ),
+    )
+    db.commit()
+    assert result.new_wallet_balance_vnd == 14_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == 4_000_000
+    assert CashflowService(db).analyze("a").safe_surplus_vnd == 4_000_000
+    with pytest.raises(PlanVersionConflictError, match="Cashflow"):
+        ExecutionService(db).execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+        )
+    db.rollback()
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(Transaction.status == "SUCCESS")
+        )
+        == 1
+    )
+
+
+def test_manual_source_simulation_persists_oneoff_shock_without_reading_history(
+    db, monkeypatch
+):
+    service = CashflowService(db)
+    manual = {
+        "income_stable_vnd": 13_000_000,
+        "expense_fixed_vnd": 5_000_000,
+        "expense_var_avg_vnd": 3_000_000,
+    }
+    service.configure("a", CashflowAnalyzeRequest(manual_cashflow=manual))
+    SandboxAdapter(db).record_transaction(
+        "a", SimulateTransactionRequest(direction="INFLOW", amount_vnd=10_000_000)
+    )
+    db.commit()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Manual analysis read history")
+
+    monkeypatch.setattr(SandboxAdapter, "history", forbidden)
+    result = SandboxService(db).simulate_transaction(
+        "a", SimulateTransactionRequest(direction="OUTFLOW", amount_vnd=3_000_000)
+    )
+    db.commit()
+    assert result.updated_cashflow.safe_surplus_vnd == 2_000_000
+    assert service.analyze("a").safe_surplus_vnd == 2_000_000
+    next_month = service.today.replace(year=service.today.year + 1, month=1, day=1)
+    assert (
+        CashflowService(db, today=next_month).analyze("a").safe_surplus_vnd == 5_000_000
+    )
+
+
+def test_no_surplus_zero_payment_and_tampered_draft_rejected(db):
+    plan_id, _, _, _ = prepare(db, budget=0)
+    with pytest.raises(ValueError, match="zero"):
+        ExecutionService(db).create_draft("a", plan_id)
+    db.rollback()
+    plan = db.get(FinancialPlan, plan_id)
+    simulation = PortfolioSolver().solve(
+        CashflowService(db).analyze("a"),
+        [SolverGoal.model_validate(g) for g in plan.goals_json],
+        3,
+    )
+    plan.simulation_json = simulation.model_dump(mode="json")
+    db.commit()
+    draft = draft_for(db, plan_id)
+    record = db.get(ExecutionDraftRecord, draft.draft_id)
+    record.payload_json = {**record.payload_json, "plan_version": 999}
+    db.commit()
+    with pytest.raises(PlanVersionConflictError):
+        ExecutionService(db).execute(
+            "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+        )
+
+
+def test_memory_recent_turns_pending_clarification_and_session_isolation(db):
+    prepare(db)
+    prepare(db, "b")
+    store = PlannerMemoryStore(db)
+    pending = PendingClarification(
+        status="NEEDS_CLARIFICATION",
+        clarification_id="clarify",
+        clarification_question="Bao lâu?",
+        original_request={"raw_text": "Mua xe 45 củ"},
+        extraction={
+            "intent": "CREATE_PLAN",
+            "goals": [{"title": "Xe", "target_amount_vnd": 45_000_000}],
+        },
+    )
+    for i in range(7):
+        store.save_turn(
+            "a",
+            user_message=ChatMessage(role="USER", content=f"U{i}"),
+            assistant_message=ChatMessage(role="ASSISTANT", content=f"A{i}"),
+            pending_clarification=pending,
+            conversation_summary="Tóm tắt",
+        )
+    db.commit()
+    context = store.load("a")
+    assert len(context.recent_messages) == 10
+    assert context.recent_messages[0].content == "U2"
+    assert context.recent_messages[-1].content == "A6"
+    assert context.pending_clarification == pending
+    assert context.conversation_summary == "Tóm tắt"
+    assert store.load("b").recent_messages == []
+    store.save_turn(
+        "a",
+        user_message=ChatMessage(role="USER", content="12 tháng"),
+        assistant_message=ChatMessage(role="ASSISTANT", content="Đã rõ"),
+        pending_clarification=None,
+    )
+    assert store.load("a").pending_clarification is None
+
+
+def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_client):
+    base = "/api/v1/planner/sessions/http"
+    assert api_client.get(base + "/state").status_code == 404
+    cash = api_client.post(
+        base + "/cashflow/analyze",
+        json={"consent_granted": True, "persona_id": "tuan_kiet"},
+    )
+    assert cash.status_code == 200 and cash.json()["safe_surplus_vnd"] == 10_000_000
+    goal = {
+        "goal_id": "g",
+        "title": "Mục tiêu ngẫu nhiên",
+        "target_amount_vnd": 63_123_457,
+        "horizon_months": 11,
+    }
+    preview = api_client.post(
+        base + "/plan/solve", json={"goals": [goal], "preview": True}
+    )
+    assert preview.status_code == 200 and preview.json()["status"] == "PREVIEW"
+    assert api_client.get(base + "/state").json()["active_plan"] is None
+    plan = api_client.post(base + "/plan/solve", json={"goals": [goal]}).json()
+    assert plan["status"] == "READY"
+    assert (
+        api_client.post(base + "/plan/solve", json={"goals": [goal]}).status_code == 409
+    )
+    plan_id = plan["plan_id"]
+    draft = api_client.post(base + f"/plan/{plan_id}/execution-draft").json()
+    for confirm in [False, "true", 1, None]:
+        assert (
+            api_client.post(
+                base + f"/plan/{plan_id}/execute",
+                json={"draft_id": draft["draft_id"], "confirm": confirm},
+            ).status_code
+            == 422
+        )
+    request = {"draft_id": draft["draft_id"], "confirm": True}
+    receipt = api_client.post(base + f"/plan/{plan_id}/execute", json=request)
+    assert receipt.status_code == 200
+    assert (
+        api_client.post(base + f"/plan/{plan_id}/execute", json=request).json()
+        == receipt.json()
+    )
+    state = api_client.get(base + "/state").json()
+    assert state["wallet_balance_vnd"] == receipt.json()["new_wallet_balance_vnd"]
+    assert state["active_plan"]["status"] == "EXECUTED"
+    shock = api_client.post(
+        base + "/sandbox/transactions/simulate",
+        json={"direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "concert"},
+    )
+    assert shock.status_code == 200
+    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 7_000_000
+    assert "7,000,000" in shock.json()["agent_alert"]
+    assert api_client.get("/test-ui").status_code == 200
+
+
+def test_emergency_reserve_never_counts_as_goal_progress(db):
+    cashflow = CashflowService(db).configure(
+        "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
+    )
+    goals = [
+        SolverGoal(
+            goal_id="bike", title="Xe", target_amount_vnd=45_000_000, horizon_months=12
+        )
+    ]
+    simulation, contributions = PortfolioSolver().solve_with_details(cashflow, goals, 5)
+    plan = PlannerMemoryStore(db).save_plan(
+        "a",
+        expected_active_plan_id=None,
+        goals=goals,
+        simulation=simulation,
+        goal_contributions=contributions,
+    )
+    db.commit()
+    draft = draft_for(db, plan.plan_id)
+    ExecutionService(db).execute(
+        "a", plan.plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    )
+    db.commit()
+    assert contributions["__emergency_fund__"] > 0
+    assert ExecutionService(db).state("a").active_plan.progress_ratio == pytest.approx(
+        contributions["bike"] / 45_000_000
+    )
+
+
+@pytest.mark.parametrize("amount", [0, -1, 1.0, True, "100000", 2**63])
+def test_simulation_rejects_invalid_money_without_writes(
+    db, db_engine, api_client, amount
+):
+    prepare(db)
+    response = api_client.post(
+        "/api/v1/planner/sessions/a/sandbox/transactions/simulate",
+        json={"direction": "OUTFLOW", "amount_vnd": amount},
+    )
+    assert response.status_code == 422
+    with Session(db_engine) as fresh:
+        assert SandboxAdapter(fresh).wallet_balance("a") == 20_000_000
+        assert fresh.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+
+
+def test_policy_change_revoked_consent_and_disabled_wallet_block_execution(db):
+    plan_id, _, _, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    service = ExecutionService(db)
+    service.policy.version = "future-policy"
+    request = PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    with pytest.raises(PlanVersionConflictError, match="Policy"):
+        service.execute("a", plan_id, request)
+    db.rollback()
+    CashflowService(db).configure("a", CashflowAnalyzeRequest())
+    db.commit()
+    from app.services.planner_contracts import CashflowNotConfiguredError
+
+    with pytest.raises(CashflowNotConfiguredError):
+        ExecutionService(db).execute("a", plan_id, request)
+    db.rollback()
+    CashflowService(db).configure(
+        "a", CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
+    )
+    SandboxAdapter(db).account("a").enabled = False
+    db.commit()
+    with pytest.raises(LookupError):
+        ExecutionService(db).execute("a", plan_id, request)
+    db.rollback()
+    assert db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+
+
+def test_preview_of_existing_plan_and_failed_simulation_leave_state_unchanged(
+    db, db_engine, api_client
+):
+    plan_id, goals, _, _ = prepare(db)
+    before = api_client.get("/api/v1/planner/sessions/a/state").json()
+    preview = api_client.post(
+        "/api/v1/planner/sessions/a/plan/solve",
+        json={
+            "goals": [g.model_dump(mode="json") for g in goals],
+            "preview": True,
+            "monthly_budget_override_vnd": 100_000,
+        },
+    )
+    assert (
+        preview.status_code == 200 and preview.json()["planned_monthly_vnd"] <= 100_000
+    )
+    assert api_client.get("/api/v1/planner/sessions/a/state").json() == before
+    failed = api_client.post(
+        "/api/v1/planner/sessions/a/sandbox/transactions/simulate",
+        json={"direction": "OUTFLOW", "amount_vnd": 20_000_001},
+    )
+    assert failed.status_code == 400
+    assert api_client.get("/api/v1/planner/sessions/a/state").json() == before
+    with Session(db_engine) as fresh:
+        assert fresh.get(FinancialPlan, plan_id).is_active is True
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(Transaction)
+                .where(Transaction.status == "SUCCESS")
+            )
+            == 0
+        )
+
+
+def test_execution_migration_downgrade_preserves_executed_ledger_and_wallet(
+    db, db_engine
+):
+    from pathlib import Path
+
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    from alembic import command
+
+    plan_id, _, _, _ = prepare(db)
+    draft = draft_for(db, plan_id)
+    receipt = ExecutionService(db).execute(
+        "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    )
+    db.commit()
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    with db_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0003_cashflow_sources")
+    assert "execution_drafts" not in inspect(db_engine).get_table_names()
+    with Session(db_engine) as fresh:
+        assert (
+            SandboxAdapter(fresh).wallet_balance("a") == receipt.new_wallet_balance_vnd
+        )
+        assert fresh.scalar(select(func.count()).select_from(LedgerEntry)) == 4
+        assert (
+            fresh.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(AuditEvent.event_type == "PLAN_EXECUTED")
+            )
+            == 1
+        )
+    with db_engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+
+
+@pytest.mark.parametrize(
+    "contributions", [{"unknown": 1}, {"g": True}, {"g": -1}, {"g": 1}]
+)
+def test_invalid_progress_attribution_cannot_replace_active_plan(db, contributions):
+    plan_id, goals, simulation, _ = prepare(db)
+    with pytest.raises(ValueError):
+        PlannerMemoryStore(db).save_plan(
+            "a",
+            expected_active_plan_id=plan_id,
+            goals=goals,
+            simulation=simulation,
+            goal_contributions=contributions,
+        )
+    assert db.get(FinancialPlan, plan_id).is_active is True

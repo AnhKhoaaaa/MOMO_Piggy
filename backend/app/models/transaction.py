@@ -3,7 +3,15 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, VndAmount
@@ -43,6 +51,10 @@ class Transaction(Base):
         nullable=False,
     )
     amount_vnd: Mapped[int] = mapped_column(VndAmount(), nullable=False)
+    memo: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
+    cashflow_source: Mapped[str] = mapped_column(
+        String(80), default="SANDBOX", server_default="SANDBOX"
+    )
     fee_vnd: Mapped[int] = mapped_column(VndAmount(), default=0, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20), default="SUCCESS", nullable=False

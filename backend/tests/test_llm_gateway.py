@@ -202,3 +202,59 @@ def test_bedrock_tool_decision_schema_uses_supported_union():
     assert "anyOf" in action and "oneOf" not in action
     assert "discriminator" not in action
     assert schema["$defs"]["NegotiateTradeoffs"]["additionalProperties"] is False
+
+
+async def test_meta_posts_schema_and_never_calls_other_providers(monkeypatch):
+    gateway = make_gateway(llm_provider="meta", meta_api_key="test-meta-key")
+    gateway._bedrock = AsyncMock()
+    gateway._gemini = AsyncMock()
+
+    def handle(request):
+        assert str(request.url) == "https://api.meta.ai/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer test-meta-key"
+        payload = json.loads(request.content)
+        assert payload["model"] == "muse-spark-1.3"
+        assert payload["reasoning_effort"] == "minimal"
+        schema = payload["response_format"]["json_schema"]["schema"]
+        assert "goals" in schema["required"]
+        assert payload["response_format"]["json_schema"]["strict"] is True
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "stop", "message": {"content": VALID_JSON}}],
+        })
+
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(handle), **kwargs,
+    ))
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    gateway._bedrock.assert_not_awaited()
+    gateway._gemini.assert_not_awaited()
+
+
+@pytest.mark.parametrize("status, envelope, reason", [
+    (401, {"error": {"message": "confidential upstream error"}}, "HTTP 401"),
+    (503, {"error": {"message": "confidential upstream error"}}, "HTTP 503"),
+    (200, {"choices": []}, "LLMGatewayError"),
+    (200, {"choices": [{"finish_reason": "length", "message": {"content": VALID_JSON}}]}, "LLMGatewayError"),
+    (200, {"choices": [{"finish_reason": "stop", "message": {"content": None}}]}, "LLMGatewayError"),
+])
+async def test_meta_normalizes_errors_and_rejects_incomplete_output(
+    monkeypatch, status, envelope, reason,
+):
+    gateway = make_gateway(llm_provider="meta", meta_api_key="test-meta-key")
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(lambda request: httpx.Response(status, json=envelope)),
+        **kwargs,
+    ))
+    with pytest.raises(LLMGatewayError) as error:
+        await generate(gateway)
+    assert reason in str(error.value)
+    assert "confidential" not in str(error.value)
+    assert "test-meta-key" not in str(error.value)
+
+
+async def test_meta_requires_its_own_key():
+    gateway = make_gateway(llm_provider="meta", meta_api_key=None)
+    with pytest.raises(LLMGatewayError, match="meta: LLMGatewayError"):
+        await generate(gateway)

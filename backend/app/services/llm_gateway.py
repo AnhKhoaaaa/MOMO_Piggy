@@ -1,4 +1,4 @@
-"""Structured inference with a bounded Bedrock primary and optional Gemini fallback."""
+"""Structured inference through configured providers with bounded request deadlines."""
 
 import asyncio
 import json
@@ -28,7 +28,7 @@ UNSUPPORTED_BEDROCK_KEYS = {
     "minLength", "maxLength",
 }
 
-type Provider = Literal["bedrock", "gemini"]
+type Provider = Literal["bedrock", "gemini", "meta"]
 type GenerateText = Callable[[str, str, dict], Awaitable[str]]
 
 
@@ -44,8 +44,12 @@ class LLMSettings(BaseSettings):
     bedrock_model_id: str = "us.anthropic.claude-haiku-5-5"
     gemini_api_key: SecretStr | None = None
     gemini_model_name: str = "gemini-3.5-flash-lite"
+    meta_api_key: SecretStr | None = None
+    meta_model_name: str = "muse-spark-1.3"
+    meta_reasoning_effort: Literal["minimal", "low", "medium", "high", "xhigh", "max"] = "minimal"
     llm_bedrock_timeout_seconds: float = Field(default=4, gt=0)
     llm_request_timeout_seconds: float = Field(default=5, gt=0)
+    llm_turn_timeout_seconds: float = Field(default=90, gt=0)
     llm_max_output_tokens: int = Field(default=1200, gt=0)
 
 
@@ -143,6 +147,45 @@ class LLMGateway:
             )
             return response.output_text or ""
 
+    async def _meta(self, system: str, prompt: str, schema: dict) -> str:
+        key = self.settings.meta_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise LLMGatewayError("Meta requires META_API_KEY")
+        async with httpx.AsyncClient(
+            timeout=self.settings.llm_request_timeout_seconds,
+        ) as client:
+            response = await client.post(
+                "https://api.meta.ai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key.get_secret_value()}"},
+                json={
+                    "model": self.settings.meta_model_name,
+                    "reasoning_effort": self.settings.meta_reasoning_effort,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "max_tokens": self.settings.llm_max_output_tokens,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": schema["title"],
+                            "schema": _bedrock_schema(schema),
+                            "strict": True,
+                        },
+                    },
+                },
+            )
+            response.raise_for_status()
+            try:
+                choice = response.json()["choices"][0]
+                content = choice["message"]["content"]
+            except (ValueError, KeyError, IndexError, TypeError):
+                raise LLMGatewayError("Meta returned an invalid response envelope") from None
+            if choice.get("finish_reason") != "stop" or not isinstance(content, str) or not content.strip():
+                logger.warning("Meta output incomplete finish_reason=%s", choice.get("finish_reason"))
+                raise LLMGatewayError("Meta returned incomplete or empty structured output")
+            return content
+
     async def generate_structured[T: BaseModel](
         self,
         *,
@@ -159,6 +202,8 @@ class LLMGateway:
             providers = [("bedrock", self._bedrock)]
             if allow_fallback and self._gemini_configured:
                 providers.append(("gemini", self._gemini))
+        elif self.settings.llm_provider == "meta":
+            providers = [("meta", self._meta)]
         else:
             providers = [("gemini", self._gemini)]
 
@@ -198,6 +243,8 @@ class LLMGateway:
                     reason = f"HTTP {exc.code}"
                 if isinstance(exc, _interactions_errors.APIStatusError):
                     reason = f"HTTP {exc.status_code}"
+                if isinstance(exc, httpx.HTTPStatusError):
+                    reason = f"HTTP {exc.response.status_code}"
                 failures.append(f"{provider}: {reason}")
                 logger.warning("Structured model request failed provider=%s reason=%s", provider, reason)
 

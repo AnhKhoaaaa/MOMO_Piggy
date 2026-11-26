@@ -14,7 +14,7 @@ from app.schemas.planner import (
     ProductId, ReadyPlanResponse, SimulationResult, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService
-from app.services.llm_gateway import LLMGateway
+from app.services.llm_gateway import LLMGateway, LLMSettings
 from app.services.planner_contracts import (
     CashflowService, ExecutionService, PlannerMemoryStore, PlanVersionConflictError,
     PortfolioSolver,
@@ -252,12 +252,14 @@ class AgentOrchestrator:
         self, *, cashflow: CashflowService, solver: PortfolioSolver,
         memory: PlannerMemoryStore, execution: ExecutionService,
         nlp: GoalNLPService | None = None, gateway: LLMGateway | None = None,
-        turn_timeout_seconds: float = 5,
+        turn_timeout_seconds: float | None = None,
     ) -> None:
         self.cashflow, self.solver = cashflow, solver
         self.memory, self.execution = memory, execution
         self.gateway = gateway if gateway is not None else LLMGateway()
         self.nlp = nlp if nlp is not None else GoalNLPService(self.gateway)
+        if turn_timeout_seconds is None:
+            turn_timeout_seconds = LLMSettings().llm_turn_timeout_seconds
         if turn_timeout_seconds <= 0:
             raise ValueError("Turn timeout must be positive")
         self.turn_timeout_seconds = turn_timeout_seconds

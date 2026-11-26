@@ -19,6 +19,7 @@ from sqlalchemy import (
     text,
     true,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, VndAmount, new_id, utc_now
@@ -50,6 +51,11 @@ class ConsentRecord(PlannerRecord, Base):
     )
     granted: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
+    )
+    configuration_json: Mapped[dict] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        server_default=text("'{}'"),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
@@ -150,8 +156,55 @@ class FinancialPlan(PlannerRecord, Base):
     goals_json: Mapped[list] = mapped_column(JSON, default=list)
     allocation_json: Mapped[list] = mapped_column(JSON, default=list)
     projection_json: Mapped[list] = mapped_column(JSON, default=list)
+    simulation_json: Mapped[dict] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        server_default=text("'{}'"),
+    )
+    goal_contributions_json: Mapped[dict] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        server_default=text("'{}'"),
+    )
     status: Mapped[str] = mapped_column(
         String(20), default="DRAFT", server_default="DRAFT"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
+class ExecutionDraftRecord(PlannerRecord, Base):
+    __tablename__ = "execution_drafts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["plan_id", "demo_session_id"],
+            ["financial_plans.id", "financial_plans.demo_session_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("plan_version >= 1", name="version"),
+        CheckConstraint(
+            "(executed AND receipt_json IS NOT NULL) OR (NOT executed AND receipt_json IS NULL)",
+            name="receipt_state",
+        ),
+        Index(
+            "uq_execution_drafts_executed_plan",
+            "plan_id",
+            unique=True,
+            sqlite_where=text("executed"),
+            postgresql_where=text("executed"),
+        ),
+    )
+    plan_id: Mapped[str] = mapped_column(String(36))
+    plan_version: Mapped[int] = mapped_column(Integer)
+    payload_json: Mapped[dict] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql")
+    )
+    receipt_json: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+    )
+    executed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
