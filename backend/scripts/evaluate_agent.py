@@ -230,7 +230,7 @@ def main():
                              "PREVIEW", version=expected_version, check=shock)
                     evaluate("hypothetical" + suffix, sid,
                              "Nếu tháng tới tôi tiêu thêm 3 triệu thì kế hoạch ra sao? Chỉ xem thử.",
-                             "PREVIEW", version=expected_version,
+                             "NEEDS_CLARIFICATION", version=expected_version,
                              check=lambda d,m,e,db: {"hypothetical_not_posted_shock": e.get("shock_expense_vnd") == 0})
             print(json.dumps(save(), ensure_ascii=False), flush=True)
         finally:

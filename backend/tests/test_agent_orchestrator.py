@@ -417,3 +417,16 @@ def test_rank_goals_maps_order_to_solver_priorities_without_mutation(order, expe
     assert [goal.goal_id for goal in ranked] == order
     assert [goal.priority for goal in ranked] == expected
     assert all(goal.priority == "LOW" for goal in goals)
+
+
+async def test_decision_schema_removes_tools_that_already_ran(setup):
+    from pydantic import ValidationError
+    agent, gateway, nlp, memory = setup
+    await create_first(agent, gateway)
+    models = [call.kwargs["response_model"] for call in gateway.generate_structured.call_args_list]
+    models[0].model_validate({"action": {"name": "analyze_cashflow_and_leaks"}})
+    with pytest.raises(ValidationError):
+        models[1].model_validate({"action": {"name": "analyze_cashflow_and_leaks"}})
+    with pytest.raises(ValidationError):
+        models[2].model_validate({"action": {"name": "estimate_and_solve_portfolio"}})
+    models[2].model_validate({"action": {"name": "finish"}})

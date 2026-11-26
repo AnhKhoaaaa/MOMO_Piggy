@@ -94,6 +94,12 @@ _SPENDING_WHAT_IF = re.compile(
     r".{0,160}\b(?:bao lâu|khi nào|sớm hơn)\b",
     re.IGNORECASE,
 )
+_HYPOTHETICAL_SPENDING = re.compile(
+    r"\b(?:nếu|giả sử|giả định)\b.{0,120}\b(?:tiêu thêm|chi thêm|chi tiêu|chi phí)\b",
+    re.IGNORECASE,
+)
+_ACTUAL_SPENDING = re.compile(r"\b(?:đã|vừa|lỡ)\b.{0,50}\b(?:chi|tiêu)\b", re.IGNORECASE)
+
 _GUARANTEE = re.compile(
     r"\b(?:cam ket|bao dam|dam bao)\b.{0,72}\b(?:loi nhuan|sinh loi|lai)\b"
     r"|\bchac chan\s+(?:co\s+)?(?:lai|sinh loi)\b"
@@ -192,6 +198,19 @@ class GoalNLPService:
             )
         else:
             extraction = GoalExtractionResult(intent="CREATE_PLAN")
+
+        if (_HYPOTHETICAL_SPENDING.search(text) and not _ACTUAL_SPENDING.search(text)):
+            # The current solver contract has no typed hypothetical expense argument.
+            # Ask instead of returning an unchanged plan as a simulated scenario.
+            extraction = extraction.model_copy(update={
+                "intent": "ADJUST_PLAN", "shock_expense_vnd": 0,
+            })
+            return PendingClarification(
+                status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
+                clarification_question="Đây là khoản chi giả định. Bạn muốn nhập mức góp hàng tháng mới để xem phương án nào?",
+                quick_options=["Nhập mức góp hàng tháng", "Giữ kế hoạch hiện tại"],
+                original_request=request, extraction=extraction,
+            )
 
         if extraction.intent in REFUSALS:
             return UnavailablePlanResponse(

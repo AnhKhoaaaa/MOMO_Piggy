@@ -2,10 +2,10 @@
 
 import asyncio
 import json
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Union
 from uuid import uuid4
 
-from pydantic import Field, StrictInt, ValidationError
+from pydantic import Field, StrictInt, ValidationError, create_model
 
 from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
@@ -331,6 +331,26 @@ class AgentOrchestrator:
         preview = effective_request.preview or (active is not None and not apply_changes)
 
         for _ in range(MAX_TOOL_STEPS):
+            available = []
+            if cashflow is None:
+                available.append(AnalyzeCashflow)
+            elif simulation is None:
+                available.append(SolvePortfolio)
+            else:
+                available.append(Finish)
+                if plan is None:
+                    available.append(NegotiateTradeoffs)
+                if (allow_draft and not preview and plan is None
+                        and simulation.feasibility.status == "FEASIBLE"
+                        and simulation.planned_monthly_vnd > 0):
+                    available.append(PrepareDraft)
+            action_type = available[0] if len(available) == 1 else Annotated[
+                Union[tuple(available)], Field(discriminator="name"),
+            ]
+            decision_model = create_model(
+                "AvailableAgentDecision", __base__=AgentDecision,
+                action=(action_type, ...),
+            )
             decision = await self.gateway.generate_structured(
                 system=AGENT_SYSTEM,
                 prompt=json.dumps({
@@ -342,8 +362,9 @@ class AgentOrchestrator:
                     "goals": [goal.model_dump(mode="json") for goal in goals],
                     "allow_draft": allow_draft and not preview,
                     "observations": observations,
+                    "allowed_actions": [t.model_fields["name"].annotation.__args__[0] for t in available],
                 }, ensure_ascii=False),
-                response_model=AgentDecision,
+                response_model=decision_model,
             )
             action = decision.action
             name = action.name
@@ -388,7 +409,7 @@ class AgentOrchestrator:
                     skip_ef=effective_request.skip_emergency_fund,
                     budget_override_vnd=effective_request.monthly_budget_override_vnd,
                 )
-                observation = simulation.model_dump(mode="json")
+                observation = simulation.model_dump(mode="json", exclude={"projection_series"})
             elif isinstance(action, PrepareDraft):
                 if not allow_draft or preview or simulation is None:
                     raise AgentToolError("Draft requires an explicitly accepted saved plan")

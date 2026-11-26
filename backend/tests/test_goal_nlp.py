@@ -288,3 +288,18 @@ async def test_ambiguous_adjustment_preserves_model_clarification(gateway: Async
     )
     assert isinstance(result, PendingClarification)
     assert result.quick_options == ["Đi Nhật (a)", "Đi Nhật (b)"]
+
+
+@pytest.mark.parametrize("text, expected_shock", [
+    ("Nếu tháng tới tôi tiêu thêm 3 triệu thì kế hoạch ra sao? Chỉ xem thử.", 0),
+    ("Tôi vừa chi thêm 3 triệu, tính lại kế hoạch", 3000000),
+])
+async def test_hypothetical_spending_never_becomes_a_posted_shock(gateway, text, expected_shock):
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="ADJUST_PLAN", shock_expense_vnd=3000000,
+    )
+    result = await GoalNLPService(gateway).analyze(PlanGenerateRequest(raw_text=text))
+    extraction = result.extraction if isinstance(result, PendingClarification) else result
+    assert extraction.shock_expense_vnd == expected_shock
+    if expected_shock == 0:
+        assert result.status == "NEEDS_CLARIFICATION"

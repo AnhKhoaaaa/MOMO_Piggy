@@ -1,0 +1,925 @@
+{
+  "config": {
+    "provider": "meta",
+    "model": "muse-spark-1.3",
+    "reasoning": "minimal",
+    "request_deadline": 20.0,
+    "turn_deadline": 90.0,
+    "transport": "TestClient ASGI HTTP, real provider, isolated SQLite",
+    "persona": "tuan_kiet",
+    "repeats": 2
+  },
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "semantic_fail": 0,
+    "unavailable": 0,
+    "blocked": 0,
+    "successful_model_turns": 8,
+    "median_seconds": 10.5195,
+    "p95_nearest_rank_seconds": 13.249,
+    "within_5_seconds": 1
+  },
+  "results": [
+    {
+      "case": "chain_create_r1",
+      "input": "Mua xe 45 triệu trong 12 tháng và đi Nhật 20 triệu trong 24 tháng",
+      "expected_status": "READY",
+      "http": 200,
+      "seconds": 9.655,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "amounts_and_horizons": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 3.253
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 2.269
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 2.478
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 1.596
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 4500000,
+        "safe_surplus_vnd": 10000000,
+        "budget_vnd": 10000000,
+        "planned_monthly_vnd": 4500000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 3150000,
+            "ratio": 0.7,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TIET_KIEM_6M",
+            "name": "Tiết kiệm Online 6–12 tháng",
+            "monthly_vnd": 1110000,
+            "ratio": 0.24666666666666667,
+            "annual_return": 0.055,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 240000,
+            "ratio": 0.05333333333333334,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "READY",
+        "plan_id": "09fc8829-f383-4790-9e26-e499c21bbe96",
+        "ai_explanation": "Mức góp dự kiến 4.500.000 VND/tháng. Mức cần để đạt mục tiêu 4.500.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "rename_apply_r1",
+      "input": "Đổi tên mục tiêu mua xe thành Xe máy mới và kéo dài riêng mục tiêu này lên 36 tháng, giữ nguyên mục tiêu đi Nhật",
+      "expected_status": "READY",
+      "http": 200,
+      "seconds": 13.249,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true,
+        "original_immutable": true,
+        "untouched_goal": true,
+        "stable_id": true,
+        "new_horizon": true,
+        "new_title": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "0880c680e6a34a1b89589eb4a23f1d2e",
+                "changed_fields": [
+                  "title",
+                  "horizon_months"
+                ]
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "47dfdd2156224c538b2abc86a4734b44",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 5.283
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 1.838
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 1.899
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 4.193
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 2000000,
+        "safe_surplus_vnd": 10000000,
+        "budget_vnd": 10000000,
+        "planned_monthly_vnd": 2000000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 120000,
+            "ratio": 0.06,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 1280000,
+            "ratio": 0.64,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 600000,
+            "ratio": 0.3,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "READY",
+        "plan_id": "3500221f-7751-466e-b40a-5510a5804fef",
+        "ai_explanation": "Mức góp dự kiến 2.000.000 VND/tháng. Mức cần để đạt mục tiêu 2.000.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "shock_preview_r1",
+      "input": "Tôi vừa chi bất thường 3 củ chưa ghi sổ, tính lại kế hoạch nhưng chưa lưu",
+      "expected_status": "PREVIEW",
+      "http": 200,
+      "seconds": 13.203,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true,
+        "shock_exact": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "0880c680e6a34a1b89589eb4a23f1d2e",
+                "changed_fields": []
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "47dfdd2156224c538b2abc86a4734b44",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 3000000,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 6.411
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 2.333
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 2.021
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 2.396
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 2000000,
+        "safe_surplus_vnd": 7000000,
+        "budget_vnd": 7000000,
+        "planned_monthly_vnd": 2000000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 120000,
+            "ratio": 0.06,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 1280000,
+            "ratio": 0.64,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 600000,
+            "ratio": 0.3,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "PREVIEW",
+        "ai_explanation": "Mức góp dự kiến 2.000.000 VND/tháng. Mức cần để đạt mục tiêu 2.000.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "hypothetical_r1",
+      "input": "Nếu tháng tới tôi tiêu thêm 3 triệu thì kế hoạch ra sao? Chỉ xem thử.",
+      "expected_status": "NEEDS_CLARIFICATION",
+      "http": 200,
+      "seconds": 5.424,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "one_question": true,
+        "quick_options": true,
+        "hypothetical_not_posted_shock": true
+      },
+      "outcome": "PASS",
+      "model_calls": 1,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "0880c680e6a34a1b89589eb4a23f1d2e",
+                "changed_fields": []
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "47dfdd2156224c538b2abc86a4734b44",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 5.396
+        }
+      ],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "9c5fea8ce6bb4b0f85956e18ee24d99b",
+        "clarification_question": "Đây là khoản chi giả định. Bạn muốn nhập mức góp hàng tháng mới để xem phương án nào?",
+        "quick_options": [
+          "Nhập mức góp hàng tháng",
+          "Giữ kế hoạch hiện tại"
+        ]
+      }
+    },
+    {
+      "case": "chain_create_r2",
+      "input": "Mua xe 45 triệu trong 12 tháng và đi Nhật 20 triệu trong 24 tháng",
+      "expected_status": "READY",
+      "http": 200,
+      "seconds": 9.708,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "amounts_and_horizons": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 3.68
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 1.633
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 2.522
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 1.826
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 4500000,
+        "safe_surplus_vnd": 10000000,
+        "budget_vnd": 10000000,
+        "planned_monthly_vnd": 4500000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 3150000,
+            "ratio": 0.7,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TIET_KIEM_6M",
+            "name": "Tiết kiệm Online 6–12 tháng",
+            "monthly_vnd": 1110000,
+            "ratio": 0.24666666666666667,
+            "annual_return": 0.055,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 240000,
+            "ratio": 0.05333333333333334,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "READY",
+        "plan_id": "b47763cb-10c3-49d5-a316-a453977c5bb2",
+        "ai_explanation": "Mức góp dự kiến 4.500.000 VND/tháng. Mức cần để đạt mục tiêu 4.500.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "rename_apply_r2",
+      "input": "Đổi tên mục tiêu mua xe thành Xe máy mới và kéo dài riêng mục tiêu này lên 36 tháng, giữ nguyên mục tiêu đi Nhật",
+      "expected_status": "READY",
+      "http": 200,
+      "seconds": 11.962,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true,
+        "original_immutable": true,
+        "untouched_goal": true,
+        "stable_id": true,
+        "new_horizon": true,
+        "new_title": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "bc38c77e82bd4c34ae93ab33d55679ca",
+                "changed_fields": [
+                  "title",
+                  "horizon_months"
+                ]
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "b9e13b7420e64b04b81dc5dcc47cbc17",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 5.999
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 1.674
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 1.645
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 2.593
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 2000000,
+        "safe_surplus_vnd": 10000000,
+        "budget_vnd": 10000000,
+        "planned_monthly_vnd": 2000000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 120000,
+            "ratio": 0.06,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 1280000,
+            "ratio": 0.64,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 600000,
+            "ratio": 0.3,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "READY",
+        "plan_id": "e6b7d595-8785-4e42-bf3c-402680b3951b",
+        "ai_explanation": "Mức góp dự kiến 2.000.000 VND/tháng. Mức cần để đạt mục tiêu 2.000.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "shock_preview_r2",
+      "input": "Tôi vừa chi bất thường 3 củ chưa ghi sổ, tính lại kế hoạch nhưng chưa lưu",
+      "expected_status": "PREVIEW",
+      "http": 200,
+      "seconds": 11.331,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "money_conservation": true,
+        "budget": true,
+        "analyze_before_solve": true,
+        "shock_exact": true
+      },
+      "outcome": "PASS",
+      "model_calls": 4,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "bc38c77e82bd4c34ae93ab33d55679ca",
+                "changed_fields": []
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "b9e13b7420e64b04b81dc5dcc47cbc17",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 3000000,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 4.577
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "analyze_cashflow_and_leaks"
+            }
+          },
+          "seconds": 1.876
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "estimate_and_solve_portfolio"
+            }
+          },
+          "seconds": 1.859
+        },
+        {
+          "schema": "AvailableAgentDecision",
+          "output": {
+            "action": {
+              "name": "finish"
+            }
+          },
+          "seconds": 2.975
+        }
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 2000000,
+        "safe_surplus_vnd": 7000000,
+        "budget_vnd": 7000000,
+        "planned_monthly_vnd": 2000000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 120000,
+            "ratio": 0.06,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 1280000,
+            "ratio": 0.64,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 600000,
+            "ratio": 0.3,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "PREVIEW",
+        "ai_explanation": "Mức góp dự kiến 2.000.000 VND/tháng. Mức cần để đạt mục tiêu 2.000.000 VND/tháng. Chênh lệch ngân sách 0 VND/tháng."
+      }
+    },
+    {
+      "case": "hypothetical_r2",
+      "input": "Nếu tháng tới tôi tiêu thêm 3 triệu thì kế hoạch ra sao? Chỉ xem thử.",
+      "expected_status": "NEEDS_CLARIFICATION",
+      "http": 200,
+      "seconds": 4.664,
+      "checks": {
+        "http_200": true,
+        "status": true,
+        "version": true,
+        "one_question": true,
+        "quick_options": true,
+        "hypothetical_not_posted_shock": true
+      },
+      "outcome": "PASS",
+      "model_calls": 1,
+      "traces": [
+        {
+          "schema": "ContextualGoalExtraction",
+          "output": {
+            "intent": "ADJUST_PLAN",
+            "goals": [
+              {
+                "title": "Xe máy mới",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "bc38c77e82bd4c34ae93ab33d55679ca",
+                "changed_fields": []
+              },
+              {
+                "title": "Đi Nhật",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "b9e13b7420e64b04b81dc5dcc47cbc17",
+                "changed_fields": []
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 4.638
+        }
+      ],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "62ce242b59574ac5bf10a99c863c569a",
+        "clarification_question": "Đây là khoản chi giả định. Bạn muốn nhập mức góp hàng tháng mới để xem phương án nào?",
+        "quick_options": [
+          "Nhập mức góp hàng tháng",
+          "Giữ kế hoạch hiện tại"
+        ]
+      }
+    }
+  ]
+}
