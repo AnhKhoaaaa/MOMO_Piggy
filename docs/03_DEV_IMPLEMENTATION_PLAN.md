@@ -170,9 +170,12 @@ glide_path:
 Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int` (VND)** ở tầng lưu trữ/giao dịch và làm tròn tiền góp hàng tháng theo bội số **100.000đ** (hoặc **50.000đ** với mục tiêu nhỏ).
 
 ### Module 1: Cashflow Profiler (`app/services/cashflow_service.py`)
-* **Đầu vào:** Giao dịch từ `SandboxAdapter` trong cửa sổ $N = 3$ tháng (hoặc 6 tháng) + giao dịch vừa phát sinh mới.
+* **Đầu vào:** Hỗ trợ cùng 1 pipeline DB cho cả Persona cũ lẫn Persona mới qua 3 nguồn: (1) 3 Persona seed sẵn, (2) `manual_cashflow` 3 số nhập tay, (3) `override_transactions` (JSON hoặc parse từ mẫu CSV 4 cột cố định `date,direction,amount_vnd,memo`) trong cửa sổ $N = 3$–$6$ tháng + giao dịch vừa phát sinh mới.
 * **Thuật toán tính toán:**
-  1. **Phân loại 2 tầng:** Rule từ khóa nhanh $\rightarrow$ nếu mô tả mơ hồ/không dấu (`"CK NGUYEN VAN A"`, `"TT don SP29384"`), gom batch 1 lần gửi LLM Gateway để gắn nhãn semantic.
+  1. **Pipeline phân loại lai 3 bước:**
+     - *Bước 1 (< 50ms):* Lọc chuyển nội bộ cơ bản + bắt từ khóa & chu kỳ lặp cố định.
+     - *Bước 2 (1 lần LLM Batch duy nhất):* Gom toàn bộ giao dịch có mô tả mơ hồ/không dấu (`"CK NGUYEN VAN A"`, `"TT don SP29384"`) gửi 1 batch sang Claude 3.5 Haiku / Gemini Flash để gắn nhãn ngữ nghĩa kèm `confidence`.
+     - *Bước 3 (An toàn dòng tiền):* Giao dịch không nội dung hoặc `confidence < 0.7` xếp vào `UNCATEGORIZED` (tạm tính trừ vào chi tiêu để an toàn ngân sách).
   2. **Kiểm soát biến động thu nhập:**
      $$\text{Volatility} = \frac{\max(I_m) - \min(I_m)}{\text{mean}(I_m)}$$
      Nếu $\text{Volatility} > 0.25$ (Freelancer Persona C): đặt $I_{\text{stable}} = \min(I_m)$. Ngược lại: $I_{\text{stable}} = \text{mean}(I_m)$. Nếu thu nhập trung bình bằng 0, đặt thu nhập ổn định bằng 0 và `volatility_flag=false`. Các tỷ lệ chi/thu khi thu nhập ổn định bằng 0 có giá trị `null`.
@@ -206,7 +209,9 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
        missing_clarification: str | None
        quick_options: list[str] = []     # VD: ["6 tháng", "12 tháng", "24 tháng"]
    ```
-3. **Kiểm tra tại Backend:** Trả về `OUT_OF_SCOPE_REJECTED` khi `intent` là `OUT_OF_SCOPE_STOCK_PICK` hoặc `OUT_OF_SCOPE_RETURN_GUARANTEE`. Nếu thiếu biến số không thể tự ước lượng, trả `NEEDS_CLARIFICATION` kèm đúng 1 câu hỏi và `quick_options`.
+3. **Kiểm tra tại Backend & Nguyên tắc không tự đoán số:**
+   - Trả về `OUT_OF_SCOPE_REJECTED` khi `intent` là `OUT_OF_SCOPE_STOCK_PICK` hoặc `OUT_OF_SCOPE_RETURN_GUARANTEE` (chặn cả các ca Prompt Injection bằng lớp phân loại intent + keyword guard trước khi chạm Solver).
+   - Nếu mục tiêu phổ thông thiếu số tiền (VD: *"đi Nhật 1 tuần"*), AI chỉ đề xuất mức tham khảo (`"Thường khoảng 35–40 triệu, bạn muốn chốt mức nào?"`) qua `NEEDS_CLARIFICATION` + `quick_options` và lưu `PendingClarification`, **chờ người dùng xác nhận ở lượt sau mới gọi Solver** (tuyệt đối không tự coi số AI đoán là kế hoạch thật). Thiếu kỳ hạn cũng hỏi bù đúng 1 câu tương tự.
 
 ### Module 3: Quantitative Portfolio Solver & Glide-Path (`app/services/portfolio_solver.py`)
 1. **Kiểm tra Quỹ khẩn cấp & Khóa trần rủi ro:**
@@ -244,7 +249,11 @@ Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộ
   * **Tầng 1 — Structured State Memory (Must Have):** Đọc `financial_plans` (`v1` gốc và bản `is_active=True` hiện hành) + `audit_events` lý do chỉnh sửa, bơm đúng 1 cục JSON trạng thái (< 500 tokens) vào system context trước mỗi lượt chat.
   * **Tầng 2 — Short-term Chat Memory (Must Have):** Chỉ nạp **8–10 tin nhắn gần nhất** từ `chat_messages` (hoặc AgentCore Session Memory); các lượt cũ hơn gom thành `conversation_summary` (~150 từ).
   * **Tầng 3 — Long-term Preference & Episodic Memory (Should Have S5):** Chỉ lưu các sự thật đã chưng cất (tâm lý sợ lỗ, ưu tiên mua nhà trước du lịch, sự kiện tăng lương) vào `user_memory_facts` hoặc bật trực tiếp **Amazon Bedrock AgentCore Memory**. Khi có thông tin mới mâu thuẫn, đánh dấu fact cũ là `SUPERSEDED`.
-* **Cơ chế Kiểm tra Độ lệch Tiến độ (`Progress Drift Check`):**
+* **Cơ chế Chống treo, Phục hồi lỗi & Trace minh bạch (`Resilience & Traceability` — Must Have):**
+  * **Retry & Fallback 4s:** Nếu LLM trả JSON sai schema, tự động retry 1 lần; nếu Bedrock lỗi hoặc phản hồi quá **4 giây**, tự động chuyển sang Gemini 2.5 Flash.
+  * **Giới hạn vòng lặp:** Tối đa **4 bước Tool Calling** cho mỗi lượt chat để đảm bảo tổng độ trễ luôn $< 5$ giây.
+  * **Trace gọn cho UI:** Trả kèm metadata có sẵn (`tools_used`, `policy_version`, `safe_surplus_formula`, `transaction_ids`) để UI hiển thị dưới 1 nút thu gọn nhỏ *"Xem cách Piggy tính"* (không xây trang Admin riêng).
+* **Cơ chế Kiểm tra Độ lệch Tiến độ (`Progress Drift Check` — Should Have S5):**
   1. Tính `progress_gap_vnd = actual_sandbox_balance - expected_plan_balance(t)` (số dư thật các giỏ Sandbox trừ số dư dự kiến tại tháng $t$ của kế hoạch gốc).
   2. Agent kết hợp `progress_gap_vnd` + ưu tiên trong Preference Memory $\rightarrow$ gọi `negotiate_goal_tradeoffs` tính phương án bù hợp lý (ví dụ tăng góp hoặc cắt nhóm rò rỉ), trình user duyệt rồi mới lưu thành `version + 1` (vẫn giữ bản gốc `v1` để đối chiếu).
 
@@ -340,12 +349,14 @@ pytest -v --tb=short
 
 ## 8. Checklist Kiểm thử cuối & Kiểm soát Rủi ro Kỹ thuật
 
-1. **Test bắt buộc bằng `pytest` (`tests/test_planner_solver.py`):**
-   - Test mục tiêu < 3 năm với `risk_level=5`: tỷ trọng `QUY_CO_PHIEU` bắt buộc = `0%`.
-   - Test chưa có Quỹ khẩn cấp: `effective_risk_level` bị khóa ở `<= 2`.
-   - Test làm tròn `min_order_vnd`: không có giỏ nào nhận số tiền nhỏ hơn mức mua tối thiểu của quỹ.
-   - Test Freelancer (`Volatility > 25%`): sử dụng thu nhập tháng thấp nhất.
-   - Test `Numeric Grounding Check`: LLM trả về con số giả mạo phải bị chặn và thay bằng số liệu chuẩn.
+1. **Test bắt buộc bằng `pytest` & E2E Eval Suite trước 29/11:**
+   - **Unit & Integration (`pytest` qua SQLite thật):**
+     - Mục tiêu `< 3 năm` với `risk_level=5`: tỷ trọng `QUY_CO_PHIEU` bắt buộc = `0%`.
+     - Chưa có Quỹ khẩn cấp: `effective_risk_level` bị khóa ở `<= 2`.
+     - Ràng buộc `min_order_vnd`: không có giỏ nào nhận số tiền nhỏ hơn mức mua tối thiểu của quỹ.
+     - Freelancer (`Volatility > 25%`): sử dụng thu nhập tháng thấp nhất.
+     - `Numeric Grounding Check` + Resilience (retry sai JSON 1 lần, fallback Bedrock $\rightarrow$ Gemini, cap 4 tool steps).
+   - **E2E Eval Suite (`scripts/run_eval_suite.py`):** Chạy tự động toàn bộ **15 câu Golden Set** + **1 Persona lạ hoàn toàn** (nạp qua giao dịch thô không nằm trong 3 mẫu seed) để chứng minh chạy thật end-to-end trước cột mốc đóng băng.
 2. **An toàn Bảo mật & Chi phí AWS ($20):**
    - Tuyệt đối không commit AWS Access Key / Gemini API Key vào file `.zip` nộp bài (chỉ để `.env.example`).
    - Giới hạn max tokens đầu ra (`max_tokens=1200`) và dùng `Claude 3.5 Haiku` cho các tác vụ phân loại nhanh để tiết kiệm credit AWS, dành `Sonnet` cho Agent Orchestrator chính.

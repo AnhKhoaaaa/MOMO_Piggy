@@ -47,12 +47,12 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 
 | Mã | Tính năng | Giá trị chứng minh | PRD v.2 |
 | :--- | :--- | :--- | :--- |
-| **M1** | **Phân tích thu chi động, khảo sát rủi ro & đồng bộ giao dịch mới** | Đặt Piggy lên trên lớp Ví/Ngân hàng Sandbox (`Fintech-Sandbox-API`): tính đúng Thu ổn định, Chi cố định, Chi biến đổi, Tiền nhàn rỗi; hỗ trợ **khảo sát khẩu vị rủi ro 3 câu** (bỏ qua $\rightarrow$ Mức 2); nếu từ chối đọc ví thì chuyển sang **nhập tay 3 số**; tự cập nhật ngay khi có giao dịch mới trên Sandbox. | US2.01, US2.02, US2.03, US1.02, US1.04, US1.05 |
-| **M2** | **Đặt đa mục tiêu bằng tiếng Việt tự nhiên & Memory Tầng 1–2** | Hiểu đúng câu tiếng Việt tự nhiên (kể cả *"củ"*, *"lít"*, mục tiêu mơ hồ), tự ước lượng hoặc hỏi lại đúng 1 câu thiếu biến số, sắp xếp ưu tiên đa mục tiêu; lưu phiên bản kế hoạch (`v1` → `vN`) và mạch chat 8–10 lượt gần nhất để không quên kế hoạch gốc. | US3.01, US3.02, US3.04 |
+| **M1** | **Phân tích thu chi động cho mọi Persona (cũ & mới)** | Nạp cùng 1 pipeline DB từ 3 nguồn: (1) 3 Persona seed, (2) nhập tay 3 số (`manual_cashflow`), (3) gửi danh sách giao dịch thô (`override_transactions` / mẫu CSV 4 cột cố định). Phân loại lai 3 bước (rule/chu kỳ + 1 lần LLM Batch + `confidence < 0.7` vào `UNCATEGORIZED`), khảo sát rủi ro 3 câu (bỏ qua $\rightarrow$ Mức 2) và tự cập nhật khi có giao dịch mới trên Sandbox. | US2.01, US2.02, US2.03, US1.02, US1.04, US1.05 |
+| **M2** | **Đặt đa mục tiêu tự nhiên & Memory Tầng 1–2** | Hiểu tiếng Việt tự nhiên (kể cả *"củ"*, *"lít"*). Nếu mục tiêu phổ thông thiếu tiền (VD *"đi Nhật 1 tuần"*), AI **đề xuất mức tham khảo và hỏi user xác nhận** qua `NEEDS_CLARIFICATION` + `PendingClarification` trước khi solve (không tự chốt số đoán). Lưu `v1..vN` và 8–10 lượt chat gần nhất. | US3.01, US3.02, US3.04 |
 | **M3** | **Động cơ phân bổ đa nguồn & xử lý biên** | Tính toán bằng công thức thật cho mọi con số người dùng nhập (không dùng kịch bản cứng viết sẵn). Tự chia giỏ Quỹ khẩn cấp, Tiết kiệm, Quỹ Trái phiếu/Cân bằng/Cổ phiếu; đàm phán 3 phương án nếu vượt sức; **khi tiền nhàn rỗi $\le 0$, tuyệt đối không gợi ý đầu tư rủi ro mà chuyển sang hướng dẫn cắt giảm chi tiêu biến đổi**. | US3.03, US3.05–07, US1.06, US4.02–03 |
-| **M4** | **Biểu đồ lộ trình & thanh trượt What-if** | Vẽ biểu đồ tăng trưởng theo tháng/năm (tổng gốc + lãi) và kịch bản thị trường xấu; kéo thanh trượt thay đổi số tiền góp là biểu đồ và ngày đạt mục tiêu đổi theo ngay. | US4.01, US4.05, US5.06 |
+| **M4** | **Biểu đồ lộ trình & thanh trượt What-if** | Vẽ biểu đồ tăng trưởng theo tháng/năm (tổng gốc + lãi) và kịch bản thị trường xấu; kéo thanh trượt thay đổi số tiền góp (`preview=true`) là biểu đồ và ngày đạt mục tiêu đổi theo ngay. | US4.01, US4.05, US5.06 |
 | **M5** | **1-Click Thực thi kỳ đầu trên Sandbox Ledger** | Nút bấm nạp tiền thật từ `Ví MoMo Sandbox` vào các giỏ đầu tư trên sổ cái kép (`Fintech-Sandbox-API`), trừ số dư ví và cập nhật % tiến độ mục tiêu. | US5.01 |
-| **M6** | **Quy tắc an toàn cơ bản (Guardrails)** | Không gợi ý mã cổ phiếu đơn lẻ (chỉ gợi ý nhóm sản phẩm/CCQ); số liệu AI giải thích khớp 100% với số từ Backend; có nút đồng ý/từ chối cho phép đọc lịch sử giao dịch. | US1.01, US1.03, US3.08, US4.04, EN-01 |
+| **M6** | **An toàn, Chống treo & Minh bạch tính toán** | Không gợi ý mã cổ phiếu/cam kết lãi; số liệu render trực tiếp từ Backend template (`SimulationResult`); Retry 1 lần nếu sai JSON + Fallback Bedrock $\rightarrow$ Gemini sau **4s** + giới hạn tối đa **4 bước Tool Calling**; có nút thu gọn nhỏ *"Xem cách Piggy tính"* (Trace) in `tools_used`, `policy_version`, `transaction_id`. | US1.01, US1.03, US3.08, US4.04, EN-01 |
 
 ### SHOULD HAVE — Làm từ 30/11 đến 01/12 sau khi Must Have chạy ổn
 | Mã | Tính năng | Giá trị cộng thêm khi demo | PRD v.2 |
@@ -62,11 +62,10 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 | **S4** | **Xử lý giao dịch chuyển khoản không nội dung / không rõ người nhận (4 tầng thực tế)** | (1) Nhận diện chu kỳ ngày/số tiền & lọc chuyển khoản nội bộ giữa các TK của chính mình (tránh tính trùng); (2) Tạm giữ vào nhóm *"Chưa phân loại"* theo nguyên tắc an toàn; (3) Hỏi xác nhận 1 chạm cho 2–3 khoản lớn nhất; (4) Ghi nhớ quy tắc riêng cho các tháng sau. | US2.03, BR-04 |
 | **S5** | **Trí nhớ hành vi dài hạn & Kiểm tra độ lệch (`AgentCore Memory & Drift Check`)** | Bật **Amazon Bedrock AgentCore Memory** (hoặc `user_memory_facts` có trạng thái `superseded`) để nhớ tâm lý/ưu tiên dài hạn của user; so sánh số dư thực tế trên Sandbox với kế hoạch gốc (`progress_gap_vnd`) để đề xuất bản `version + 1` hợp lý. | US6.07, US3.04 |
 
-S3 (nhập mục tiêu bằng giọng nói) được hoãn sau đợt thi này.
-
 ### COULD HAVE — Chỉ làm nếu còn dư thời gian ngày 02/12
-* **C1:** Upload file CSV sao kê ngân hàng / chi tiêu cá nhân từ bên ngoài để phân tích ngay trên web *(PRD: US2.04)*.
+* **C1:** Upload file CSV sao kê nhiều định dạng ngân hàng khác nhau ngoài mẫu 4 cột cố định *(PRD: US2.04)*.
 * **C2:** Bộ kiểm tra nhanh lời mời chào đầu tư lãi cao (quy đổi %/ngày sang %/năm để cảnh báo lừa đảo) *(PRD: US7.01, US7.03, US7.05)*.
+* **C3:** Nhập mục tiêu bằng giọng nói (tái sử dụng Gipformer ONNX STT từ `voice-pay-mvp` nếu còn dư thời gian và RAM trên EC2).
 
 ### WON'T HAVE — Cấm đụng vào trong phạm vi dự án này
 * **W1:** Dự báo giá cổ phiếu lên/xuống hàng ngày để khuyên bán cắt lỗ sớm (bất khả thi về kỹ thuật, sai nguyên tắc tích lũy dài hạn và rủi ro pháp lý).
