@@ -122,3 +122,87 @@ def test_http_failure_rolls_back_plan_and_chat(api_client, db, scripted_agent, e
         assert PlannerMemoryStore(db).load("http-failure").recent_messages == []
     finally:
         app.dependency_overrides.pop(get_agent, None)
+
+
+def test_http_never_returns_a_fabricated_numeric_explanation(
+    api_client, scripted_agent, monkeypatch,
+):
+    import app.services.agent_orchestrator as module
+    from app.database.session import get_db
+
+    def override(db_session=Depends(get_db)):
+        return scripted_agent(db_session)
+
+    monkeypatch.setattr(module, "solver_explanation", lambda _: "Bạn chắc chắn nhận 999 tỷ, lãi 75%.")
+    app.dependency_overrides[get_agent] = override
+    base = "/api/v1/planner/sessions/http-grounding"
+    try:
+        api_client.post(base + "/cashflow/analyze", json={
+            "persona_id": "tuan_kiet", "consent_granted": True,
+        }).raise_for_status()
+        result = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ"})
+        assert result.status_code == 200
+        body = result.json()
+        assert "999" not in body["ai_explanation"]
+        assert "75%" not in body["ai_explanation"]
+        from app.schemas.planner import SimulationResult
+        from app.services.grounding_validator import solver_explanation
+        simulation = SimulationResult.model_validate({
+            k: v for k, v in body.items() if k not in {"status", "plan_id", "ai_explanation"}
+        })
+        assert body["ai_explanation"] == solver_explanation(simulation)
+    finally:
+        app.dependency_overrides.pop(get_agent, None)
+
+
+def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_client, db):
+    from app.database.session import get_db
+
+    gateway = Mock()
+    gateway.generate_structured = AsyncMock(side_effect=AssertionError("Unnecessary inference"))
+
+    def override(db_session=Depends(get_db)):
+        return AgentOrchestrator(
+            cashflow=CashflowService(db_session), solver=PortfolioSolver(),
+            memory=PlannerMemoryStore(db_session), execution=ExecutionService(db_session),
+            gateway=gateway,
+        )
+
+    app.dependency_overrides[get_agent] = override
+    base = "/api/v1/planner/sessions/rule-scenarios"
+    try:
+        configured = api_client.post(base + "/cashflow/analyze", json={
+            "persona_id": "tuan_kiet", "consent_granted": True,
+        }).json()
+        original = api_client.post(base + "/plan/solve", json={"goals": [
+            {"goal_id": "car", "title": "Mua xe", "target_amount_vnd": 45_000_000, "horizon_months": 12},
+            {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 500_000_000, "horizon_months": 72},
+        ]})
+        original.raise_for_status()
+        before = db.get(FinancialPlan, original.json()["plan_id"])
+        snapshot = json.loads(json.dumps(before.goals_json))
+        shock = api_client.post(base + "/plan/generate", json={
+            "raw_text": "Tôi lỡ tiêu lố 3 củ, điều chỉnh kế hoạch",
+        })
+        shock.raise_for_status()
+        assert shock.json()["status"] == "PREVIEW"
+        assert shock.json()["safe_surplus_vnd"] == configured["safe_surplus_vnd"] - 3_000_000
+        cut = api_client.post(base + "/plan/generate?apply_changes=true", json={
+            "raw_text": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
+        })
+        cut.raise_for_status()
+        assert cut.json()["status"] == "PREVIEW"
+        assert "giảm chi 1.000.000 VND/tháng" in cut.json()["ai_explanation"]
+        assert "tháng" in cut.json()["ai_explanation"]
+        for question in ["TCBF rút tiền mất mấy ngày và phí bán thế nào?",
+                         "Nếu chứng khoán sập thì mua nhà mất tối đa bao nhiêu tiền?"]:
+            answer = api_client.post(base + "/plan/generate", json={"raw_text": question})
+            answer.raise_for_status()
+            assert answer.json()["status"] == "PRODUCT_QA"
+            assert answer.json()["sources"]
+        db.expire_all()
+        assert db.get(FinancialPlan, before.id).goals_json == snapshot
+        assert api_client.get(base + "/state").json()["active_plan"]["version"] == 1
+        gateway.generate_structured.assert_not_awaited()
+    finally:
+        app.dependency_overrides.pop(get_agent, None)

@@ -167,7 +167,8 @@ def _clarification(extraction: GoalExtractionResult) -> tuple[str, list[str]] | 
 
 
 class GoalNLPService:
-    def __init__(self, gateway: LLMGateway | None = None) -> None:
+    def __init__(self, gateway: LLMGateway | None = None, *, rule_extraction: bool = True) -> None:
+        self.rule_extraction = rule_extraction
         self.gateway = gateway if gateway is not None else LLMGateway()
 
     async def analyze(
@@ -182,6 +183,57 @@ class GoalNLPService:
         intent = _keyword_refusal(text)
         if intent is not None:
             return UnavailablePlanResponse(status="OUT_OF_SCOPE_REJECTED", ai_explanation=REFUSALS[intent])
+
+        if self.rule_extraction and not (context or {}).get("active_goals") and not request.clarification_id:
+            amounts = _AMOUNT_IN_TEXT.findall(text)
+            horizons = re.findall(r"(?:trong|sau)\s+(\d+)\s+tháng", text, re.IGNORECASE)
+            complex_input = re.search(
+                r"\b(?:và|nếu|không|chưa|đừng|hoặc)\b|có sẵn|đã có|thu nhập|lương|vốn|mỗi|/tháng|[?]",
+                text, re.IGNORECASE,
+            )
+            if (len(amounts) == len(horizons) == 1 and not complex_input
+                    and int(amounts[0]) > 0 and int(horizons[0]) > 0):
+                title = re.sub(r"\d+ VND|(?:trong|sau)\s+\d+\s+tháng", "", text, flags=re.IGNORECASE)
+                title = re.sub(r"^(?:(?:tôi|mình|muốn|để dành|tiết kiệm|tích|dự định|sẽ)\s+)+", "", title.strip(), flags=re.IGNORECASE)
+                title = " ".join(title.split()).strip(" ,.")
+                if title and re.search(r"mua|du lịch|học|cưới|phòng thân|khẩn cấp|sửa nhà", title, re.IGNORECASE):
+                    goal_type = "EMERGENCY" if re.search(r"khẩn cấp|phòng thân", title, re.IGNORECASE) else "GENERAL"
+                    return GoalExtractionResult(intent="CREATE_PLAN", goals=[ExtractedGoal(
+                        title=title, target_amount_vnd=int(amounts[0]), horizon_months=int(horizons[0]),
+                        goal_type=goal_type,
+                    )])
+
+        if (context or {}).get("active_goals"):
+            active_goals = context["active_goals"]
+            absolute_horizon = re.search(
+                r"(?:thành|lên|còn|sang)\s+(\d+)\s+tháng", text, re.IGNORECASE,
+            )
+            goal_words = [
+                word for word in active_goals[0]["title"].casefold().split()
+                if word not in {"mua", "mục", "tiêu", "để", "dành", "cái", "muốn", "mình", "tôi"}
+            ] if len(active_goals) == 1 else []
+            refers_to_active = any(
+                re.search(r"\b" + re.escape(word) + r"\b", text, re.IGNORECASE)
+                for word in goal_words
+            ) or "mục tiêu này" in text.casefold()
+            if (len(active_goals) == 1 and refers_to_active and absolute_horizon and int(absolute_horizon.group(1)) > 0
+                    and re.search(r"kéo dài|rút ngắn|đổi.*kỳ hạn", text, re.IGNORECASE)
+                    and not _AMOUNT_IN_TEXT.search(text)
+                    and not re.search(r"đổi tên|ưu tiên|xóa|thêm mục tiêu|thay vì|hoặc|đồng thời", text, re.IGNORECASE)):
+                return ContextualGoalExtraction(intent="ADJUST_PLAN", goals=[ReferencedGoal(
+                    title=active_goals[0]["title"], goal_id=active_goals[0]["goal_id"],
+                    horizon_months=int(absolute_horizon.group(1)), changed_fields=["horizon_months"],
+                )])
+            amounts = _AMOUNT_IN_TEXT.findall(text)
+            changes_goal = re.search(r"đổi tên|kéo dài|rút ngắn|xóa mục tiêu|thêm mục tiêu|ưu tiên", text, re.IGNORECASE)
+            if len(amounts) == 1 and not changes_goal:
+                if _SPENDING_WHAT_IF.search(text):
+                    return ContextualGoalExtraction(intent="ADJUST_PLAN")
+                if (_ACTUAL_SPENDING.search(text) and not re.search(r"\b(?:nếu|giả sử|giả định)\b", text, re.IGNORECASE)
+                        and not re.search(r"đã ghi sổ|đã ghi nhận", text, re.IGNORECASE)):
+                    return ContextualGoalExtraction(
+                        intent="ADJUST_PLAN", shock_expense_vnd=int(amounts[0]),
+                    )
 
         if text:
             today = reference_date or datetime.now(timezone(timedelta(hours=7))).date()
@@ -211,6 +263,24 @@ class GoalNLPService:
                 quick_options=["Nhập mức góp hàng tháng", "Giữ kế hoạch hiện tại"],
                 original_request=request, extraction=extraction,
             )
+
+        if "tự do tài chính" in text.casefold() and not _AMOUNT_IN_TEXT.search(text):
+            return PendingClarification(
+                status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
+                clarification_question="Bạn muốn khoản thu nhập thụ động đủ trang trải bao nhiêu tiền chi tiêu mỗi tháng?",
+                quick_options=["10 triệu/tháng", "20 triệu/tháng", "Nhập mức chi tiêu khác"],
+                original_request=request, extraction=extraction,
+            )
+
+        if (extraction.intent == "ADJUST_PLAN" and extraction.shock_expense_vnd
+                and (context or {}).get("active_goals")
+                and not any(getattr(g, "changed_fields", []) for g in extraction.goals)):
+            extraction = extraction.model_copy(update={"missing_clarification": None, "quick_options": []})
+        if _SPENDING_WHAT_IF.search(text) and (context or {}).get("active_goals"):
+            extraction = extraction.model_copy(update={
+                "intent": "ADJUST_PLAN", "missing_clarification": None,
+                "quick_options": [], "shock_expense_vnd": 0,
+            })
 
         if extraction.intent in REFUSALS:
             return UnavailablePlanResponse(

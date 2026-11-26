@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from math import isfinite
 from collections.abc import Awaitable, Callable
 from functools import cached_property
 from pathlib import Path
@@ -154,37 +155,51 @@ class LLMGateway:
         async with httpx.AsyncClient(
             timeout=self.settings.llm_request_timeout_seconds,
         ) as client:
-            response = await client.post(
-                "https://api.meta.ai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key.get_secret_value()}"},
-                json={
-                    "model": self.settings.meta_model_name,
-                    "reasoning_effort": self.settings.meta_reasoning_effort,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": prompt},
-                    ],
-                    "max_tokens": self.settings.llm_max_output_tokens,
-                    "response_format": {
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": schema["title"],
-                            "schema": _bedrock_schema(schema),
-                            "strict": True,
-                        },
+            body = {
+                "model": self.settings.meta_model_name,
+                "reasoning_effort": self.settings.meta_reasoning_effort,
+                "messages": [
+                    {"role": "system", "content": system + "\nTrả JSON gọn trên một dòng, không thêm diễn giải."},
+                    {"role": "user", "content": prompt},
+                ],
+                "max_tokens": self.settings.llm_max_output_tokens,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": schema["title"], "schema": _bedrock_schema(schema), "strict": True,
                     },
                 },
-            )
-            response.raise_for_status()
-            try:
-                choice = response.json()["choices"][0]
-                content = choice["message"]["content"]
-            except (ValueError, KeyError, IndexError, TypeError):
-                raise LLMGatewayError("Meta returned an invalid response envelope") from None
-            if choice.get("finish_reason") != "stop" or not isinstance(content, str) or not content.strip():
-                logger.warning("Meta output incomplete finish_reason=%s", choice.get("finish_reason"))
-                raise LLMGatewayError("Meta returned incomplete or empty structured output")
-            return content
+            }
+            for attempt in range(2):
+                response = await client.post(
+                    "https://api.meta.ai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {key.get_secret_value()}"},
+                    json=body,
+                )
+                if attempt == 0 and response.status_code in (429, 500, 502, 503, 504):
+                    retry_after = response.headers.get("retry-after", "0.25")
+                    try:
+                        delay = float(retry_after)
+                    except ValueError:
+                        # Do not retry early if the server supplies an HTTP-date.
+                        response.raise_for_status()
+                    if not isfinite(delay) or delay < 0 or delay > self.settings.llm_request_timeout_seconds:
+                        response.raise_for_status()
+                    await asyncio.sleep(delay)
+                    continue
+                response.raise_for_status()
+                try:
+                    choice = response.json()["choices"][0]
+                    content = choice["message"]["content"]
+                except (ValueError, KeyError, IndexError, TypeError):
+                    raise LLMGatewayError("Meta returned an invalid response envelope") from None
+                if choice.get("finish_reason") == "length" and attempt == 0:
+                    body["max_tokens"] *= 2
+                    continue
+                if choice.get("finish_reason") != "stop" or not isinstance(content, str) or not content.strip():
+                    raise LLMGatewayError("Meta returned incomplete or empty structured output")
+                return content
+            raise LLMGatewayError("Meta retry budget exhausted")
 
     async def generate_structured[T: BaseModel](
         self,
@@ -219,7 +234,23 @@ class LLMGateway:
                     request_prompt = prompt
                     while True:
                         await asyncio.sleep(0)  # Deliver cancellation before a new provider call.
-                        raw_json = await generate(system, request_prompt, schema)
+                        try:
+                            raw_json = await generate(system, request_prompt, schema)
+                        except (_interactions_errors.APIStatusError, errors.APIError) as exc:
+                            status = getattr(exc, "status_code", getattr(exc, "code", None))
+                            if provider != "gemini" or status not in (429, 500, 502, 503, 504) or retries_left == 0:
+                                raise
+                            response = getattr(exc, "response", None)
+                            header = response.headers.get("retry-after", "0.25") if response is not None else "0.25"
+                            try:
+                                delay = float(header)
+                            except ValueError:
+                                raise exc
+                            if not isfinite(delay) or delay < 0 or delay >= provider_deadline - monotonic():
+                                raise
+                            retries_left -= 1
+                            await asyncio.sleep(delay)
+                            continue
                         try:
                             result = response_model.model_validate_json(raw_json)
                         except ValidationError:

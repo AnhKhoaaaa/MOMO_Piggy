@@ -76,6 +76,21 @@ async function generateNaturalPlan(applyChanges) {
     }
     pendingClarification = null;
     $('agentReply').textContent = result.ai_explanation || result.status;
+    for (const source of result.sources || []) {
+        const line = document.createElement('div');
+        const label = source.title + ' · Kiểm tra nguồn ' + source.checked_on;
+        if (source.location.startsWith('https://')) {
+            const link = document.createElement('a');
+            link.href = source.location;
+            link.textContent = label;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            line.append(link);
+        } else {
+            line.textContent = label + ' · ' + source.location;
+        }
+        $('agentReply').append(line);
+    }
     if (result.status === 'READY') {
         clearDraft();
         savedGoals = [];
@@ -85,6 +100,8 @@ async function generateNaturalPlan(applyChanges) {
     } else if (result.status === 'PREVIEW') {
         renderPlan(result);
         notify('Đây là bản xem thử. Bấm Xác nhận lưu thay đổi để lưu phiên bản mới.');
+    } else {
+        notify('Đã trả lời yêu cầu.');
     }
 }
 

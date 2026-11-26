@@ -258,3 +258,47 @@ async def test_meta_requires_its_own_key():
     gateway = make_gateway(llm_provider="meta", meta_api_key=None)
     with pytest.raises(LLMGatewayError, match="meta: LLMGatewayError"):
         await generate(gateway)
+
+
+@pytest.mark.parametrize("first_status, first_choice", [
+    (503, None),
+    (200, {"finish_reason": "length", "message": {"content": ""}}),
+])
+async def test_meta_recovers_once_within_request_deadline(monkeypatch, first_status, first_choice):
+    gateway = make_gateway(llm_provider="meta", meta_api_key="test-key")
+    budgets = []
+    def handler(request):
+        budgets.append(json.loads(request.content)["max_tokens"])
+        if len(budgets) == 1:
+            return httpx.Response(first_status, json={"choices": [first_choice]}, headers={"retry-after": "0"})
+        return httpx.Response(200, json={"choices": [
+            {"finish_reason": "stop", "message": {"content": VALID_JSON}},
+        ]})
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(handler), **kwargs,
+    ))
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    assert len(budgets) == 2
+    assert budgets[1] == budgets[0] * (2 if first_status == 200 else 1)
+
+
+async def test_gemini_transient_error_retries_once_with_same_schema(monkeypatch):
+    gateway = make_gateway(llm_provider="gemini", gemini_api_key="test-key")
+    calls = []
+    factory = genai.Client
+
+    def make_client(*, api_key, http_options):
+        def handler(request):
+            calls.append(request)
+            if len(calls) == 1:
+                return httpx.Response(503, json={"error": {"message": "temporary"}}, headers={"retry-after": "0"})
+            return httpx.Response(200, json={"id": "test", "status": "completed",
+                "steps": [{"type": "model_output", "content": [{"type": "text", "text": VALID_JSON}]}]})
+        http_options.async_client_args = {"transport": httpx.MockTransport(handler)}
+        return factory(api_key=api_key, http_options=http_options)
+
+    monkeypatch.setattr("app.services.llm_gateway.genai.Client", make_client)
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    assert len(calls) == 2
+    assert json.loads(calls[0].content) == json.loads(calls[1].content)

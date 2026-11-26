@@ -38,7 +38,7 @@ async def test_agent_versions_survive_sqlite_reload(tmp_path):
                 persona_id="tuan_kiet", consent_granted=True,
             ))
             db.commit()
-            agent = AgentOrchestrator(cashflow=cashflow, solver=PortfolioSolver(),
+            agent = AgentOrchestrator(rule_routing=False, cashflow=cashflow, solver=PortfolioSolver(),
                 memory=PlannerMemoryStore(db), execution=ExecutionService(db),
                 gateway=gateway, nlp=nlp)
             gateway.generate_structured = AsyncMock(side_effect=[
@@ -108,7 +108,7 @@ async def test_provider_failure_after_draft_rolls_back_the_entire_turn(tmp_path)
             ])
             execution = ExecutionService(db)
             initial_wallet = execution.state("rollback-session").wallet_balance_vnd
-            agent = AgentOrchestrator(
+            agent = AgentOrchestrator(rule_routing=False,
                 cashflow=cashflow, solver=PortfolioSolver(), memory=PlannerMemoryStore(db),
                 execution=execution, gateway=gateway, nlp=nlp,
             )
@@ -159,7 +159,7 @@ async def test_negotiated_priority_changes_real_monthly_allocation(tmp_path):
             gateway.generate_structured = AsyncMock(side_effect=choose_action)
             solver = PortfolioSolver()
             traced_solver = Mock(wraps=solver)
-            agent = AgentOrchestrator(
+            agent = AgentOrchestrator(rule_routing=False,
                 cashflow=cashflow, solver=traced_solver, memory=PlannerMemoryStore(db),
                 execution=ExecutionService(db), gateway=gateway, nlp=nlp,
             )

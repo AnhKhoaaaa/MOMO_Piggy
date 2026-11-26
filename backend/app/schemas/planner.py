@@ -262,8 +262,21 @@ class UnavailablePlanResponse(PlannerModel):
     ai_explanation: str = Field(min_length=1)
 
 
+class AnswerSource(PlannerModel):
+    title: str
+    location: str
+    checked_on: date
+    effective_on: date | None = None
+
+
+class ProductQAResponse(PlannerModel):
+    status: Literal["PRODUCT_QA"]
+    ai_explanation: str = Field(min_length=1)
+    sources: list[AnswerSource] = Field(min_length=1)
+
+
 PlanGenerateResponse = Annotated[
-    ReadyPlanResponse | PlanPreviewResponse | ClarificationResponse | UnavailablePlanResponse,
+    ReadyPlanResponse | PlanPreviewResponse | ClarificationResponse | UnavailablePlanResponse | ProductQAResponse,
     Field(discriminator="status"),
 ]
 

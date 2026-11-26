@@ -67,6 +67,12 @@ class GoalSchedule:
     allocations: dict[ProductId, int] | None = None
 
 
+@dataclass(frozen=True)
+class AcceleratedHorizon:
+    months: int
+    extra_monthly_vnd: int
+
+
 class PortfolioSolver:
     def __init__(self, policy: PlannerPolicy | None = None):
         self.policy = policy or load_policy()
@@ -209,6 +215,40 @@ class PortfolioSolver:
                 remaining -= addition
             pending = {i for i in pending if result[i] < schedules[i].required}
         return result
+
+    def estimate_accelerated_horizon(
+        self, cashflow: CashflowAnalyzeResponse, goals: list[SolverGoal],
+        goal_id: str, extra_monthly_vnd: int, risk_level: int, skip_ef: bool = False,
+        budget_override_vnd: int | None = None,
+    ) -> AcceleratedHorizon:
+        extra = require_vnd(extra_monthly_vnd, positive=True)
+        if extra > cashflow.expense_var_avg_vnd:
+            raise ValueError("Spending cut exceeds variable spending")
+        simulation, contributions = self.solve_with_details(
+            cashflow, goals, risk_level, skip_ef, budget_override_vnd,
+        )
+        selected = next((g for g in goals if g.goal_id == goal_id), None)
+        if selected is None:
+            raise ValueError("Unknown goal")
+        monthly = contributions[goal_id] + extra
+        for months in range(1, selected.horizon_months + 1):
+            proposed = selected.model_copy(update={"horizon_months": months})
+            weights = self._weights(months, simulation.effective_risk_level,
+                                    simulation.risk_cap_reason is not None)
+            required = self._required(proposed, weights)
+            if required > monthly:
+                continue
+            updated = [proposed if g.goal_id == goal_id else g for g in goals]
+            scenario = cashflow.model_copy(update={
+                "safe_surplus_vnd": cashflow.safe_surplus_vnd + extra,
+                "expense_var_avg_vnd": cashflow.expense_var_avg_vnd - extra,
+            })
+            _, actual = self.solve_with_details(
+                scenario, updated, risk_level, skip_ef, budget_override_vnd,
+            )
+            if actual[goal_id] >= required:
+                return AcceleratedHorizon(months=months, extra_monthly_vnd=extra)
+        raise ValueError("This spending cut is insufficient for the current target")
 
     def solve(
         self,

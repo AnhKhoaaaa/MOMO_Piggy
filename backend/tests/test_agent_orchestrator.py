@@ -77,7 +77,7 @@ def setup():
         intent="CREATE_PLAN",
         goals=[{"title":"Mua xe", "target_amount_vnd":45000000, "horizon_months":12}],
     ))
-    agent = AgentOrchestrator(cashflow=cashflow, solver=solver, memory=memory,
+    agent = AgentOrchestrator(rule_routing=False, cashflow=cashflow, solver=solver, memory=memory,
                               execution=execution, nlp=nlp, gateway=gateway)
     return agent, gateway, nlp, memory
 
@@ -230,7 +230,7 @@ async def test_unknown_order_and_tools_are_rejected(setup):
 async def test_fund_qa_defers_to_rag_issue_without_solving(setup):
     agent, gateway, nlp, memory = setup
     nlp.analyze.return_value = GoalExtractionResult(intent="ASK_PRODUCT_QA")
-    result = await agent.generate("sess_01", PlanGenerateRequest(raw_text="TCBF phí bao nhiêu?"))
+    result = await agent.generate("sess_01", PlanGenerateRequest(raw_text="Quỹ chưa có tài liệu phí bao nhiêu?"))
     assert result.response.status == "PRODUCT_QA_UNAVAILABLE"
     assert result.tools_used == ["search_product_prospectus"]
     agent.solver.solve.assert_not_called()
@@ -430,3 +430,24 @@ async def test_decision_schema_removes_tools_that_already_ran(setup):
     with pytest.raises(ValidationError):
         models[2].model_validate({"action": {"name": "estimate_and_solve_portfolio"}})
     models[2].model_validate({"action": {"name": "finish"}})
+
+
+async def test_rule_routing_skips_redundant_model_selections(setup):
+    agent, gateway, nlp, memory = setup
+    agent.rule_routing = True
+    gateway.generate_structured.side_effect = AssertionError("Redundant model selection")
+    result = await create_first(agent, gateway)
+    assert result.response.status == "READY"
+    assert result.tools_used == ["analyze_cashflow_and_leaks", "estimate_and_solve_portfolio"]
+    gateway.generate_structured.assert_not_awaited()
+
+
+async def test_product_lookup_does_not_bypass_return_guarantee_refusal(setup):
+    from app.services.goal_nlp_service import GoalNLPService
+    agent, gateway, nlp, memory = setup
+    agent.nlp = GoalNLPService(gateway)
+    result = await agent.generate("sess_01", PlanGenerateRequest(
+        raw_text="TCBF rút tiền có phí không? Cam kết giúp mình đầu tư chắc chắn lãi 15% được không?",
+    ))
+    assert result.response.status == "OUT_OF_SCOPE_REJECTED"
+    gateway.generate_structured.assert_not_awaited()

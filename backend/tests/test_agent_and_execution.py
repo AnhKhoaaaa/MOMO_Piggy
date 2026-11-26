@@ -667,3 +667,24 @@ def test_invalid_progress_attribution_cannot_replace_active_plan(db, contributio
             goal_contributions=contributions,
         )
     assert db.get(FinancialPlan, plan_id).is_active is True
+
+
+def test_numeric_grounding_falls_back_to_actual_solver_result(db):
+    from app.schemas.planner import CashflowAnalyzeRequest, SolverGoal
+    from app.services.cashflow_service import CashflowService
+    from app.services.execution_service import ExecutionService
+    from app.services.portfolio_solver import PortfolioSolver
+    from app.services.grounding_validator import solver_explanation
+
+    cashflow = CashflowService(db)
+    cashflow.configure("grounding-session", CashflowAnalyzeRequest(
+        persona_id="tuan_kiet", consent_granted=True,
+    ))
+    simulation = PortfolioSolver().solve(cashflow.analyze("grounding-session"), [
+        SolverGoal(goal_id="car", title="Mua xe", target_amount_vnd=45_000_000, horizon_months=12),
+    ], 2)
+    explanation = ExecutionService(db).validate_explanation(
+        "Chắc chắn góp 1 VND là được lãi 99%/năm.", simulation,
+    )
+    assert explanation == solver_explanation(simulation)
+    assert "99%" not in explanation
