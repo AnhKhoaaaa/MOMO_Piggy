@@ -603,3 +603,41 @@ def test_recurring_ambiguous_memo_is_fixed_before_llm_but_blank_memo_stays_unkno
     assert result.expense_fixed_vnd == 1_016_667
     assert result.expense_var_avg_vnd == 2_600_000
     assert len(result.uncategorized_review_items) == 3
+
+
+def test_vietnam_calendar_date_at_midnight_and_year_rollover():
+    from datetime import UTC, datetime
+
+    from app.services.sandbox_adapter import planning_date
+
+    assert planning_date(datetime(2026, 12, 31, 16, 59, 59, tzinfo=UTC)) == date(
+        2026, 12, 31
+    )
+    assert planning_date(datetime(2026, 12, 31, 17, 0, 0, tzinfo=UTC)) == date(
+        2027, 1, 1
+    )
+
+
+def test_history_window_and_dates_use_vietnam_midnight_on_both_databases(db):
+    from datetime import UTC, datetime
+
+    adapter = SandboxAdapter(db)
+    adapter.record_transaction(
+        "a", SimulateTransactionRequest(direction="INFLOW", amount_vnd=100)
+    )
+    first = adapter.record_transaction(
+        "a", SimulateTransactionRequest(direction="OUTFLOW", amount_vnd=1)
+    )
+    second = adapter.record_transaction(
+        "a", SimulateTransactionRequest(direction="OUTFLOW", amount_vnd=2)
+    )
+    third = adapter.record_transaction(
+        "a", SimulateTransactionRequest(direction="OUTFLOW", amount_vnd=3)
+    )
+    first.created_at = datetime(2026, 10, 31, 17, 0, 0, tzinfo=UTC)
+    second.created_at = datetime(2026, 11, 1, 16, 59, 59, tzinfo=UTC)
+    third.created_at = datetime(2026, 11, 1, 17, 0, 0, tzinfo=UTC)
+    db.flush()
+    observed = adapter.history("a", date(2026, 11, 1), date(2026, 11, 1))
+    assert {row.tx_id for row in observed} == {first.id, second.id}
+    assert {row.date for row in observed} == {date(2026, 11, 1)}

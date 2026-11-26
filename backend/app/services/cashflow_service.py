@@ -33,6 +33,7 @@ from app.services.sandbox_adapter import (
     ObservedTransaction,
     SandboxAdapter,
     month_start,
+    planning_date,
 )
 
 BatchCategorizer = Callable[[list[ObservedTransaction]], dict[str, tuple[str, float]]]
@@ -64,7 +65,7 @@ class CashflowService:
         categorizer: BatchCategorizer | None = None,
     ):
         self.db, self.policy = db, policy or load_policy()
-        self.today, self.categorizer = today or date.today(), categorizer
+        self.today, self.categorizer = today or planning_date(), categorizer
         self.adapter = SandboxAdapter(db)
 
     def configure(self, session_id: str, request: CashflowAnalyzeRequest):

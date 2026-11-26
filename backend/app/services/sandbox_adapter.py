@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -20,6 +20,13 @@ from app.schemas.planner import (
 )
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import LedgerService, require_vnd
+
+PLANNING_TZ = timezone(timedelta(hours=7))
+
+
+def planning_date(now: datetime | None = None) -> date:
+    """Vietnam calendar date, independent of the deployment host's timezone."""
+    return (now or datetime.now(UTC)).astimezone(PLANNING_TZ).date()
 
 
 def month_start(value: date, offset: int = 0) -> date:
@@ -211,9 +218,13 @@ class SandboxAdapter:
                 Transaction.demo_session_id == session_id,
                 Transaction.status.in_(["SUCCESS", "IMPORTED"]),
                 Transaction.created_at
-                >= datetime.combine(start, datetime.min.time(), UTC),
+                >= datetime.combine(start, datetime.min.time(), PLANNING_TZ).astimezone(
+                    UTC
+                ),
                 Transaction.created_at
-                < datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC),
+                < datetime.combine(
+                    end + timedelta(days=1), datetime.min.time(), PLANNING_TZ
+                ).astimezone(UTC),
                 Transaction.cashflow_source.in_(["SANDBOX", import_batch or "SEED"]),
             )
             .order_by(Transaction.created_at, Transaction.id)
@@ -230,7 +241,13 @@ class SandboxAdapter:
             result.append(
                 ObservedTransaction(
                     tx.id,
-                    tx.created_at.date(),
+                    (
+                        tx.created_at
+                        if tx.created_at.tzinfo
+                        else tx.created_at.replace(tzinfo=UTC)
+                    )
+                    .astimezone(PLANNING_TZ)
+                    .date(),
                     "OUTFLOW" if outgoing else "INFLOW",
                     tx.amount_vnd,
                     tx.memo,

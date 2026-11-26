@@ -1,7 +1,6 @@
 """Core execution integration and adversarial state tests; no live LLM is required."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from threading import Barrier
 
 import pytest
@@ -387,7 +386,7 @@ def test_manual_source_simulation_persists_oneoff_shock_without_reading_history(
     db.commit()
     assert result.updated_cashflow.safe_surplus_vnd == 2_000_000
     assert service.analyze("a").safe_surplus_vnd == 2_000_000
-    next_month = date.today().replace(year=date.today().year + 1, month=1, day=1)
+    next_month = service.today.replace(year=service.today.year + 1, month=1, day=1)
     assert (
         CashflowService(db, today=next_month).analyze("a").safe_surplus_vnd == 5_000_000
     )
