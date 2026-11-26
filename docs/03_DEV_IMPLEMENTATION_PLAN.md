@@ -221,8 +221,9 @@ Issue #7 sẽ nối service này vào `/plan/generate` cùng Solver và Memory.
 Gateway nhận cấu hình từ biến môi trường, `.env` ở gốc repo hoặc `backend/.env`.
 Giữ thông tin đăng nhập trong AWS CLI profile, IAM role hoặc môi trường local.
 
-- Bedrock local dùng `AWS_PROFILE`, `AWS_REGION` và `BEDROCK_MODEL_ID`. Đăng nhập
-  SSO bằng `aws sso login --profile <tên-profile>`. Role cần quyền
+- Bedrock local dùng `AWS_PROFILE`, `AWS_REGION` và `BEDROCK_MODEL_ID`. Với IAM user, chạy
+  `aws login --remote --profile piggy-team --region us-east-1`. Nhập mã xác nhận trong terminal.
+  Boto3 cần CRT để dùng phiên đăng nhập này. IAM cần quyền đăng nhập CLI và
   `bedrock:InvokeModel` cho model và inference profile đã chọn.
 - Gemini dùng `GEMINI_API_KEY` và `GEMINI_MODEL_NAME`. Đặt `LLM_PROVIDER=gemini`
   để chạy riêng Gemini.
@@ -236,13 +237,55 @@ LLM_PROVIDER=gemini python scripts/smoke_goal_nlp.py
 pytest -v --tb=short
 ```
 
-Nếu lần đầu Bedrock chưa cache schema, chạy warm-up với ngân sách dài hơn rồi
-chạy lại smoke ở ngưỡng mặc định 4 giây cho Bedrock và 5 giây tổng.
+Bedrock dùng `Converse` với `outputConfig.textFormat`, Gemini dùng Interactions API với JSON Schema.
+Model thử nghiệm tại `us-east-1` là `us.anthropic.claude-haiku-5-5`. Nếu lượt Bedrock
+đầu tiên phải biên dịch schema, thử một lượt warm-up rồi chạy lại với timeout mặc định.
 
 ```bash
 LLM_PROVIDER=bedrock LLM_BEDROCK_TIMEOUT_SECONDS=100 LLM_REQUEST_TIMEOUT_SECONDS=105 \
-  python scripts/smoke_goal_nlp.py
+  uv run --no-project --python 3.12 --with-editable '.[dev]' --with 'boto3[crt]' python scripts/smoke_goal_nlp.py
 ```
+
+#### Audit #6 và điểm cần tinh chỉnh (26/11/2026)
+
+| Lỗi đã tái hiện | Cách xử lý hiện tại |
+| :--- | :--- |
+| Gemini Interactions trả 503 nhưng exception thoát khỏi gateway. | Bắt exception riêng của Interactions SDK và chuyển thành `LLMGatewayError`. HTTP mock qua SDK kiểm tra các mã 400, 401, 429 và 503. |
+| Câu hỏi học thạc sĩ trong 2 năm chỉ hỏi số tiền, thiếu mức tham khảo theo Golden Set #9. | Prompt yêu cầu đề xuất ngân sách giả định cho mục tiêu phổ thông, gắn `is_estimated_by_ai=True` và hỏi xác nhận. Python giữ kỳ hạn, trả lựa chọn số tiền và lựa chọn nhập khác. |
+| Câu so sánh cổ phiếu với quỹ mở bị chặn như yêu cầu chọn mã riêng lẻ. | Thu hẹp keyword guard vào mã cụ thể hoặc yêu cầu chọn mã. Câu hỏi nhóm sản phẩm tiếp tục qua bộ phân loại intent. |
+| What-if cắt chi tiêu bị nhận thành `CREATE_PLAN` và hỏi lại dữ liệu mục tiêu. | Bổ sung ví dụ vào prompt và xử lý mẫu câu điều chỉnh chi tiêu rõ ràng thành `ADJUST_PLAN`. Agent #7 sẽ đọc kế hoạch active để giải quyết dữ liệu mục tiêu còn thiếu. |
+
+Sau sửa, 80 test offline pass trên Python 3.12. Gemini thật với
+`gemini-3.5-flash-lite` đã trả đúng ca 45 triệu/12 tháng, xác nhận ngân sách
+học thạc sĩ/24 tháng, phân loại What-if thành `ADJUST_PLAN` và so sánh nhóm
+sản phẩm thành `ASK_PRODUCT_QA`. Một lượt Gemini trả 503 đã được chuyển thành
+lỗi gateway. Kết quả này là smoke test, chưa phải đánh giá toàn bộ Golden Set
+hoặc độ chính xác trên nhiều lần chạy.
+
+Các giới hạn cần ghi khi review và nghiệm thu
+
+- Bedrock chưa gọi thật do chưa có AWS profile đăng nhập. Quyền model, tương
+  thích schema, độ trễ và chất lượng Claude cần được xác nhận trên tài khoản đội.
+- Model cấu hình hiện tại khác model cũ trong issue #6. Trong smoke test,
+  `gemini-2.5-flash` trả 404 cho project đang dùng. Người dùng đã cho phép
+  chọn model thay thế phù hợp. Haiku 5.5 là cấu hình dự kiến cho Bedrock,
+  Gemini 3.5 Flash-Lite đã được gọi thật. Khi bàn giao cần đồng bộ issue với cấu hình.
+- ITN tham khảo quy tắc từ `Fintech-Sandbox-API/voice_copilot` tại commit
+  `0c281da`. Chưa xác minh được nguồn `voice-pay-mvp` ghi trong issue.
+- Ngân sách do AI đề xuất là giả định để người dùng xác nhận. Số tiền có thể
+  khác giữa các lượt chạy. Chỉ dùng dữ liệu Product đã kiểm chứng nếu muốn đưa
+  học phí hoặc chi phí thị trường vào lời giải thích có nguồn.
+- Tiếp tục tinh chỉnh prompt bằng các câu ngoài Golden Set, kiểm tra phân loại
+  intent, gán tiền cho đúng mục tiêu, số tiền góp định kỳ và thông tin qua nhiều
+  lượt chat. Keyword guard chỉ bao quát các mẫu rõ ràng, vẫn cần kiểm thử bộ
+  phân loại model cho cách diễn đạt khác và prompt injection.
+- So sánh các model tài khoản đội gọi được trên cùng bộ câu và cùng rubric.
+  Đo tỷ lệ đúng intent, tiền và kỳ hạn, chất lượng câu hỏi bổ sung, tỷ lệ từ chối
+  sai, schema lỗi, độ trễ và chi phí. Chọn model theo kết quả đo trước khi
+  nghiệm thu. Model trả JSON hợp lệ vẫn có thể hiểu sai ý hoặc gán sai số.
+- Mốc fallback sau 4 giây trong ngân sách tổng 5 giây chỉ còn khoảng 1 giây
+  cho Gemini. Cần đo trên hạ tầng thật khi ghép #7, tránh coi test timeout mock
+  là bằng chứng mọi lượt chat đều hoàn thành dưới 5 giây.
 
 ### Module 3: Quantitative Portfolio Solver & Glide-Path (`app/services/portfolio_solver.py`)
 1. **Kiểm tra Quỹ khẩn cấp & Khóa trần rủi ro:**

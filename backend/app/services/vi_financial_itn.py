@@ -1,7 +1,8 @@
 """Normalize money and time expressions in Vietnamese chat.
 
-Money slang conventions follow the team's voice copilot ITN. This text-only
-normalizer preserves names, casing, and digit sequences outside a money expression.
+Money slang conventions are adapted from the team's ITN in
+Fintech-Sandbox-API/voice_copilot/app/vi_financial_itn.py (0c281da).
+This normalizer preserves names, casing, and digits outside money expressions.
 """
 
 import re
@@ -39,7 +40,7 @@ _LITERAL_ITEMS = {
     "lít": {"nước", "xăng", "dầu", "sữa", "bia"},
     "lốp": {"xe", "ô"},
     "cành": {"hoa", "cây"},
-    "ca": {"làm", "trực", "hát"},
+    "ca": {"sáng", "trưa", "chiều", "tối", "đêm", "làm", "trực", "hát"},
 }
 _YEARS = re.compile(
     rf"{_BOUNDARY}(?P<years>{_NUMBER})[ \t]+năm\b"
@@ -78,6 +79,8 @@ def _parse_number(phrase: str) -> Decimal:
 def _money_amount(match: re.Match[str]) -> str:
     unit = match["unit"].casefold()
     next_word = re.match(r"[ \t]+(\w+)", match.string[match.end():])
+    if unit == "chục" and next_word and next_word[1].casefold() not in {"đồng", "tiền", "vnd", "vnđ"}:
+        return match[0]
     if next_word and next_word[1].casefold() in _LITERAL_ITEMS.get(unit, set()):
         return match[0]
 

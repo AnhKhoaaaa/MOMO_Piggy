@@ -16,7 +16,8 @@ VALID_JSON = '{"intent":"CREATE_PLAN"}'
 def make_gateway(**options) -> LLMGateway:
     settings = {
         "llm_provider": "bedrock",
-        "bedrock_model_id": "global.anthropic.claude-haiku-5-5",
+        "bedrock_model_id": "us.anthropic.claude-haiku-5-5",
+        "gemini_model_name": "gemini-3.5-flash-lite",
         "gemini_api_key": None,
         "llm_bedrock_timeout_seconds": 4,
         "llm_request_timeout_seconds": 5,
@@ -45,7 +46,7 @@ async def test_bedrock_uses_converse_json_schema_and_validates_the_response() ->
     request = gateway._bedrock_client.converse.call_args.kwargs
     schema = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
     goal_schema = schema["$defs"]["ExtractedGoal"]
-    assert request["modelId"] == "global.anthropic.claude-haiku-5-5"
+    assert request["modelId"] == "us.anthropic.claude-haiku-5-5"
     assert schema["additionalProperties"] is False
     assert goal_schema["additionalProperties"] is False
     assert set(goal_schema["required"]) == set(goal_schema["properties"])
@@ -77,10 +78,11 @@ async def test_invalid_responses_exhaust_one_retry_without_reporting_raw_content
     assert gateway._bedrock.await_count == 2
 
 
-async def test_bedrock_error_falls_back_with_the_same_schema() -> None:
+@pytest.mark.parametrize("error_code", ["ThrottlingException", "ResourceNotFoundException"])
+async def test_bedrock_error_falls_back_with_the_same_schema(error_code: str) -> None:
     gateway = make_gateway(gemini_api_key="test-key")
     gateway._bedrock = AsyncMock(side_effect=ClientError(
-        {"Error": {"Code": "ThrottlingException", "Message": "Too many requests"}},
+        {"Error": {"Code": error_code}},
         "Converse",
     ))
     gateway._gemini = AsyncMock(return_value=VALID_JSON)
@@ -168,3 +170,24 @@ async def test_smoke_check_can_isolate_bedrock() -> None:
         await generate(gateway, allow_fallback=False)
 
     gateway._gemini.assert_not_called()
+
+
+@pytest.mark.parametrize("status_code", [400, 401, 429, 503])
+async def test_interactions_http_errors_are_converted_to_gateway_errors(
+    monkeypatch: pytest.MonkeyPatch, status_code: int,
+) -> None:
+    gateway = make_gateway(llm_provider="gemini", gemini_api_key="test-key")
+    client_factory = genai.Client
+
+    def make_client(*, api_key, http_options):
+        http_options.async_client_args = {"transport": httpx.MockTransport(
+            lambda _: httpx.Response(status_code, json={
+                "error": {"message": "Provider detail must stay private", "code": "provider_error"},
+            })
+        )}
+        return client_factory(api_key=api_key, http_options=http_options)
+
+    monkeypatch.setattr("app.services.llm_gateway.genai.Client", make_client)
+    with pytest.raises(LLMGatewayError, match=f"gemini: HTTP {status_code}") as failure:
+        await generate(gateway)
+    assert "Provider detail" not in str(failure.value)

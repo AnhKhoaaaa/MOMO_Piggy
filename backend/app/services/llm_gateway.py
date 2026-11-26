@@ -14,6 +14,7 @@ import httpx
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from google import genai
+from google.genai import _interactions_errors
 from google.genai import errors, types
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -39,8 +40,8 @@ class LLMSettings(BaseSettings):
 
     llm_provider: Provider = "bedrock"
     aws_profile: str | None = None
-    aws_region: str = "ap-southeast-1"
-    bedrock_model_id: str = "global.anthropic.claude-haiku-5-5"
+    aws_region: str = "us-east-1"
+    bedrock_model_id: str = "us.anthropic.claude-haiku-5-5"
     gemini_api_key: SecretStr | None = None
     gemini_model_name: str = "gemini-3.5-flash-lite"
     llm_bedrock_timeout_seconds: float = Field(default=4, gt=0)
@@ -183,7 +184,8 @@ class LLMGateway:
                                     provider, (monotonic() - started) * 1000)
                         return result
             except (
-                TimeoutError, BotoCoreError, ClientError, errors.APIError, httpx.HTTPError,
+                TimeoutError, BotoCoreError, ClientError, errors.APIError,
+                _interactions_errors.APIError, httpx.HTTPError,
                 ValidationError, LLMGatewayError,
             ) as exc:
                 reason = type(exc).__name__
@@ -191,6 +193,8 @@ class LLMGateway:
                     reason = exc.response.get("Error", {}).get("Code", reason)
                 if isinstance(exc, errors.APIError):
                     reason = f"HTTP {exc.code}"
+                if isinstance(exc, _interactions_errors.APIStatusError):
+                    reason = f"HTTP {exc.status_code}"
                 failures.append(f"{provider}: {reason}")
                 logger.warning("Structured model request failed provider=%s reason=%s", provider, reason)
 
