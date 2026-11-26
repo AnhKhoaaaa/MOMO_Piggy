@@ -44,9 +44,12 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-pytest -v
+alembic upgrade head
+pytest -v --tb=short
 uvicorn app.main:app --reload --port 8000
 ```
+
+Chi tiết cấu hình SQLite/PostgreSQL và rollback: [`backend/README.md`](backend/README.md).
 
 ### 2. Chạy Frontend
 Xem hướng dẫn khởi tạo chi tiết trong [`frontend/README.md`](frontend/README.md).

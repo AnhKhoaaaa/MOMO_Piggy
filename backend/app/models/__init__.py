@@ -1,1 +1,30 @@
+"""Register Sandbox core and all six planner tables on the shared Base."""
 
+from app.models.account import Account
+from app.models.audit import AuditEvent
+from app.models.planner import (
+    CashflowTransactionMeta,
+    ChatMessage,
+    ConsentRecord,
+    FinancialPlan,
+    UserCategoryRule,
+    UserMemoryFact,
+)
+from app.models.session import DemoSession
+from app.models.transaction import LedgerEntry, Transaction
+from app.models.user import User
+
+__all__ = [
+    "Account",
+    "AuditEvent",
+    "CashflowTransactionMeta",
+    "ChatMessage",
+    "ConsentRecord",
+    "DemoSession",
+    "FinancialPlan",
+    "LedgerEntry",
+    "Transaction",
+    "User",
+    "UserCategoryRule",
+    "UserMemoryFact",
+]
