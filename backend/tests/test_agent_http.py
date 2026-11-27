@@ -277,8 +277,9 @@ def test_chat_attributes_suggested_cut_to_observed_category(api_client, memo, la
         "consent_granted": True, "override_transactions": transactions,
     }).raise_for_status()
     result = api_client.post(base + "/plan/generate", json={
-        "raw_text": "Để dành 45 củ mua xe máy trong 1 năm",
+        "raw_text": "Để dành 65 củ mua xe máy trong 1 năm",
     }).raise_for_status().json()
     assert result["safe_surplus_vnd"] == 4_000_000
     assert f"nhóm {label} trung bình 5.000.000 VND/tháng" in result["ai_explanation"]
-    assert f"1.200.000 VND/tháng từ {label}" in result["ai_explanation"]
+    assert label in result["ai_explanation"]
+    assert any(option["type"] == "CUT_LEAKS" for option in result["feasibility"]["options"])

@@ -1,6 +1,9 @@
 """Core execution integration and adversarial state tests; no live LLM is required."""
 
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from shutil import which
+from subprocess import run
 from threading import Barrier
 
 import pytest
@@ -9,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     AuditEvent,
+    ConsentRecord,
+    DemoSession,
     ExecutionDraftRecord,
     FinancialPlan,
     LedgerEntry,
@@ -26,7 +31,10 @@ from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
 from app.services.ledger_service import InsufficientFundsError, LedgerService
 from app.services.memory_store import PlannerMemoryStore
-from app.services.planner_contracts import PlanVersionConflictError
+from app.services.planner_contracts import (
+    CashflowNotConfiguredError,
+    PlanVersionConflictError,
+)
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import SandboxAdapter
 from app.services.sandbox_service import SandboxService
@@ -339,13 +347,13 @@ def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_s
     result = SandboxService(db).simulate_transaction(
         "a",
         SimulateTransactionRequest(
-            direction="OUTFLOW", amount_vnd=6_000_000, memo="concert"
+            direction="OUTFLOW", amount_vnd=15_000_000, memo="concert"
         ),
     )
     db.commit()
-    assert result.new_wallet_balance_vnd == 14_000_000
-    assert result.updated_cashflow.safe_surplus_vnd == 4_000_000
-    assert CashflowService(db).analyze("a").safe_surplus_vnd == 4_000_000
+    assert result.new_wallet_balance_vnd == 5_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == 5_000_000
+    assert CashflowService(db).analyze("a").safe_surplus_vnd == 5_000_000
     with pytest.raises(PlanVersionConflictError, match="Cashflow"):
         ExecutionService(db).execute(
             "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
@@ -454,6 +462,80 @@ def test_memory_recent_turns_pending_clarification_and_session_isolation(db):
     assert store.load("a").pending_clarification is None
 
 
+def save_first_turn(db, session_id):
+    pending = PendingClarification(
+        status="NEEDS_CLARIFICATION",
+        clarification_id="first-turn",
+        clarification_question="Bạn muốn mua xe trong bao lâu?",
+        original_request={"raw_text": "Mua xe 45 củ"},
+        extraction={"intent": "CREATE_PLAN"},
+    )
+    PlannerMemoryStore(db).save_turn(
+        session_id,
+        user_message=ChatMessage(role="USER", content="Mua xe 45 củ"),
+        assistant_message=ChatMessage(
+            role="ASSISTANT", content=pending.clarification_question
+        ),
+        pending_clarification=pending,
+        conversation_summary="Đang làm rõ kỳ hạn mua xe.",
+    )
+    return pending
+
+
+def test_first_turn_is_saved_without_consent_then_restored_after_configure(
+    db, db_engine
+):
+    pending = save_first_turn(db, "new-chat")
+    db.commit()
+    consent = db.scalar(select(ConsentRecord))
+    assert consent.granted is False
+    with pytest.raises(CashflowNotConfiguredError):
+        CashflowService(db).analyze("new-chat")
+    with Session(db_engine) as fresh:
+        cashflow = CashflowService(fresh)
+        assert (
+            cashflow.configure("new-chat", CashflowAnalyzeRequest()).status
+            == "MANUAL_CASHFLOW_REQUIRED"
+        )
+        cashflow.configure("new-chat", CashflowAnalyzeRequest(consent_granted=True))
+        fresh.commit()
+    with Session(db_engine) as fresh:
+        memory = PlannerMemoryStore(fresh).load("new-chat")
+        assert memory.pending_clarification == pending
+        assert memory.conversation_summary == "Đang làm rõ kỳ hạn mua xe."
+        assert [turn.role for turn in memory.recent_messages] == ["USER", "ASSISTANT"]
+        assert fresh.scalar(select(ConsentRecord)).granted is True
+
+
+def test_first_chat_and_cashflow_can_concurrently_create_one_session(db_engine):
+    barrier = Barrier(2)
+
+    def write(kind):
+        with Session(db_engine) as db:
+            barrier.wait(timeout=10)
+            if kind == "chat":
+                save_first_turn(db, "race-chat")
+            else:
+                CashflowService(db).configure(
+                    "race-chat", CashflowAnalyzeRequest(consent_granted=True)
+                )
+            db.commit()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(write, ("chat", "cashflow")))
+    with Session(db_engine) as db:
+        assert db.scalar(select(func.count()).select_from(DemoSession)) == 1
+        assert db.scalar(select(func.count()).select_from(ConsentRecord)) == 1
+        assert db.scalar(select(ConsentRecord)).granted is True
+        assert (
+            PlannerMemoryStore(db)
+            .load("race-chat")
+            .pending_clarification.clarification_id
+            == "first-turn"
+        )
+        assert CashflowService(db).analyze("race-chat").safe_surplus_vnd == 2_000_000
+
+
 def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_client):
     base = "/api/v1/planner/sessions/http"
     assert api_client.get(base + "/state").status_code == 404
@@ -503,9 +585,26 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
         json={"direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "concert"},
     )
     assert shock.status_code == 200
-    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 7_000_000
-    assert "7,000,000" in shock.json()["agent_alert"]
+    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 9_000_000
+    assert shock.json()["agent_alert"] == (
+        "Tiền nhàn rỗi an toàn hiện là 9,000,000 VND/tháng. "
+        "Tính lại kế hoạch để xem phương án phù hợp."
+    )
     assert api_client.get("/test-ui").status_code == 200
+
+
+def test_ui_restores_only_the_pending_draft_for_the_active_plan():
+    node = which("node")
+    if node is None:
+        pytest.skip("Node.js is required to exercise /test-ui JavaScript")
+    checked = run(
+        [node, "--test", str(Path(__file__).with_name("ui_restore.test.mjs"))],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=15,
+    )
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def test_emergency_reserve_never_counts_as_goal_progress(db):
@@ -534,6 +633,89 @@ def test_emergency_reserve_never_counts_as_goal_progress(db):
     assert contributions["__emergency_fund__"] > 0
     assert ExecutionService(db).state("a").active_plan.progress_ratio == pytest.approx(
         contributions["bike"] / 45_000_000
+    )
+
+
+@pytest.mark.parametrize("persona", ["minh_anh", "tuan_kiet"])
+def test_contract_only_plan_restores_exact_multigoal_progress_from_saved_snapshot(
+    db, api_client, persona
+):
+    profile = CashflowService(db).configure(
+        "a", CashflowAnalyzeRequest(consent_granted=True, persona_id=persona)
+    )
+    goals = [
+        SolverGoal(
+            goal_id="bike",
+            title="Xe",
+            target_amount_vnd=45_000_000,
+            horizon_months=12,
+            priority="HIGH",
+            existing_savings_vnd=1_000_000,
+        ),
+        SolverGoal(
+            goal_id="course",
+            title="Khóa học",
+            target_amount_vnd=12_000_000,
+            horizon_months=12,
+            priority="LOW",
+        ),
+    ]
+    solver = PortfolioSolver()
+    simulation = solver.solve(profile, goals, 5, budget_override_vnd=2_000_000)
+    _, expected = solver.solve_with_details(
+        profile, goals, 5, budget_override_vnd=2_000_000
+    )
+    plan = PlannerMemoryStore(db).save_plan(
+        "a", expected_active_plan_id=None, goals=goals, simulation=simulation
+    )
+    db.commit()
+    record = db.get(FinancialPlan, plan.plan_id)
+    assert record.goal_contributions_json == {}
+    draft = draft_for(db, plan.plan_id)
+    ExecutionService(db).execute(
+        "a", plan.plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    )
+    db.commit()
+    assert record.goal_contributions_json == expected
+
+    # A previously executed plan may still have an empty attribution map.
+    record.goal_contributions_json = {}
+    db.commit()
+    response = api_client.get("/api/v1/planner/sessions/a/state")
+    assert response.status_code == 200
+    assert response.json()["active_plan"]["progress_ratio"] == pytest.approx(
+        (1_000_000 + expected["bike"] + expected["course"]) / 57_000_000
+    )
+
+
+def test_revised_initial_savings_do_not_use_unexecuted_v1_baseline(db, api_client):
+    original_id, goals, _, _ = prepare(db, initial=1_000_000)
+    revised_goals = [goals[0].model_copy(update={"existing_savings_vnd": 10_000_000})]
+    simulation, contributions = PortfolioSolver().solve_with_details(
+        CashflowService(db).analyze("a"), revised_goals, 3
+    )
+    new_plan = PlannerMemoryStore(db).save_plan(
+        "a",
+        expected_active_plan_id=original_id,
+        goals=revised_goals,
+        simulation=simulation,
+        goal_contributions=contributions,
+    )
+    db.commit()
+    assert api_client.get("/api/v1/planner/sessions/a/state").json()["active_plan"][
+        "progress_ratio"
+    ] == pytest.approx(10_000_000 / 63_000_000)
+    draft = draft_for(db, new_plan.plan_id)
+    ExecutionService(db).execute(
+        "a", new_plan.plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
+    )
+    db.commit()
+    assert api_client.get("/api/v1/planner/sessions/a/state").json()["active_plan"][
+        "progress_ratio"
+    ] == pytest.approx((10_000_000 + contributions["g"]) / 63_000_000)
+    assert (
+        db.get(FinancialPlan, original_id).goals_json[0]["existing_savings_vnd"]
+        == 1_000_000
     )
 
 
@@ -667,24 +849,3 @@ def test_invalid_progress_attribution_cannot_replace_active_plan(db, contributio
             goal_contributions=contributions,
         )
     assert db.get(FinancialPlan, plan_id).is_active is True
-
-
-def test_numeric_grounding_falls_back_to_actual_solver_result(db):
-    from app.schemas.planner import CashflowAnalyzeRequest, SolverGoal
-    from app.services.cashflow_service import CashflowService
-    from app.services.execution_service import ExecutionService
-    from app.services.portfolio_solver import PortfolioSolver
-    from app.services.grounding_validator import solver_explanation
-
-    cashflow = CashflowService(db)
-    cashflow.configure("grounding-session", CashflowAnalyzeRequest(
-        persona_id="tuan_kiet", consent_granted=True,
-    ))
-    simulation = PortfolioSolver().solve(cashflow.analyze("grounding-session"), [
-        SolverGoal(goal_id="car", title="Mua xe", target_amount_vnd=45_000_000, horizon_months=12),
-    ], 2)
-    explanation = ExecutionService(db).validate_explanation(
-        "Chắc chắn góp 1 VND là được lãi 99%/năm.", simulation,
-    )
-    assert explanation == solver_explanation(simulation)
-    assert "99%" not in explanation

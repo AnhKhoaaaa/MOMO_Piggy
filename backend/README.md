@@ -66,12 +66,105 @@ docker compose up backend
 
 ## Phạm vi issue #1 và kiểm thử
 
-Contract v1 giữ nguyên: bảy route planner có DB dependency và vẫn trả `501`
-cho các service chưa triển khai. Không trả số liệu tài chính giả. Cashflow,
-solver và execution sẽ nối vào DB trong issue #2–#4; Agent/NLP do Dev B làm.
+Contract v1 giữ nguyên. Cashflow đã nối DB; các service chưa triển khai vẫn
+trả `501`. Agent/NLP do Dev B làm.
+
+## Cashflow (issue #2)
+
+Chạy `alembic upgrade head` để thêm revision `0003_cashflow_sources` rồi seed:
+
+```powershell
+python -m scripts.seed_planner_personas
+```
+
+`POST /api/v1/planner/sessions/{session_id}/cashflow/analyze` nhận consent,
+Persona, ba số nhập tay hoặc `override_transactions` theo Contract v1.
+`POST .../cashflow/import-csv?consent_granted=true` nhận body `text/csv`
+đúng bốn cột `date,direction,amount_vnd,memo`. Ví không được nạp tiền bởi
+việc import sao kê: các dòng `IMPORTED` là quan sát lịch sử; chỉ giao dịch
+Sandbox mới thực sự ghi ledger và đổi số dư. Import lại cùng dữ liệu không
+nhân đôi; đổi dữ liệu chọn batch mới để phân tích, vẫn giữ lịch sử cũ.
+
+Cửa sổ gồm ba tháng lịch đến ngày hiện tại, điền 0 cho tháng thiếu thu nhập.
+Thặng dư dùng thu nhập bảo thủ trừ chi cố định trung bình (làm tròn lên),
+chi biến đổi tháng cao nhất và shock giả định, rồi làm tròn xuống 100k.
+Ngưỡng leak lấy theo **thu nhập ổn định**, theo tài liệu Contract v1 đã chốt;
+các mức cắt không bị tính trùng giữa ngưỡng từng nhóm và tổng chi biến đổi.
+
+`CashflowService(..., categorizer=callback)` cho Dev B nối một lần gọi LLM
+batch. Khi chưa nối gateway, provider lỗi hoặc nhãn không an toàn, giao dịch
+được giữ `UNCATEGORIZED`; chi chưa rõ vẫn trừ ngân sách. Chỉ nhận confidence
+hữu hạn >=0.7, nhãn đúng chiều thu/chi. Luồng nhập tay/thu hồi consent không
+đọc lịch sử hay số dư ví. Persona khác cần session riêng.
 
 `tests/test_database.py` chạy migration thật trên SQLite tạm và kiểm tra
 persistence, rollback, FK, versioning, tiền nguyên và OpenAPI. CI còn chạy bộ
 này trên PostgreSQL 16. Có thể chạy local trên **database test riêng, có thể
 xóa hoàn toàn** bằng `TEST_DATABASE_URL`; fixture sẽ downgrade về `base` để
 dọn dữ liệu sau mỗi test. Không dùng database ứng dụng cho biến này.
+
+
+## Portfolio solver (issue #3)
+
+`PortfolioSolver.solve` nhận và trả số nguyên VND. Solver dùng Decimal cho
+PMT/FV, góp cuối tháng và làm tròn mức cần góp lên theo policy. Khi một giỏ
+dưới mức tối thiểu, solver gộp khoản góp và tính lại lãi suất thực tế. Khi
+thiếu quỹ khẩn cấp, trần rủi ro vẫn áp dụng với `skip_ef=True`. Chỉ giỏ thanh
+khoản và tiết kiệm nhận lệnh mới. Mục tiêu `EMERGENCY` dùng Túi Thần Tài.
+
+Ngân sách hiệu lực giới hạn bởi SafeSurplus. Khi tự trích quỹ khẩn cấp, solver
+chừa ít nhất một đơn vị góp cho các mục tiêu còn thiếu vốn nếu ngân sách đủ.
+Dự phóng tính vốn sẵn một lần và dừng góp tại kỳ hạn riêng của từng mục tiêu.
+Kịch bản xấu áp dụng mức sụt giảm có trọng số trong 12 tháng, kể cả danh mục
+chỉ có vốn sẵn, sau đó giữ nguyên tỷ lệ giảm.
+
+Mỗi phương án kéo dài kỳ hạn hoặc giảm đích thay đổi một mục tiêu và chỉ xuất
+hiện nếu cả kế hoạch khả thi sau khi giải lại. Kéo dài kỳ hạn dùng danh mục
+của kỳ hạn mới. `CUT_LEAKS` tính cả phần quỹ khẩn cấp tăng theo ngân sách.
+Để áp dụng, cộng `cut_vnd` vào thặng dư; nếu đang đặt ngân sách riêng, dùng
+`monthly_vnd` làm ngân sách mới. Solver hỗ trợ tối đa 20 mục tiêu với kỳ hạn
+từ 1 đến 1.200 tháng.
+
+
+## Execution và giao diện kiểm thử (issue #4)
+
+Chạy `alembic upgrade head` tới revision `0004_execution_state`, khởi động API
+và mở **http://localhost:8000/test-ui**. Cấu hình Persona, nhập tay hoặc CSV, rồi
+nhập mục tiêu và thử mức góp. Sau khi lưu kế hoạch, tạo draft và xác nhận kỳ
+góp đầu. Có thể giả lập giao dịch thu hoặc chi để tính lại kế hoạch. Khi tải
+lại trang, API đọc ví, giỏ và kế hoạch từ DB. Giao diện chỉ cho xác nhận lại
+draft đang chờ của kế hoạch active. Route `/plan/generate` chờ Dev B nối NLP và
+Orchestrator. `simulate-event` thuộc issue #5.
+
+`POST .../plan/solve` nhận `CorePlanSolveRequest` trong `app/schemas/core.py`.
+Khi lưu, truyền `expected_active_plan_id` của kế hoạch active, hoặc `null` khi
+tạo lần đầu. `preview=true` chỉ tính bản xem thử. Tạo phiên Sandbox mới để
+chuyển Persona.
+
+Execution kiểm tra phiên, phiên bản, policy, cashflow, điều kiện quỹ khẩn cấp,
+mức lệnh tối thiểu và số dư cho cả đợt trước khi ghi sổ. Giao dịch, audit,
+biên nhận và trạng thái kế hoạch nằm trong cùng transaction. Khóa theo phiên
+và unique index ngăn xác nhận đồng thời trích tiền hai lần. Gửi lại cùng draft
+trả biên nhận đã lưu, kể cả khi đã có kế hoạch active mới. `GET /state` dùng
+cùng khóa để đọc số dư, kế hoạch và tiến độ nhất quán.
+
+Tiến độ tính vốn sẵn khai trong phiên bản hiện hành cộng khoản góp gốc đã ghi
+sổ cho cùng `goal_id` qua các phiên bản. Vốn sẵn là khoản dành riêng ngoài các
+khoản góp Sandbox. Quỹ khẩn cấp tự trích được theo dõi riêng. Khi `save_plan`
+được gọi qua Contract v1, Execution khôi phục khoản góp từng mục tiêu từ bản
+mô phỏng đã lưu và đối soát với tổng theo sản phẩm. `solve_with_details` vẫn
+có thể cung cấp số tiền trực tiếp qua `goal_contributions`. Tiến độ trả `null`
+nếu dữ liệu cũ thiếu số góp và bản mô phỏng không thể đối soát.
+
+`PlannerMemoryStore` lưu phiên bản kế hoạch, 10 tin nhắn gần nhất, tóm tắt và
+câu hỏi cần làm rõ. Có thể lưu lượt chat đầu tiên trước khi cấu hình cashflow.
+Phiên mới mặc định chưa có quyền đọc sao kê. Cấu hình lại cashflow giữ thông
+tin hội thoại đã lưu.
+
+Với nhập tay, khoản chi Sandbox mới được trừ một lần trong tháng hiện tại.
+Với sao kê Sandbox, khoản chi đã nằm trong ledger và được tính lại từ lịch sử.
+Cashflow dùng ngày Việt Nam UTC+7. Timestamp ledger lưu UTC.
+
+Downgrade `0004` giữ tài khoản, giao dịch và audit. Bước này xóa draft, biên
+nhận, bản mô phỏng đã lưu và số góp theo mục tiêu. Sao lưu nếu cần giữ khả
+năng retry và phục hồi tiến độ cho kế hoạch cũ.

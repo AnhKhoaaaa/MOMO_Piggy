@@ -7,7 +7,10 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 
+from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database.base import new_id
@@ -17,6 +20,7 @@ from app.schemas.planner import (
     ProductId,
     SimulateTransactionRequest,
 )
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import LedgerService, require_vnd
 
 PLANNING_TZ = timezone(timedelta(hours=7))
@@ -46,26 +50,33 @@ class ObservedTransaction:
 def parse_cashflow_csv(content: str) -> list[CashflowTransactionOverride]:
     reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
     if reader.fieldnames != ["date", "direction", "amount_vnd", "memo"]:
-        raise ValueError(
+        raise DomainValidationError(
             "CSV columns must be date,direction,amount_vnd,memo in that order"
         )
     result = []
     for row in reader:
         if None in row or any(v is None for v in row.values()):
-            raise ValueError("Malformed CSV row")
+            raise DomainValidationError("Malformed CSV row")
         amount = row["amount_vnd"]
         if not amount.isascii() or not amount.isdecimal():
-            raise ValueError("CSV amount_vnd must contain integer digits")
-        result.append(
-            CashflowTransactionOverride(
+            raise DomainValidationError("CSV amount_vnd must contain integer digits")
+        digits = amount.lstrip("0") or "0"
+        if len(digits) > 19:
+            raise DomainValidationError("CSV amount_vnd exceeds BIGINT range")
+        try:
+            transaction = CashflowTransactionOverride(
                 date=row["date"],
                 direction=row["direction"],
-                amount_vnd=int(amount),
+                amount_vnd=require_vnd(int(digits), positive=True),
                 memo=row["memo"],
             )
-        )
+        except ValidationError as exc:
+            raise DomainValidationError(
+                f"Invalid CSV transaction at line {reader.line_num}"
+            ) from exc
+        result.append(transaction)
     if not result:
-        raise ValueError("CSV contains no transactions")
+        raise DomainValidationError("CSV contains no transactions")
     return result
 
 
@@ -74,16 +85,27 @@ class SandboxAdapter:
         self.db = db
 
     def ensure_session(self, session_id: str) -> DemoSession:
+        if not session_id or len(session_id) > 36:
+            raise DomainValidationError("Session ID must contain 1–36 characters")
         row = self.db.get(DemoSession, session_id)
         if row is None:
-            row = DemoSession(
-                id=session_id,
-                display_name="Piggy Sandbox",
-                seed_scenario="custom",
-                expires_at=datetime.now(UTC) + timedelta(days=30),
+            # Cashflow and the first chat turn can both open the same Sandbox session.
+            insert = (
+                postgresql_insert
+                if self.db.get_bind().dialect.name == "postgresql"
+                else sqlite_insert
             )
-            self.db.add(row)
-            self.db.flush()
+            self.db.execute(
+                insert(DemoSession)
+                .values(
+                    id=session_id,
+                    display_name="Piggy Sandbox",
+                    seed_scenario="custom",
+                    expires_at=datetime.now(UTC) + timedelta(days=30),
+                )
+                .on_conflict_do_nothing(index_elements=[DemoSession.id])
+            )
+            row = self.db.get(DemoSession, session_id)
         return row
 
     def account(self, session_id: str, kind: str = "EWALLET") -> Account:

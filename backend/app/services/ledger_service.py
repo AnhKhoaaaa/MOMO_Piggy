@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
 from app.models import Account, DemoSession, LedgerEntry, Transaction
+from app.services.errors import DomainValidationError
 
 
 class InsufficientFundsError(ValueError):
@@ -17,7 +18,9 @@ class ServiceNotFoundError(LookupError):
 
 def require_vnd(value: int, *, positive=False) -> int:
     if type(value) is not int or not (1 if positive else 0) <= value <= 2**63 - 1:
-        raise ValueError("Expected integer VND with a valid nonnegative amount")
+        raise DomainValidationError(
+            "Expected integer VND with a valid nonnegative amount"
+        )
     return value
 
 
@@ -52,9 +55,11 @@ class LedgerService:
         require_vnd(fee_vnd)
         require_vnd(immediate_discount_vnd)
         if fee_vnd or immediate_discount_vnd:
-            raise ValueError("Piggy transfers do not support fees or discounts")
+            raise DomainValidationError(
+                "Piggy transfers do not support fees or discounts"
+            )
         if source_account_id == destination_account_id:
-            raise ValueError("Source and destination must differ")
+            raise DomainValidationError("Source and destination must differ")
         lock_session(db, session_id)
         if idempotency_key:
             existing = db.scalar(
@@ -69,7 +74,9 @@ class LedgerService:
                     existing.destination_account_id,
                     existing.amount_vnd,
                 ) != (source_account_id, destination_account_id, amount_vnd):
-                    raise ValueError("Idempotency key reused with different transfer")
+                    raise DomainValidationError(
+                        "Idempotency key reused with different transfer"
+                    )
                 return existing
         accounts = db.scalars(
             select(Account)
@@ -96,7 +103,7 @@ class LedgerService:
             destination.available_balance_vnd + amount_vnd > 2** 63 - 1
             or source.available_balance_vnd - amount_vnd < -(2**63)
         ):
-            raise ValueError("Transfer exceeds BIGINT VND balance range")
+            raise DomainValidationError("Transfer exceeds BIGINT VND balance range")
         source.available_balance_vnd -= amount_vnd
         destination.available_balance_vnd += amount_vnd
         now = utc_now()

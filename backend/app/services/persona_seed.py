@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.models import Transaction
 from app.schemas.planner import CashflowTransactionOverride
+from app.services.errors import DomainValidationError
 from app.services.sandbox_adapter import SandboxAdapter, month_start
 
 PERSONAS = {
@@ -37,13 +38,14 @@ def seed_persona(
     adapter: SandboxAdapter, session_id: str, persona_id: str, today: date
 ) -> None:
     if persona_id not in PERSONAS:
-        raise ValueError("Unknown persona")
+        raise DomainValidationError("Unknown persona")
     session = adapter.ensure_session(session_id)
     if adapter.db.scalar(
         select(Transaction.id).where(Transaction.demo_session_id == session_id).limit(1)
     ):
         if session.seed_scenario not in (persona_id, "custom"):
-            raise ValueError("Use a new session to switch personas")
+            raise DomainValidationError("Use a new session to switch personas")
+        # Existing custom activity belongs to the session and must not be reseeded.
         return
     name, incomes, fixed, variable, emergency = PERSONAS[persona_id]
     session.display_name, session.seed_scenario = name, persona_id
@@ -71,7 +73,7 @@ def seed_persona(
             [
                 "TT don SP29384 Shopee",
                 "Grab Food tra sua",
-                "" if persona_id == "tuan_kiet" else "Sieu thi do dung",
+                "" if persona_id == "tuan_kiet" and offset == 0 else "Sieu thi do dung",
             ],
             strict=True,
         ):

@@ -42,12 +42,9 @@ def analyze_cashflow(
     session_id: str, payload: CashflowAnalyzeRequest, db: DatabaseSession
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
-    try:
-        result = CashflowService(db).configure(session_id, payload)
-        db.commit()
-        return result
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = CashflowService(db).configure(session_id, payload)
+    db.commit()
+    return result
 
 
 @router.post(
@@ -172,7 +169,7 @@ def simulate_sandbox_transaction(
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=f"Ti?n nh?n r?i an to?n hi?n l? {result.updated_cashflow.safe_surplus_vnd:,} VND/th?ng. T?nh l?i k? ho?ch ?? xem ph??ng ?n ph? h?p.",
+        agent_alert=f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. Tính lại kế hoạch để xem phương án phù hợp.",
     )
 
 

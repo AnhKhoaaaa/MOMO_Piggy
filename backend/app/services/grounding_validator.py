@@ -52,7 +52,7 @@ def explain_plan_basis(
         source = basis.source
         if basis.history_months is not None:
             source += f" trong cửa sổ {basis.history_months} tháng"
-        variable_label = "chi biến đổi của tháng cao nhất" if basis.history_months else "chi biến đổi bạn nhập"
+        variable_label = "chi biến đổi trung bình tháng" if basis.history_months else "chi biến đổi bạn nhập"
         cashflow_parts = [
             f"thu nhập ổn định {format_vnd(cashflow.income_stable_vnd)}",
             f"chi cố định {format_vnd(cashflow.expense_fixed_vnd)}",

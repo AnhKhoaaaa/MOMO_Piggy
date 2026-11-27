@@ -43,3 +43,5 @@ data/raw_factsheets/*.pdf
 Thumbs.db
 .vscode/
 .idea/
+
+/output/

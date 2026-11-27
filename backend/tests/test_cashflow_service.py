@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Account,
     CashflowTransactionMeta,
+    ConsentRecord,
     LedgerEntry,
     Transaction,
 )
@@ -90,6 +91,11 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
     before = db.scalar(select(func.count()).select_from(Transaction))
     assert service.configure("a", request) == result
     assert db.scalar(select(func.count()).select_from(Transaction)) == before == 16
+    if persona == "tuan_kiet":
+        assert result.leaks == []
+        assert [item.amount_vnd for item in result.uncategorized_review_items] == [
+            4_000_000
+        ]
     assert (
         db.scalar(
             select(func.count())
@@ -132,8 +138,8 @@ def test_worst_month_shock_rounding_and_oneoff_income(db):
     service, result = configure(db, rows)
     assert result.income_stable_vnd == 10_099_999
     assert result.expense_var_avg_vnd == 2_033_334
-    assert result.safe_surplus_vnd == 4_900_000
-    assert service.analyze("a", shock_amount_vnd=123_456).safe_surplus_vnd == 4_800_000
+    assert result.safe_surplus_vnd == 5_000_000
+    assert service.analyze("a", shock_amount_vnd=123_456).safe_surplus_vnd == 4_900_000
     assert service.analyze("a", shock_amount_vnd=50_000_000).safe_surplus_vnd == 0
     assert service.analyze("a") == result  # shock is hypothetical, never persisted
 
@@ -157,6 +163,13 @@ def test_consent_denial_manual_precedence_revoke_and_restart(db, monkeypatch):
         "expense_fixed_vnd": 3_000_000,
         "expense_var_avg_vnd": 2_000_000,
     }
+    denied_manual = service.configure(
+        "a", CashflowAnalyzeRequest(manual_cashflow=manual, consent_granted=False)
+    )
+    assert denied_manual.safe_surplus_vnd == 4_900_000
+    assert denied_manual.emergency_fund.current_vnd == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(service.adapter, "history", forbidden)
     result = service.configure(
         "a", CashflowAnalyzeRequest(manual_cashflow=manual, consent_granted=True)
     )
@@ -223,16 +236,132 @@ def test_single_llm_batch_invalid_labels_low_confidence_and_empty_memo(db):
             ("INCOME_STABLE", 1.0),
             ("EXPENSE_OTHER", float("nan")),
         ]
-        return {item.tx_id: answer for item, answer in zip(items, answers, strict=True)}
+        return {
+            item.tx_id: answers[int(ord(item.memo[-1]) - ord("a"))] for item in items
+        }
 
     service, result = configure(db, rows, categorizer=categorize)
     assert len(calls) == 1 and len(calls[0]) == 4
     assert all(item.memo for item in calls[0])
     assert result.expense_var_avg_vnd == 3_333_334
-    assert result.safe_surplus_vnd == 1_000_000
+    assert result.safe_surplus_vnd == 3_600_000
     assert len(result.uncategorized_review_items) == 3
     service.analyze("a")
-    assert len(calls) == 1
+    assert len(calls) == 2
+    assert {row.memo for row in calls[1]} == {
+        "ambiguous b",
+        "ambiguous c",
+        "ambiguous d",
+    }
+
+
+def test_llm_retries_cached_unknown_without_overwriting_user_or_blank_memos(db):
+    rows = history() + [
+        CashflowTransactionOverride(
+            date=TODAY, direction=direction, amount_vnd=amount, memo=memo
+        )
+        for direction, amount, memo in [
+            ("OUTFLOW", 600_000, "ambiguous"),
+            ("OUTFLOW", 700_000, "user choice"),
+            ("OUTFLOW", 800_000, ""),
+            ("INFLOW", 20_000_000, "unknown income"),
+        ]
+    ]
+    _, before = configure(db, rows)
+    assert {item.memo for item in before.uncategorized_review_items} == {
+        "ambiguous",
+        "user choice",
+        "",
+    }
+    meta = db.scalar(
+        select(CashflowTransactionMeta)
+        .join(Transaction)
+        .where(Transaction.memo == "user choice")
+    )
+    meta.user_overridden = True
+    db.commit()
+    batches = []
+
+    def categorize(items):
+        batches.append({item.memo for item in items})
+        return {
+            item.tx_id: (
+                "EXPENSE_FIXED" if item.direction == "OUTFLOW" else "INCOME_ONEOFF",
+                0.9,
+            )
+            for item in items
+        }
+
+    with Session(db.bind) as fresh:
+        service = CashflowService(fresh, today=TODAY, categorizer=categorize)
+        after = service.analyze("a")
+        assert service.analyze("a") == after
+        assert after.expense_fixed_vnd == before.expense_fixed_vnd + 200_000
+        assert after.income_stable_vnd == before.income_stable_vnd
+        assert {item.memo for item in after.uncategorized_review_items} == {
+            "user choice",
+            "",
+        }
+    assert batches == [{"ambiguous", "unknown income"}]
+
+
+@pytest.mark.parametrize(
+    ("variable", "cut"), [(2_000_000, 0), (3_500_000, 0), (3_500_001, 1)]
+)
+def test_manual_leaks_use_aggregate_threshold(db, variable, cut):
+    result = CashflowService(db, today=TODAY).configure(
+        "a",
+        CashflowAnalyzeRequest(
+            manual_cashflow={
+                "income_stable_vnd": 10_000_000,
+                "expense_fixed_vnd": 1_000_000,
+                "expense_var_avg_vnd": variable,
+            }
+        ),
+    )
+    assert len(result.leaks) == bool(cut)
+    assert sum(leak.suggested_cut_vnd for leak in result.leaks) == cut
+
+
+def test_reconfigure_preserves_conversation_and_selected_custom_import(db):
+    service, original = configure(db, history())
+    consent = db.scalar(select(ConsentRecord))
+    config = {
+        "conversation_summary": "Mục tiêu",
+        "pending_clarification": {"kind": "goal"},
+    }
+    consent.configuration_json = {**consent.configuration_json, **config}
+    count = db.scalar(select(func.count()).select_from(Transaction))
+    assert (
+        service.configure("a", CashflowAnalyzeRequest()).status
+        == "MANUAL_CASHFLOW_REQUIRED"
+    )
+    assert (
+        service.configure(
+            "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="tuan_kiet")
+        )
+        == original
+    )
+    assert db.scalar(select(func.count()).select_from(Transaction)) == count
+    assert service.adapter.wallet_balance("a") == 0
+    assert all(
+        consent.configuration_json[key] == value for key, value in config.items()
+    )
+
+
+def test_persona_does_not_replace_existing_custom_wallet_activity(db):
+    service = CashflowService(db, today=TODAY)
+    service.adapter.record_transaction(
+        "a",
+        SimulateTransactionRequest(
+            direction="INFLOW", amount_vnd=123_456, memo="bonus"
+        ),
+    )
+    service.configure(
+        "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="tuan_kiet")
+    )
+    assert service.adapter.wallet_balance("a") == 123_456
+    assert db.scalar(select(func.count()).select_from(Transaction)) == 1
 
 
 def test_llm_failure_falls_back_to_safe_unknown(db):
@@ -245,7 +374,7 @@ def test_llm_failure_falls_back_to_safe_unknown(db):
         )
     ]
     _, result = configure(db, rows, categorizer=broken)
-    assert result.safe_surplus_vnd == 2_000_000
+    assert result.safe_surplus_vnd == 4_000_000
     assert result.uncategorized_review_items[0].amount_vnd == 3_000_000
 
 
@@ -333,6 +462,30 @@ def test_csv_bom_quoted_memos_future_dates_and_api(db, api_client):
         ).status_code
         == 200
     )
+    invalid = api_client.post(
+        path + "?consent_granted=true",
+        content=content.replace("2026-11-01", "not-a-date"),
+        headers={"content-type": "text/csv"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_internal_value_error_is_not_misreported_as_bad_cashflow_input(
+    api_client, monkeypatch
+):
+    path = "/api/v1/planner/sessions/domain-errors/cashflow/analyze"
+    invalid = api_client.post(
+        path, json={"consent_granted": True, "persona_id": "missing"}
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"] == "Unknown persona"
+
+    def broken(*args, **kwargs):
+        raise ValueError("Internal classifier state")
+
+    monkeypatch.setattr(CashflowService, "configure", broken)
+    with pytest.raises(ValueError, match="Internal classifier state"):
+        api_client.post(path, json={"consent_granted": True})
 
 
 def test_ledger_balanced_insufficient_funds_retry_and_cross_session(db):
@@ -495,3 +648,54 @@ def test_history_window_and_dates_use_vietnam_midnight_on_both_databases(db):
     observed = adapter.history("a", date(2026, 11, 1), date(2026, 11, 1))
     assert {row.tx_id for row in observed} == {first.id, second.id}
     assert {row.date for row in observed} == {date(2026, 11, 1)}
+
+
+def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(db):
+    from app.services.sandbox_service import SandboxService
+
+    CashflowService(db, today=TODAY).configure(
+        "shock", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
+    )
+    shocked = SandboxService(db).simulate_transaction(
+        "shock",
+        SimulateTransactionRequest(
+            direction="OUTFLOW", amount_vnd=3_000_000, memo="CK mua ve concert"
+        ),
+    )
+    assert shocked.updated_cashflow.expense_var_avg_vnd == 6_500_000
+    assert shocked.updated_cashflow.safe_surplus_vnd == 1_000_000
+
+    manual_service = CashflowService(db, today=TODAY)
+    adapter = SandboxAdapter(db)
+    adapter.account("manual-ef", "TUI_THAN_TAI").available_balance_vnd = 4_500_000
+    manual_res = manual_service.configure(
+        "manual-ef",
+        CashflowAnalyzeRequest(
+            consent_granted=True,
+            manual_cashflow={
+                "income_stable_vnd": 15_000_000,
+                "expense_fixed_vnd": 5_000_000,
+                "expense_var_avg_vnd": 3_000_000,
+            },
+        ),
+    )
+    assert manual_res.emergency_fund.current_vnd == 4_500_000
+    assert manual_res.emergency_fund.target_vnd == 15_000_000
+    assert manual_res.emergency_fund.is_sufficient is False
+
+    kw_rows = history(fixed=0) + [
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=600_000, memo="Tien dien thang 11"
+        ),
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=650_000, memo="Ca phe sang"
+        ),
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=700_000, memo="Lazada don hang"
+        ),
+    ]
+    kw_res = CashflowService(db, today=TODAY).configure(
+        "kw", CashflowAnalyzeRequest(consent_granted=True, override_transactions=kw_rows)
+    )
+    assert kw_res.uncategorized_review_items == []
+    assert kw_res.expense_fixed_vnd == 200_000

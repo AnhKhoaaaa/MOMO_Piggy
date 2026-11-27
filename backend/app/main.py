@@ -1,10 +1,11 @@
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.routes.planner import router as planner_router
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import InsufficientFundsError, ServiceNotFoundError
 from app.services.planner_contracts import (
     CashflowNotConfiguredError,
@@ -28,6 +29,13 @@ app.add_middleware(
 app.include_router(planner_router, prefix="/api/v1/planner", tags=["planner"])
 
 
+@app.exception_handler(DomainValidationError)
+def domain_validation_handler(
+    _request: Request, exc: DomainValidationError
+) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 @app.exception_handler(PlanVersionConflictError)
 @app.exception_handler(CashflowNotConfiguredError)
 async def conflict_error(_request, exc):
@@ -42,11 +50,6 @@ async def missing_error(_request, exc):
 @app.exception_handler(InsufficientFundsError)
 async def funds_error(_request, exc):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
-
-
-@app.exception_handler(ValueError)
-async def invalid_service_input(_request, exc):
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.get("/test-ui", response_class=HTMLResponse, include_in_schema=False)

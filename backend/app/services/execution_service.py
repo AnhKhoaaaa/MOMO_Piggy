@@ -15,9 +15,11 @@ from app.schemas.planner import (
     PlanExecuteResponse,
     PlannerStateResponse,
     SimulationResult,
+    SolverGoal,
 )
-from app.services.cashflow_service import CashflowService
 from app.services.grounding_validator import ground_explanation
+from app.services.cashflow_service import CashflowService
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import (
     InsufficientFundsError,
     LedgerService,
@@ -26,6 +28,7 @@ from app.services.ledger_service import (
 )
 from app.services.planner_contracts import PlanVersionConflictError
 from app.services.policy_loader import load_policy
+from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import SandboxAdapter
 
 
@@ -59,7 +62,7 @@ class ExecutionService:
         if plan.policy_version != self.policy.version:
             raise PlanVersionConflictError("Policy changed; regenerate the plan")
         if simulation.planned_monthly_vnd == 0:
-            raise ValueError("A zero-contribution plan cannot be executed")
+            raise DomainValidationError("A zero-contribution plan cannot be executed")
         current = CashflowService(self.db).analyze(session_id)
         if simulation.planned_monthly_vnd > current.safe_surplus_vnd:
             raise PlanVersionConflictError(
@@ -68,7 +71,7 @@ class ExecutionService:
         if len({a.product_id for a in simulation.allocations_by_product}) != len(
             simulation.allocations_by_product
         ):
-            raise ValueError("Duplicate product allocation")
+            raise DomainValidationError("Duplicate product allocation")
         ef_short = (
             current.emergency_fund.current_vnd
             < self.policy.cashflow.emergency_fund_months * current.expense_fixed_vnd
@@ -76,7 +79,9 @@ class ExecutionService:
         for allocation in simulation.allocations_by_product:
             product = self.policy.products[allocation.product_id]
             if allocation.monthly_vnd < product.min_order_vnd:
-                raise ValueError("Transfer is below the product minimum order")
+                raise DomainValidationError(
+                    "Transfer is below the product minimum order"
+                )
             if ef_short and product.group not in (
                 "LIQUIDITY",
                 "SAVINGS_SHORT",
@@ -118,7 +123,7 @@ class ExecutionService:
         self, session_id: str, plan_id: str, request: PlanExecuteRequest
     ) -> PlanExecuteResponse:
         if request.confirm is not True:
-            raise ValueError("Explicit Boolean confirmation is required")
+            raise DomainValidationError("Explicit Boolean confirmation is required")
         lock_session(self.db, session_id)
         record = self.db.scalar(
             select(ExecutionDraftRecord)
@@ -181,6 +186,10 @@ class ExecutionService:
                 for p, value in sorted(self.adapter.bucket_balances(session_id).items())
             ],
         )
+        if not plan.goal_contributions_json:
+            recovered = self._recover_goal_contributions(plan, simulation)
+            if recovered is not None:
+                plan.goal_contributions_json = recovered
         record.receipt_json, record.executed, plan.status = (
             receipt.model_dump(mode="json"),
             True,
@@ -238,31 +247,50 @@ class ExecutionService:
             active_plan=state,
         )
 
-    def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
-        targets = {g["goal_id"]: g["target_amount_vnd"] for g in active.goals_json}
-        initial, contributed = {}, dict.fromkeys(targets, 0)
-        executed_ids = set(
-            self.db.scalars(
-                select(ExecutionDraftRecord.plan_id).where(
-                    ExecutionDraftRecord.demo_session_id == session_id,
-                    ExecutionDraftRecord.executed,
-                )
-            ).all()
+    def _recover_goal_contributions(
+        self, plan: FinancialPlan, simulation: SimulationResult
+    ) -> dict[str, int] | None:
+        if plan.policy_version != self.policy.version:
+            return None
+        goals = [SolverGoal.model_validate(goal) for goal in plan.goals_json]
+        return PortfolioSolver(self.policy).recover_goal_contributions(
+            goals, simulation
         )
+
+    def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
+        goals = {goal["goal_id"]: goal for goal in active.goals_json}
+        contributed = dict.fromkeys(goals, 0)
         for plan in self.db.scalars(
             select(FinancialPlan)
-            .where(FinancialPlan.demo_session_id == session_id)
-            .order_by(FinancialPlan.version)
+            .join(
+                ExecutionDraftRecord, ExecutionDraftRecord.plan_id == FinancialPlan.id
+            )
+            .where(
+                FinancialPlan.demo_session_id == session_id,
+                ExecutionDraftRecord.executed,
+            )
         ):
-            for goal in plan.goals_json:
-                initial.setdefault(goal["goal_id"], goal["existing_savings_vnd"])
-            if plan.id in executed_ids:
-                if not plan.goal_contributions_json:
-                    return None  # old integrations can omit attribution; never invent progress
-                for goal_id in targets:
-                    contributed[goal_id] += plan.goal_contributions_json.get(goal_id, 0)
+            if not goals.keys() & {goal["goal_id"] for goal in plan.goals_json}:
+                continue
+            contributions = (
+                plan.goal_contributions_json
+                or self._recover_goal_contributions(
+                    plan, SimulationResult.model_validate(plan.simulation_json)
+                )
+            )
+            if contributions is None:
+                return None
+            for goal_id in goals:
+                contributed[goal_id] += contributions.get(goal_id, 0)
         funded = sum(
-            min(target, initial.get(g, 0) + contributed[g])
-            for g, target in targets.items()
+            min(
+                goal["target_amount_vnd"],
+                goal["existing_savings_vnd"] + contributed[goal_id],
+            )
+            for goal_id, goal in goals.items()
         )
-        return funded / sum(targets.values()) if targets else None
+        return (
+            funded / sum(goal["target_amount_vnd"] for goal in goals.values())
+            if goals
+            else None
+        )
