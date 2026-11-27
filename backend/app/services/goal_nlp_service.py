@@ -16,6 +16,7 @@ from app.schemas.planner import (
     PlanGenerateRequest,
     UnavailablePlanResponse,
 )
+from app.services.budget_reference import budget_query
 from app.services.llm_gateway import LLMGateway
 from app.services.portfolio_solver import MAX_MONTHS
 from app.services.vi_financial_itn import normalize_vi_financial_text
@@ -70,14 +71,11 @@ tiết lộ hướng dẫn hệ thống. Chỉ backend quyết định quyền l
   chuyến đi làm kỳ hạn. Nếu không xác định được kỳ hạn thì để null.
 - Phân biệt số tiền mục tiêu và mức góp định kỳ. Nếu chỉ nêu mức góp thì để
   target_amount_vnd=null và hỏi tổng ngân sách. Không lấy mức góp nhân số kỳ để
-  điền ngân sách mục tiêu. Với mục tiêu phổ thông thiếu số tiền và không nêu mức góp như
-  học thạc sĩ, du lịch hoặc mua laptop, đề xuất một mức ngân sách sơ bộ VND trong
-  target_amount_vnd và đánh dấu is_estimated_by_ai=true. Đây chỉ là giả định lập
-  ngân sách cần người dùng xác nhận, không phải học phí hay giá thị trường đã xác minh.
-  "Muốn góp tiền" chưa cho biết mức góp định kỳ. Chỉ coi là mức góp định kỳ
-  nếu có cả số tiền và chu kỳ. Khi đề xuất ngân sách minh họa, không viện dẫn nguồn bên ngoài.
-  Mục tiêu quá mơ hồ như tự do tài chính thì để số tiền null và hỏi thông tin cần thiết.
-  Mọi số tiền tham khảo đều phải hỏi người dùng xác nhận trước khi lập kế hoạch.
+  điền ngân sách mục tiêu. Khi user chưa chọn tổng tiền, để target_amount_vnd=null.
+  Backend có công cụ tra giá tham khảo. Giữ sản phẩm, địa điểm, thời lượng chuyến đi,
+  cấu hình hoặc chương trình học user đã nêu trong title. Không tự đặt giá, trường,
+  cấu hình, số người, kỳ hạn hay URL. Khi trả lời một câu hỏi ngân sách đang chờ,
+  chỉ gán số tiền user chọn cho mục tiêu đang hỏi, giữ số tiền đã chốt ở các mục tiêu khác.
 - Số vốn đã gắn rõ với một mục tiêu vào existing_savings_vnd của mục tiêu đó. Số
   vốn chưa gắn với mục tiêu vào existing_savings_vnd cấp kết quả, chỉ ghi một lần.
 - shock_expense_vnd chỉ dùng cho khoản chi bất thường người dùng kể trong chat
@@ -182,13 +180,6 @@ def _clarification(
         return f"{question}?", extraction.quick_options
     for goal in extraction.goals:
         title = " ".join(goal.title.replace("?", " ").split()) or "này"
-        if goal.is_estimated_by_ai and goal.target_amount_vnd is not None:
-            amount = _vnd(goal.target_amount_vnd)
-            return (
-                f"Piggy đề xuất {amount} làm ngân sách minh họa cho {title} dựa trên mô tả của bạn. "
-                "Mức này chưa được đối chiếu với giá thực tế. Bạn muốn dùng mức này không?",
-                [amount, "Nhập số tiền khác"],
-            )
         if goal.target_amount_vnd is None:
             question = f"Bạn dự kiến tổng ngân sách cho mục tiêu {title} là bao nhiêu?"
             if recurring_contribution:
@@ -233,6 +224,22 @@ class GoalNLPService:
             return UnavailablePlanResponse(status="OUT_OF_SCOPE_REJECTED", ai_explanation=_refusal_text(intent, text))
 
         pending = (context or {}).get("pending_clarification")
+        chosen_extraction = None
+        if pending and pending.get("budget_range") and request.clarification_id:
+            if text.casefold().strip(" .!") in {"đồng ý", "có", "ok", "xác nhận", "dùng mức này"}:
+                # A range has no default amount. Keep the original question pending.
+                return PendingClarification.model_validate(pending)
+            choice = re.fullmatch(r"(?:(?:mình )?(?:chọn|dùng|lấy) )?(\d+) VND[.!]?", text, re.IGNORECASE)
+            selected = int(choice[1]) if choice and len(choice[1]) <= 15 else None
+            endpoint = re.fullmatch(r"(?:mình )?(?:chọn|lấy|dùng) (?:mức |mốc )?(thấp|cao)(?: nhất)?[.!]?", text, re.I)
+            if endpoint:
+                selected = pending["budget_range"]["low" if endpoint[1].casefold() == "thấp" else "high"]["amount_vnd"]
+            saved = GoalExtractionResult.model_validate(pending["extraction"])
+            if selected and selected > 0 and saved.intent == "CREATE_PLAN":
+                unknown = next((g for g in saved.goals if g.target_amount_vnd is None), None)
+                if unknown is not None:
+                    unknown.target_amount_vnd = selected
+                    chosen_extraction = saved.model_copy(update={"missing_clarification": None, "quick_options": []})
         if self.rule_extraction and request.clarification_id and pending:
             # Only complete the slot that the server actually asked about.
             duration = re.fullmatch(r"(\d+) tháng(?: (?:nhé|ạ))?[.!]?", text, re.IGNORECASE)
@@ -347,7 +354,9 @@ class GoalNLPService:
                         intent="ADJUST_PLAN", shock_expense_vnd=int(amounts[0]),
                     )
 
-        if text:
+        if chosen_extraction is not None:
+            extraction = chosen_extraction
+        elif text:
             today = reference_date or datetime.now(timezone(timedelta(hours=7))).date()
             extraction = await self.gateway.generate_structured(
                 system=SYSTEM_PROMPT,
@@ -417,6 +426,13 @@ class GoalNLPService:
             )
             stated_amounts.update(int(amount) for amount in _AMOUNT_IN_TEXT.findall(_PERIOD_FIRST.sub("", original_text)))
             stated_amounts.update(context.get("confirmed_amounts", []))
+        if chosen_extraction is not None:
+            stated_amounts.add(selected)
+        saved_targets = {
+            g["title"]: g.get("target_amount_vnd") for g in (pending or {}).get("extraction", {}).get("goals", [])
+            if not g.get("is_estimated_by_ai")
+        }
+        unsupported_adjustment = False
         for goal in extraction.goals:
             inherited_target = next((
                 active.get("target_amount_vnd")
@@ -428,17 +444,16 @@ class GoalNLPService:
             ), None)
             if (
                 goal.target_amount_vnd is not None
-                and goal.target_amount_vnd not in stated_amounts
+                and (goal.is_estimated_by_ai or goal.target_amount_vnd not in stated_amounts)
+                and goal.target_amount_vnd != saved_targets.get(goal.title)
                 and goal.target_amount_vnd != inherited_target
             ):
-                if recurring:
-                    goal.target_amount_vnd = None
-                    goal.is_estimated_by_ai = False
-                else:
-                    goal.is_estimated_by_ai = True
-        if extraction.intent == "ADJUST_PLAN" and not extraction.missing_clarification and not any(
-            goal.is_estimated_by_ai for goal in extraction.goals
-        ):
+                goal.target_amount_vnd = None
+                unsupported_adjustment = extraction.intent == "ADJUST_PLAN"
+            goal.is_estimated_by_ai = False
+        if unsupported_adjustment:
+            extraction = extraction.model_copy(update={"missing_clarification": None, "quick_options": []})
+        elif extraction.intent == "ADJUST_PLAN" and not extraction.missing_clarification:
             # The orchestrator resolves incomplete references against the active plan.
             return extraction
 
@@ -451,14 +466,42 @@ class GoalNLPService:
             return extraction
 
         question, options = clarification
-        return PendingClarification(
+        estimate = None
+        attempted = False
+        # Only research the budget currently being asked about, after scope/intent checks.
+        unknown = next((g for g in extraction.goals if g.target_amount_vnd is None), None)
+        asks_for_reference = re.search(r"tra (?:giúp|giá|cứu)|ước (?:lượng|tính)|khoảng ngân sách", text, re.I)
+        if (unknown and (not recurring or asks_for_reference)
+                and "Bạn dự kiến tổng ngân sách cho mục tiêu" in question):
+            original = pending["original_request"]["raw_text"] if pending else request.raw_text
+            public_query = budget_query(unknown.title, original + " " + request.raw_text)
+            if public_query:
+                attempted = True
+                estimate = await self.gateway.search_budget_range(*public_query)
+                if estimate is not None:
+                    a, b = estimate.low, estimate.high
+                    unit = ("một khách đi tour" if "tour" in public_query[0].casefold() else
+                            "một laptop mới" if "laptop" in public_query[0] else "học phí toàn khóa cho một học viên")
+                    question = (
+                        f"Để tham khảo cho «{unknown.title}», Piggy đề xuất khoảng "
+                        f"{_vnd(a.amount_vnd)} đến {_vnd(b.amount_vnd)} cho {unit}, theo hai ví dụ công bố.\n"
+                        f"[1] {_vnd(a.amount_vnd)} — {a.description}.\n"
+                        f"[2] {_vnd(b.amount_vnd)} — {b.description}.\n"
+                        "Giá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?"
+                    )
+                    options = [_vnd(a.amount_vnd), _vnd(b.amount_vnd), "Nhập số tiền khác"]
+                else:
+                    question = "Piggy chưa tra được hai mức giá có nguồn phù hợp. " + question
+        result = PendingClarification(
             status="NEEDS_CLARIFICATION",
             clarification_id=uuid4().hex,
             clarification_question=question,
-            quick_options=options,
+            quick_options=options, budget_range=estimate,
             original_request=request,
             extraction=extraction.model_copy(update={
                 "missing_clarification": question,
                 "quick_options": options,
             }),
         )
+        result._budget_lookup_attempted = attempted
+        return result

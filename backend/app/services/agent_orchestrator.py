@@ -337,7 +337,8 @@ class AgentOrchestrator:
                 # Preserve the original sentence for subsequent clarification rounds.
                 original = memory.pending_clarification.original_request if request.clarification_id else request
                 response = extracted.model_copy(update={"original_request": original})
-            return self._save_turn(session_id, request, memory, response)
+            tools = ["lookup_budget_range"] if isinstance(extracted, PendingClarification) and extracted._budget_lookup_attempted else []
+            return self._save_turn(session_id, request, memory, response, tools=tools)
 
         if extracted.intent == "ASK_PRODUCT_QA":
             answer = prospectus_answer(request.raw_text)

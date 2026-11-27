@@ -121,7 +121,20 @@ def main():
                     if n == 4:
                         checks["risk_cap"] = data.get("effective_risk_level", 5) <= 2
                     if n in (5, 6, 9):
-                        checks["estimate"] = any(g["is_estimated_by_ai"] and g["target_amount_vnd"] for g in goals)
+                        with Session(engine) as db:
+                            pending = PlannerMemoryStore(db).load(sid).pending_clarification
+                        checks["target_pending_user_choice"] = bool(pending) and any(
+                            g.target_amount_vnd is None for g in pending.extraction.goals
+                        )
+                        estimate = data.get("budget_range")
+                        checks["cited_range_or_budget_question"] = (
+                            0 < estimate["low"]["amount_vnd"] < estimate["high"]["amount_vnd"]
+                            and all(estimate[k]["source"]["location"].startswith("https://")
+                                    and estimate[k]["source"]["checked_on"] for k in ("low", "high"))
+                        ) if estimate else (
+                            "ngân sách" in data.get("clarification_question", "")
+                            and data.get("quick_options") == ["Nhập số tiền"]
+                        )
                     if n == 7:
                         question = data.get("clarification_question", "").casefold()
                         checks["ask_spending"] = any(s in question for s in ("chi tiêu", "chi phí", "thu nhập thụ động"))

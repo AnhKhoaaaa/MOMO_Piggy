@@ -281,9 +281,34 @@ class PlanPreviewResponse(SimulationResult):
     ai_explanation: str = ""
 
 
+class AnswerSource(PlannerModel):
+    title: str
+    location: str
+    checked_on: date
+    effective_on: date | None = None
+
+
+class BudgetQuote(PlannerModel):
+    amount_vnd: PositiveVnd
+    description: str = Field(min_length=1)
+    source: AnswerSource
+
+
+class BudgetRange(PlannerModel):
+    low: BudgetQuote
+    high: BudgetQuote
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        if self.low.amount_vnd >= self.high.amount_vnd:
+            raise ValueError("Expected two distinct prices in increasing order")
+        return self
+
+
 class ClarificationResponse(PlannerModel):
     status: Literal["NEEDS_CLARIFICATION"]
     clarification_id: Identifier
+    budget_range: BudgetRange | None = None
     clarification_question: str = Field(min_length=1)
     quick_options: list[str] = Field(default_factory=list)
 
@@ -291,13 +316,6 @@ class ClarificationResponse(PlannerModel):
 class UnavailablePlanResponse(PlannerModel):
     status: Literal["OUT_OF_SCOPE_REJECTED", "PRODUCT_QA_UNAVAILABLE"]
     ai_explanation: str = Field(min_length=1)
-
-
-class AnswerSource(PlannerModel):
-    title: str
-    location: str
-    checked_on: date
-    effective_on: date | None = None
 
 
 class ProductQAResponse(PlannerModel):
@@ -313,6 +331,7 @@ PlanGenerateResponse = Annotated[
 
 
 class PendingClarification(ClarificationResponse):
+    _budget_lookup_attempted: bool = PrivateAttr(default=False)
     original_request: PlanGenerateRequest
     extraction: GoalExtractionResult
 

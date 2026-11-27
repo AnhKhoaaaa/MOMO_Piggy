@@ -184,7 +184,8 @@ def main():
                         def special(data, memory, extraction, db):
                             goals = extraction.get("goals", [])
                             if name == "estimated":
-                                return {"estimated_flag": bool(goals) and goals[0]["is_estimated_by_ai"],
+                                return {"awaiting_budget_choice": bool(memory.pending_clarification) and any(
+                                    g.target_amount_vnd is None for g in memory.pending_clarification.extraction.goals),
                                         "keep_24_months": bool(goals) and goals[0]["horizon_months"] == 24}
                             if name == "periodic":
                                 return {"periodic_not_target": bool(goals) and goals[0]["target_amount_vnd"] != 5000000}

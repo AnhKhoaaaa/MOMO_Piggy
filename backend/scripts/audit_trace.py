@@ -19,6 +19,16 @@ class AuditGateway(LLMGateway):
         super().__init__(settings)
         self.events = events
 
+    async def search_budget_range(self, query, domains):
+        start = monotonic()
+        estimate = await super().search_budget_range(query, domains)
+        self.events.append({
+            "schema": "BudgetRange", "tool": "web_search", "input": query,
+            "domains": list(domains), "seconds": round(monotonic() - start, 3),
+            "output": estimate.model_dump(mode="json") if estimate else None,
+        })
+        return estimate
+
     async def generate_structured(self, **kwargs):
         prompt = kwargs["prompt"]
         payload = json.loads(prompt)

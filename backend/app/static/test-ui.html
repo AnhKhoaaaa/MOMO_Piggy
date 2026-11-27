@@ -55,6 +55,24 @@ async function refresh(){const s=await api('/state');active=s.active_plan;if(act
 async function solve(preview){const seq=++generation, list=goals();const result=await api('/plan/solve',{goals:list,risk_level:Number($('risk').value),skip_emergency_fund:$('skipEf').checked,monthly_budget_override_vnd:Number($('budget').value),preview,expected_active_plan_id:active?.plan_id??null});if(seq!==generation)return;renderPlan(result);if(!preview){savedGoals=list;localStorage.setItem('piggy-core-goals:'+session,JSON.stringify(list));clearDraft();await refresh();notify('Đã lưu phiên bản kế hoạch mới.');}}
 let pendingClarification = null;
 
+function renderSources(sources, numbered = false) {
+    for (const [i, source] of sources.entries()) {
+        const line = document.createElement('div');
+        const label = (numbered ? '[' + (i + 1) + '] ' : '') + source.title + ' · Kiểm tra nguồn ' + source.checked_on;
+        if (source.location.startsWith('https://')) {
+            const link = document.createElement('a');
+            link.href = source.location;
+            link.textContent = label;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            line.append(link);
+        } else {
+            line.textContent = label + ' · ' + source.location;
+        }
+        $('agentReply').append(line);
+    }
+}
+
 async function generateNaturalPlan(applyChanges) {
     const text = $('agentText').value.trim();
     if (!text) throw Error('Vui lòng nhập yêu cầu.');
@@ -70,27 +88,27 @@ async function generateNaturalPlan(applyChanges) {
         pendingClarification = result.clarification_id;
         $('agentReply').textContent = result.clarification_question +
             '\n' + result.quick_options.join(' · ');
+        if (result.budget_range) {
+            $('agentReply').textContent = result.clarification_question;
+            renderSources([result.budget_range.low.source, result.budget_range.high.source], true);
+            for (const option of result.quick_options) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = option;
+                button.onclick = () => {
+                    $('agentText').value = option === 'Nhập số tiền khác' ? '' : option;
+                    $('agentText').focus();
+                };
+                $('agentReply').append(button);
+            }
+        }
         $('agentText').value = '';
         notify('Nhập câu trả lời vào ô yêu cầu rồi bấm Gửi yêu cầu.');
         return;
     }
     pendingClarification = null;
     $('agentReply').textContent = result.ai_explanation || result.status;
-    for (const source of result.sources || []) {
-        const line = document.createElement('div');
-        const label = source.title + ' · Kiểm tra nguồn ' + source.checked_on;
-        if (source.location.startsWith('https://')) {
-            const link = document.createElement('a');
-            link.href = source.location;
-            link.textContent = label;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            line.append(link);
-        } else {
-            line.textContent = label + ' · ' + source.location;
-        }
-        $('agentReply').append(line);
-    }
+    renderSources(result.sources || []);
     if (result.status === 'READY') {
         clearDraft();
         savedGoals = [];

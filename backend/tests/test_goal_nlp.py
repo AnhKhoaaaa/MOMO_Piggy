@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.schemas.planner import (
+    BudgetRange,
     GoalExtractionResult,
     PendingClarification,
     PlanGenerateRequest,
@@ -88,15 +89,33 @@ async def test_estimated_amount_still_requires_confirmation_when_horizon_is_know
             "is_estimated_by_ai": model_marks_estimate,
         }],
     )
+    source = dict(title="Giá tour mẫu", location="https://travel.com.vn/example", checked_on=date(2026, 11, 27))
+    gateway.search_budget_range.return_value = BudgetRange.model_validate({
+        "low": dict(amount_vnd=32_000_000, description="Tour 7 ngày mùa thấp điểm, một khách", source=source),
+        "high": dict(amount_vnd=38_000_000, description="Tour 7 ngày dịp lễ, một khách", source=source),
+    })
     request = PlanGenerateRequest(raw_text="Trong 2 năm nữa muốn đi Nhật 1 tuần")
 
     result = await GoalNLPService(gateway, rule_extraction=False).analyze(request)
 
     assert isinstance(result, PendingClarification)
     assert result.status == "NEEDS_CLARIFICATION"
-    assert "40.000.000 VND" in result.clarification_question
-    assert "40.000.000 VND" in result.quick_options
-    assert result.extraction.goals[0].is_estimated_by_ai
+    assert "40.000.000 VND" not in result.clarification_question
+    assert result.quick_options == ["32.000.000 VND", "38.000.000 VND", "Nhập số tiền khác"]
+    assert result.budget_range == gateway.search_budget_range.return_value
+    assert result.extraction.goals[0].target_amount_vnd is None
+    context = {"pending_clarification": result.model_dump(mode="json")}
+    for reply, chosen_amount in [("đồng ý", None), ("35 triệu", 35_000_000), ("chọn mức thấp", 32_000_000)]:
+        answer = await GoalNLPService(gateway).analyze(
+            PlanGenerateRequest(raw_text=reply, clarification_id=result.clarification_id), context=context,
+        )
+        if reply == "đồng ý":
+            assert isinstance(answer, PendingClarification)
+            assert answer.extraction.goals[0].target_amount_vnd is None
+        else:
+            assert answer.goals[0].target_amount_vnd == chosen_amount
+            assert answer.goals[0].horizon_months == 24
+    gateway.search_budget_range.assert_awaited_once()
 
 
 async def test_multiple_goals_ask_where_to_assign_savings(gateway: AsyncMock) -> None:
@@ -241,16 +260,17 @@ async def test_tuition_estimate_requires_confirmation_and_preserves_horizon(gate
             "is_estimated_by_ai": True,
         }],
     )
+    gateway.search_budget_range.return_value = None
     result = await GoalNLPService(gateway, rule_extraction=False).analyze(PlanGenerateRequest(
         raw_text="Mình muốn góp tiền đi học thạc sĩ trong 2 năm tới",
     ))
     assert isinstance(result, PendingClarification)
     assert result.extraction.goals[0].horizon_months == 24
-    assert result.extraction.goals[0].is_estimated_by_ai
-    assert result.quick_options == ["100.000.000 VND", "Nhập số tiền khác"]
+    assert result.extraction.goals[0].target_amount_vnd is None
+    assert result.quick_options == ["Nhập số tiền"]
     assert result.clarification_question.count("?") == 1
-    assert "ngân sách minh họa" in result.clarification_question
-    assert "chưa được đối chiếu với giá thực tế" in result.clarification_question
+    assert "chưa tra được hai mức giá" in result.clarification_question
+    assert result.budget_range is None
 
 
 async def test_confirmed_estimate_is_not_asked_again(gateway: AsyncMock) -> None:
@@ -281,7 +301,7 @@ async def test_unstated_adjustment_amount_requires_confirmation(gateway: AsyncMo
         context={"active_goals":[{"title":"Đi Nhật", "target_amount_vnd":40000000}]},
     )
     assert isinstance(result, PendingClarification)
-    assert result.extraction.goals[0].is_estimated_by_ai
+    assert result.extraction.goals[0].target_amount_vnd is None
 
 
 async def test_contextual_extraction_uses_ids_and_explicit_changed_fields(gateway: AsyncMock) -> None:
