@@ -12,7 +12,7 @@ from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
     GoalExtractionResult, PendingClarification, PlanGenerateRequest,
     PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlanPreviewResponse,
-    ProductId, ReadyPlanResponse, SimulationResult, SolverGoal, UnavailablePlanResponse,
+    ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
 from app.services.vi_financial_itn import normalize_vi_financial_text

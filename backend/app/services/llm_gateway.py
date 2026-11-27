@@ -341,7 +341,7 @@ class LLMGateway:
                             try:
                                 delay = float(header)
                             except ValueError:
-                                raise exc
+                                raise exc from None
                             if not isfinite(delay) or delay < 0 or delay >= provider_deadline - monotonic():
                                 raise
                             retries_left -= 1

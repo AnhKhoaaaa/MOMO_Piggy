@@ -257,11 +257,11 @@ class CashflowService:
         )
 
         session = self.db.get(DemoSession, session_id)
-        source = "lịch sử giao dịch Sandbox"
+        source = "lịch sử giao dịch ví mô phỏng"
         if consent.configuration_json.get("import_batch"):
-            source = "lịch sử thu chi đã nhập và giao dịch phát sinh trong Sandbox"
+            source = "lịch sử thu chi đã nhập và giao dịch phát sinh trên ví mô phỏng"
         elif session and session.seed_scenario in PERSONAS:
-            source = f"lịch sử Sandbox của hồ sơ mẫu {session.display_name}"
+            source = f"lịch sử giao dịch mô phỏng của hồ sơ mẫu {session.display_name}"
         result._basis = CashflowBasis(
             source=source, variable_expenses_vnd=variable_avg,
             additional_expenses_vnd=shock_amount_vnd, rounding_unit_vnd=unit,

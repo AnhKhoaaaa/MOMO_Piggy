@@ -60,7 +60,7 @@ const PLAN_STATUS_LABELS = {
   DRAFT: 'Bản nháp',
   EXECUTED: 'Đã góp kỳ đầu trên ví mô phỏng',
 };
-let session = localStorage.getItem('piggy-core-session') || crypto.randomUUID(), active = null, simulation = null, savedGoals = [], generation = 0;
+let session = localStorage.getItem('piggy-core-session') || crypto.randomUUID(), active = null, simulation = null, savedGoals = [], generation = 0, pendingClarification = null;
 let draft = null; try { draft = JSON.parse(localStorage.getItem('piggy-core-draft:' + session)); } catch {}
 $('session').value = session; localStorage.setItem('piggy-core-session', session);
 const prefix = () => '/api/v1/planner/sessions/' + encodeURIComponent(session);
@@ -103,11 +103,12 @@ function resetSessionState(noteText) {
   session = crypto.randomUUID();
   localStorage.setItem('piggy-core-session', session);
   $('session').value = session;
-  active = null; savedGoals = []; clearDraft(); simulation = null;
+  active = null; savedGoals = []; clearDraft(); simulation = null; pendingClarification = null;
   $('summary').innerHTML = ''; $('milestones').innerHTML = '';
   draw();
   $('wallet').textContent = 'Phiên mới. Hãy bấm “Phân tích thu chi” để bắt đầu.';
   $('cashflow').textContent = ''; $('plan').textContent = ''; $('trace').textContent = '';
+  if ($('agentReply')) $('agentReply').textContent = '';
   $('budget').max = '0'; $('budget').value = '0'; $('budgetValue').textContent = money(0);
   notify(noteText);
 }
@@ -311,13 +312,12 @@ action('simulate', async () => {
   notify(c.agent_alert);
 });
 $('persona').onchange = () => {
-  if ($('cashflow').textContent && !$('manual').checked) {
+  if (($('cashflow').textContent || pendingClarification) && !$('manual').checked) {
     resetSessionState('Đã tạo phiên mới cho hồ sơ vừa chọn — bấm “Phân tích thu chi” để tính.');
   }
 };
 $('manual').onchange = () => { $('manualFields').hidden = !$('manual').checked; }; let timer; $('budget').oninput = () => { $('budgetValue').textContent = money(Number($('budget').value)); clearTimeout(timer); timer = setTimeout(() => { if (!busy && Number($('budget').max)) solve(true).catch(e => notify(e.message, true)); }, 300); };
 addGoal({ title: 'Mua laptop mới', target_amount_vnd: 20000000, horizon_months: 12 }); refresh().catch(() => {});
-let pendingClarification = null;
 
 function renderSources(sources, numbered = false) {
     for (const [i, source] of sources.entries()) {
