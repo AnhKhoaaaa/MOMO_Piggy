@@ -66,9 +66,36 @@ docker compose up backend
 
 ## Phạm vi issue #1 và kiểm thử
 
-Contract v1 giữ nguyên: bảy route planner có DB dependency và vẫn trả `501`
-cho các service chưa triển khai. Không trả số liệu tài chính giả. Cashflow,
-solver và execution sẽ nối vào DB trong issue #2–#4; Agent/NLP do Dev B làm.
+Contract v1 giữ nguyên. Cashflow đã nối DB; các service chưa triển khai vẫn
+trả `501`. Agent/NLP do Dev B làm.
+
+## Cashflow (issue #2)
+
+Chạy `alembic upgrade head` để thêm revision `0003_cashflow_sources` rồi seed:
+
+```powershell
+python -m scripts.seed_planner_personas
+```
+
+`POST /api/v1/planner/sessions/{session_id}/cashflow/analyze` nhận consent,
+Persona, ba số nhập tay hoặc `override_transactions` theo Contract v1.
+`POST .../cashflow/import-csv?consent_granted=true` nhận body `text/csv`
+đúng bốn cột `date,direction,amount_vnd,memo`. Ví không được nạp tiền bởi
+việc import sao kê: các dòng `IMPORTED` là quan sát lịch sử; chỉ giao dịch
+Sandbox mới thực sự ghi ledger và đổi số dư. Import lại cùng dữ liệu không
+nhân đôi; đổi dữ liệu chọn batch mới để phân tích, vẫn giữ lịch sử cũ.
+
+Cửa sổ gồm ba tháng lịch đến ngày hiện tại, điền 0 cho tháng thiếu thu nhập.
+Thặng dư dùng thu nhập bảo thủ trừ chi cố định trung bình (làm tròn lên),
+chi biến đổi tháng cao nhất và shock giả định, rồi làm tròn xuống 100k.
+Ngưỡng leak lấy theo **thu nhập ổn định**, theo tài liệu Contract v1 đã chốt;
+các mức cắt không bị tính trùng giữa ngưỡng từng nhóm và tổng chi biến đổi.
+
+`CashflowService(..., categorizer=callback)` cho Dev B nối một lần gọi LLM
+batch. Khi chưa nối gateway, provider lỗi hoặc nhãn không an toàn, giao dịch
+được giữ `UNCATEGORIZED`; chi chưa rõ vẫn trừ ngân sách. Chỉ nhận confidence
+hữu hạn >=0.7, nhãn đúng chiều thu/chi. Luồng nhập tay/thu hồi consent không
+đọc lịch sử hay số dư ví. Persona khác cần session riêng.
 
 `tests/test_database.py` chạy migration thật trên SQLite tạm và kiểm tra
 persistence, rollback, FK, versioning, tiền nguyên và OpenAPI. CI còn chạy bộ

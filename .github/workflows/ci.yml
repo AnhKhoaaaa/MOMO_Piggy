@@ -65,7 +65,7 @@ jobs:
       - name: Test migrations and persistence on PostgreSQL
         env:
           TEST_DATABASE_URL: postgresql+psycopg://piggy_test:piggy_test@localhost:5432/piggy_test
-        run: pytest -v --tb=short tests/test_database.py
+        run: pytest -v --tb=short
 
   frontend-build:
     name: Frontend Lint & Build
