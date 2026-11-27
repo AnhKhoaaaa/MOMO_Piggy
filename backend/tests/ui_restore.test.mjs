@@ -59,7 +59,7 @@ test('restores a pending draft only when it matches the active plan', async () =
   const {confirm, storage, info} = await reload(plan);
   assert.equal(confirm.disabled, false);
   assert.equal(storage.has(draftKey), true);
-  assert.match(info, /Lệnh chờ/);
+  assert.match(info, /Phiếu chờ xác nhận/);
 });
 
 test('clears executed, missing and superseded drafts after reloading', async () => {

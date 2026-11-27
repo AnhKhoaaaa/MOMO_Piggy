@@ -138,8 +138,8 @@ def test_worst_month_shock_rounding_and_oneoff_income(db):
     service, result = configure(db, rows)
     assert result.income_stable_vnd == 10_099_999
     assert result.expense_var_avg_vnd == 2_033_334
-    assert result.safe_surplus_vnd == 4_900_000
-    assert service.analyze("a", shock_amount_vnd=123_456).safe_surplus_vnd == 4_800_000
+    assert result.safe_surplus_vnd == 5_000_000
+    assert service.analyze("a", shock_amount_vnd=123_456).safe_surplus_vnd == 4_900_000
     assert service.analyze("a", shock_amount_vnd=50_000_000).safe_surplus_vnd == 0
     assert service.analyze("a") == result  # shock is hypothetical, never persisted
 
@@ -163,6 +163,13 @@ def test_consent_denial_manual_precedence_revoke_and_restart(db, monkeypatch):
         "expense_fixed_vnd": 3_000_000,
         "expense_var_avg_vnd": 2_000_000,
     }
+    denied_manual = service.configure(
+        "a", CashflowAnalyzeRequest(manual_cashflow=manual, consent_granted=False)
+    )
+    assert denied_manual.safe_surplus_vnd == 4_900_000
+    assert denied_manual.emergency_fund.current_vnd == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(service.adapter, "history", forbidden)
     result = service.configure(
         "a", CashflowAnalyzeRequest(manual_cashflow=manual, consent_granted=True)
     )
@@ -237,7 +244,7 @@ def test_single_llm_batch_invalid_labels_low_confidence_and_empty_memo(db):
     assert len(calls) == 1 and len(calls[0]) == 4
     assert all(item.memo for item in calls[0])
     assert result.expense_var_avg_vnd == 3_333_334
-    assert result.safe_surplus_vnd == 1_000_000
+    assert result.safe_surplus_vnd == 3_600_000
     assert len(result.uncategorized_review_items) == 3
     service.analyze("a")
     assert len(calls) == 2
@@ -367,7 +374,7 @@ def test_llm_failure_falls_back_to_safe_unknown(db):
         )
     ]
     _, result = configure(db, rows, categorizer=broken)
-    assert result.safe_surplus_vnd == 2_000_000
+    assert result.safe_surplus_vnd == 4_000_000
     assert result.uncategorized_review_items[0].amount_vnd == 3_000_000
 
 
@@ -641,3 +648,54 @@ def test_history_window_and_dates_use_vietnam_midnight_on_both_databases(db):
     observed = adapter.history("a", date(2026, 11, 1), date(2026, 11, 1))
     assert {row.tx_id for row in observed} == {first.id, second.id}
     assert {row.date for row in observed} == {date(2026, 11, 1)}
+
+
+def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(db):
+    from app.services.sandbox_service import SandboxService
+
+    CashflowService(db, today=TODAY).configure(
+        "shock", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
+    )
+    shocked = SandboxService(db).simulate_transaction(
+        "shock",
+        SimulateTransactionRequest(
+            direction="OUTFLOW", amount_vnd=3_000_000, memo="CK mua ve concert"
+        ),
+    )
+    assert shocked.updated_cashflow.expense_var_avg_vnd == 6_500_000
+    assert shocked.updated_cashflow.safe_surplus_vnd == 1_000_000
+
+    manual_service = CashflowService(db, today=TODAY)
+    adapter = SandboxAdapter(db)
+    adapter.account("manual-ef", "TUI_THAN_TAI").available_balance_vnd = 4_500_000
+    manual_res = manual_service.configure(
+        "manual-ef",
+        CashflowAnalyzeRequest(
+            consent_granted=True,
+            manual_cashflow={
+                "income_stable_vnd": 15_000_000,
+                "expense_fixed_vnd": 5_000_000,
+                "expense_var_avg_vnd": 3_000_000,
+            },
+        ),
+    )
+    assert manual_res.emergency_fund.current_vnd == 4_500_000
+    assert manual_res.emergency_fund.target_vnd == 15_000_000
+    assert manual_res.emergency_fund.is_sufficient is False
+
+    kw_rows = history(fixed=0) + [
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=600_000, memo="Tien dien thang 11"
+        ),
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=650_000, memo="Ca phe sang"
+        ),
+        CashflowTransactionOverride(
+            date=TODAY, direction="OUTFLOW", amount_vnd=700_000, memo="Lazada don hang"
+        ),
+    ]
+    kw_res = CashflowService(db, today=TODAY).configure(
+        "kw", CashflowAnalyzeRequest(consent_granted=True, override_transactions=kw_rows)
+    )
+    assert kw_res.uncategorized_review_items == []
+    assert kw_res.expense_fixed_vnd == 200_000

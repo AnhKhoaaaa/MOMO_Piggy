@@ -271,17 +271,17 @@ def test_cut_leaks_accounts_for_increased_emergency_reserve_and_override():
         "category": "EXPENSE_OTHER",
         "monthly_avg_vnd": 3_000_000,
         "ratio": 0.2,
-        "suggested_cut_vnd": 1_400_000,
+        "suggested_cut_vnd": 1_000_000,
     }
-    solver, goals = PortfolioSolver(), [goal(target=2_000_000, months=1)]
+    solver, goals = PortfolioSolver(), [goal(target=3_000_000, months=1)]
     profile = cashflow(budget=2_000_000, emergency=0, leaks=[leak])
     for override in (None, 2_000_000):
         options = assert_options_resolve(solver, profile, goals, 5, override=override)
         cut = next(o for o in options if o.type == "CUT_LEAKS")
-        assert cut.cut_vnd == 1_400_000
+        assert cut.cut_vnd == 1_000_000
         assert sum(c.amount_vnd for c in cut.cuts) == cut.cut_vnd
     too_small = cashflow(
-        budget=2_000_000, emergency=0, leaks=[{**leak, "suggested_cut_vnd": 1_399_999}]
+        budget=2_000_000, emergency=0, leaks=[{**leak, "suggested_cut_vnd": 999_999}]
     )
     assert all(
         o.type != "CUT_LEAKS"
@@ -297,11 +297,23 @@ def test_extend_crossing_month_60_uses_new_safety_weights():
         solver, profile, [goal(target=target, months=60)], 5, skip_ef=True
     )
     extended = next(o for o in options if o.type == "EXTEND_HORIZON")
-    assert extended.new_horizon_months > 61
+    assert extended.new_horizon_months == 61
     assert (
-        future_value(0, 1_000_000, Decimal("0.04"), extended.new_horizon_months - 1)
-        < target
+        future_value(0, 1_000_000, Decimal("0.055"), extended.new_horizon_months)
+        >= target
     )
+
+
+def test_flexible_emergency_reserve_does_not_block_affordable_goal():
+    solver = PortfolioSolver()
+    profile = cashflow(budget=2_000_000, fixed=5_500_000, emergency=0)
+    sim, details = solver.solve_with_details(
+        profile, [goal(target=18_000_000, months=12)], 2
+    )
+    assert sim.feasibility.status == "FEASIBLE"
+    assert sim.planned_monthly_vnd == 2_000_000
+    assert details["g"] == 1_500_000
+    assert details["__emergency_fund__"] == 500_000
 
 
 @pytest.mark.parametrize("budget", [100_000, 100_001, 199_999, 200_000])

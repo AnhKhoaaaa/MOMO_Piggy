@@ -347,13 +347,13 @@ def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_s
     result = SandboxService(db).simulate_transaction(
         "a",
         SimulateTransactionRequest(
-            direction="OUTFLOW", amount_vnd=6_000_000, memo="concert"
+            direction="OUTFLOW", amount_vnd=15_000_000, memo="concert"
         ),
     )
     db.commit()
-    assert result.new_wallet_balance_vnd == 14_000_000
-    assert result.updated_cashflow.safe_surplus_vnd == 4_000_000
-    assert CashflowService(db).analyze("a").safe_surplus_vnd == 4_000_000
+    assert result.new_wallet_balance_vnd == 5_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == 5_000_000
+    assert CashflowService(db).analyze("a").safe_surplus_vnd == 5_000_000
     with pytest.raises(PlanVersionConflictError, match="Cashflow"):
         ExecutionService(db).execute(
             "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
@@ -585,9 +585,9 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
         json={"direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "concert"},
     )
     assert shock.status_code == 200
-    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 7_000_000
+    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 9_000_000
     assert shock.json()["agent_alert"] == (
-        "Tiền nhàn rỗi an toàn hiện là 7,000,000 VND/tháng. "
+        "Tiền nhàn rỗi an toàn hiện là 9,000,000 VND/tháng. "
         "Tính lại kế hoạch để xem phương án phù hợp."
     )
     assert api_client.get("/test-ui").status_code == 200

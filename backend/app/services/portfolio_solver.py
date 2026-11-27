@@ -106,7 +106,11 @@ class PortfolioSolver:
                 if self.policy.products[p].group
                 in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
             }
-        return dict(weights) or {ProductId.TUI_THAN_TAI: 1.0}
+        return dict(weights) or (
+            {ProductId.TIET_KIEM_6M: 1.0}
+            if months >= 12
+            else {ProductId.TUI_THAN_TAI: 1.0}
+        )
 
     def _rate(self, weights: dict[ProductId, int | float]) -> Decimal:
         total = sum(Decimal(str(w)) for w in weights.values())
@@ -152,8 +156,12 @@ class PortfolioSolver:
     ) -> int:
         unit = self.policy.cashflow.rounding_unit_vnd
         ratio = Fraction(str(self.policy.emergency_fund.multi_goal_reserve_ratio))
-        # Keep one whole installment available to user goals when any still need funding.
-        max_reserve = max(0, budget // unit - bool(goal_required)) * unit
+        if goal_required <= budget:
+            # Never let automatic emergency reserve push an otherwise affordable goal over budget.
+            max_reserve = ((budget - goal_required) // unit) * unit
+        else:
+            # Keep one whole installment available to user goals when any still need funding.
+            max_reserve = max(0, budget // unit - bool(goal_required)) * unit
         desired = -(-budget * ratio // unit) * unit
         reserve = min(desired, max_reserve, emergency_due)
         return (
@@ -504,9 +512,9 @@ class PortfolioSolver:
         for leak in cashflow.leaks:
             maximum = min(leak.monthly_avg_vnd, leak.suggested_cut_vnd)
             by_category[leak.category] = max(by_category.get(leak.category, 0), maximum)
-        # At whole rounding units, an extra unit of budget adds at most one unit of reserve.
+        # At whole rounding units, flexible EF keeps total_required == goal_required whenever goal_required <= revised.
         unit = self.policy.cashflow.rounding_unit_vnd
-        first = (total_required + unit - 1) // unit
+        first = (max(goal_required, budget) + unit - 1) // unit
         last = (budget + sum(by_category.values())) // unit
         candidates = range(first, last + 1)
 

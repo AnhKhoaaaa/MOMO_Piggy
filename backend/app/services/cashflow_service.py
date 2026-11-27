@@ -138,13 +138,20 @@ class CashflowService:
                 - shock_amount_vnd,
             )
             target = cfg.emergency_fund_months * values.expense_fixed_vnd
+            current = (
+                self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
+                if consent.granted
+                else 0
+            )
             return CashflowAnalyzeResponse(
                 session_id=session_id,
                 **values.model_dump(),
                 safe_surplus_vnd=safe // unit * unit,
                 volatility_flag=False,
                 emergency_fund=EmergencyFundStatus(
-                    target_vnd=target, current_vnd=0, is_sufficient=target == 0
+                    target_vnd=target,
+                    current_vnd=current,
+                    is_sufficient=current >= target,
                 ),
                 leaks=self._leaks(
                     values.income_stable_vnd,
@@ -206,9 +213,7 @@ class CashflowService:
         stable = min(monthly_income) if volatile else math.floor(mean)
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(months)))
-        safe = max(
-            0, stable - fixed_avg - max(variable[m] for m in months) - shock_amount_vnd
-        )
+        safe = max(0, stable - fixed_avg - variable_avg - shock_amount_vnd)
         target = cfg.emergency_fund_months * fixed_avg
         current = self.adapter.bucket_balances(session_id).get(
             ProductId.TUI_THAN_TAI, 0
@@ -354,19 +359,19 @@ class CashflowService:
                     else:
                         for keywords, assigned in [
                             (
-                                r"\b(tien nha|phong tro|dien nuoc|hoc phi|bao hiem|rent)\b",
+                                r"\b(tien nha|phong tro|thue nha|dien nuoc|tien dien|tien nuoc|internet|wifi|hoc phi|bao hiem|gui xe|rent)\b",
                                 CashflowCategory.EXPENSE_FIXED,
                             ),
                             (
-                                r"\b(shopee|tiktok|shopping)\b",
+                                r"\b(shopee|tiktok|lazada|tiki|shopping|quan ao|mua sam)\b",
                                 CashflowCategory.EXPENSE_SHOPPING,
                             ),
                             (
-                                r"\b(grab food|grabfood|tra sua|com trua|an uong|food)\b",
+                                r"\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|com trua|an uong|food|com|pho|bun)\b",
                                 CashflowCategory.EXPENSE_DINING,
                             ),
                             (
-                                r"\b(sieu thi|do dung|concert)\b",
+                                r"\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b",
                                 CashflowCategory.EXPENSE_OTHER,
                             ),
                         ]:
