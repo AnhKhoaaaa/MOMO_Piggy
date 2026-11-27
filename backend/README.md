@@ -102,3 +102,25 @@ persistence, rollback, FK, versioning, tiền nguyên và OpenAPI. CI còn chạ
 này trên PostgreSQL 16. Có thể chạy local trên **database test riêng, có thể
 xóa hoàn toàn** bằng `TEST_DATABASE_URL`; fixture sẽ downgrade về `base` để
 dọn dữ liệu sau mỗi test. Không dùng database ứng dụng cho biến này.
+
+
+## Portfolio solver (issue #3)
+
+`PortfolioSolver.solve` nhận và trả số nguyên VND. Solver dùng Decimal cho
+PMT/FV, góp cuối tháng và làm tròn mức cần góp lên theo policy. Khi một giỏ
+dưới mức tối thiểu, solver gộp khoản góp và tính lại lãi suất thực tế. Khi
+thiếu quỹ khẩn cấp, trần rủi ro vẫn áp dụng với `skip_ef=True`. Chỉ giỏ thanh
+khoản và tiết kiệm nhận lệnh mới. Mục tiêu `EMERGENCY` dùng Túi Thần Tài.
+
+Ngân sách hiệu lực giới hạn bởi SafeSurplus. Khi tự trích quỹ khẩn cấp, solver
+chừa ít nhất một đơn vị góp cho các mục tiêu còn thiếu vốn nếu ngân sách đủ.
+Dự phóng tính vốn sẵn một lần và dừng góp tại kỳ hạn riêng của từng mục tiêu.
+Kịch bản xấu áp dụng mức sụt giảm có trọng số trong 12 tháng, kể cả danh mục
+chỉ có vốn sẵn, sau đó giữ nguyên tỷ lệ giảm.
+
+Mỗi phương án kéo dài kỳ hạn hoặc giảm đích thay đổi một mục tiêu và chỉ xuất
+hiện nếu cả kế hoạch khả thi sau khi giải lại. Kéo dài kỳ hạn dùng danh mục
+của kỳ hạn mới. `CUT_LEAKS` tính cả phần quỹ khẩn cấp tăng theo ngân sách.
+Để áp dụng, cộng `cut_vnd` vào thặng dư; nếu đang đặt ngân sách riêng, dùng
+`monthly_vnd` làm ngân sách mới. Solver hỗ trợ tối đa 20 mục tiêu với kỳ hạn
+từ 1 đến 1.200 tháng.
