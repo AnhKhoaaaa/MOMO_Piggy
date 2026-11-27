@@ -12,10 +12,11 @@ from fractions import Fraction
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import CashflowTransactionMeta, ConsentRecord, UserCategoryRule
+from app.models import DemoSession, CashflowTransactionMeta, ConsentRecord, UserCategoryRule
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
+    CashflowBasis,
     CashflowCategory,
     CashflowLeak,
     EmergencyFundStatus,
@@ -26,7 +27,7 @@ from app.schemas.planner import (
 )
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
-from app.services.persona_seed import seed_persona
+from app.services.persona_seed import PERSONAS, seed_persona
 from app.services.planner_contracts import CashflowNotConfiguredError
 from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.sandbox_adapter import (
@@ -143,7 +144,7 @@ class CashflowService:
                 if consent.granted
                 else 0
             )
-            return CashflowAnalyzeResponse(
+            result = CashflowAnalyzeResponse(
                 session_id=session_id,
                 **values.model_dump(),
                 safe_surplus_vnd=safe // unit * unit,
@@ -159,6 +160,13 @@ class CashflowService:
                     aggregate_only=True,
                 ),
             )
+            result._basis = CashflowBasis(
+                source="số thu chi bạn nhập",
+                variable_expenses_vnd=values.expense_var_avg_vnd,
+                additional_expenses_vnd=persisted_shock + shock_amount_vnd,
+                rounding_unit_vnd=unit,
+            )
+            return result
         if not consent.granted:
             raise CashflowNotConfiguredError("Read consent has been revoked")
         months = [
@@ -232,7 +240,7 @@ class CashflowService:
         ):
             meta.is_overspending = CashflowCategory(meta.category) in leaking
         self.db.flush()
-        return CashflowAnalyzeResponse(
+        result = CashflowAnalyzeResponse(
             session_id=session_id,
             income_stable_vnd=stable,
             expense_fixed_vnd=fixed_avg,
@@ -247,6 +255,19 @@ class CashflowService:
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
             )[:3],
         )
+
+        session = self.db.get(DemoSession, session_id)
+        source = "lịch sử giao dịch ví mô phỏng"
+        if consent.configuration_json.get("import_batch"):
+            source = "lịch sử thu chi đã nhập và giao dịch phát sinh trên ví mô phỏng"
+        elif session and session.seed_scenario in PERSONAS:
+            source = f"lịch sử giao dịch mô phỏng của hồ sơ mẫu {session.display_name}"
+        result._basis = CashflowBasis(
+            source=source, variable_expenses_vnd=variable_avg,
+            additional_expenses_vnd=shock_amount_vnd, rounding_unit_vnd=unit,
+            history_months=cfg.window_months,
+        )
+        return result
 
     def _leaks(
         self,

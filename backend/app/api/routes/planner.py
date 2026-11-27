@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -21,8 +21,11 @@ from app.schemas.planner import (
     SimulateEventResponse,
     SimulateTransactionRequest,
 )
+from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
+from app.services.llm_gateway import LLMGatewayError
 from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
+from app.services.grounding_validator import explain_plan_basis, solver_explanation
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import parse_cashflow_csv
@@ -55,25 +58,59 @@ def import_cashflow_csv(
 ) -> CashflowSetupResponse:
     if not consent_granted:
         raise HTTPException(status_code=403, detail="Explicit read consent is required")
-    rows = parse_cashflow_csv(content)
-    return analyze_cashflow(
-        session_id,
-        CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
-        db,
+    try:
+        rows = parse_cashflow_csv(content)
+        return analyze_cashflow(
+            session_id,
+            CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
+            db,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def get_agent(db: DatabaseSession) -> AgentOrchestrator:
+    return AgentOrchestrator(
+        cashflow=CashflowService(db), solver=PortfolioSolver(),
+        memory=PlannerMemoryStore(db), execution=ExecutionService(db),
     )
 
 
 @router.post(
-    "/sessions/{session_id}/plan/generate", response_model=PlanGenerateResponse
+    "/sessions/{session_id}/plan/generate", response_model=PlanGenerateResponse,
 )
-def generate_plan(
-    session_id: str, payload: PlanGenerateRequest, db: DatabaseSession
+async def generate_plan(
+    session_id: str,
+    payload: PlanGenerateRequest,
+    db: DatabaseSession,
+    agent: Annotated[AgentOrchestrator, Depends(get_agent)],
+    apply_changes: Annotated[bool, Query(
+        description="Set true only after the user confirms saving changes to an existing plan.",
+    )] = False,
 ) -> PlanGenerateResponse:
-    """Module 2 + 3 + 4 stub endpoint — see docs/03_DEV_IMPLEMENTATION_PLAN.md."""
-    raise HTTPException(
-        status_code=501,
-        detail="AgentOrchestrator and GoalNLPService are not wired yet",
-    )
+    """Generate a natural-language plan, or preview changes until explicitly confirmed."""
+    try:
+        result = await agent.generate(session_id, payload, apply_changes=apply_changes)
+        db.commit()
+        return result.response
+    except TimeoutError:
+        db.rollback()
+        raise HTTPException(
+            status_code=504, detail="AI processing timed out. Please try again.",
+        ) from None
+    except LLMGatewayError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503, detail="AI provider is unavailable. Please try again.",
+        ) from None
+    except AgentToolError:
+        db.rollback()
+        raise HTTPException(
+            status_code=422, detail="The AI proposed an invalid action. Please rephrase the request.",
+        ) from None
+    except BaseException:
+        db.rollback()
+        raise
 
 
 @router.get("/sessions/{session_id}/state", response_model=PlannerStateResponse)
@@ -132,10 +169,7 @@ def simulate_sandbox_transaction(
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=(
-            f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. "
-            "Tính lại kế hoạch để xem phương án phù hợp."
-        ),
+        agent_alert=f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. Tính lại kế hoạch để xem phương án phù hợp.",
     )
 
 
@@ -152,8 +186,9 @@ def solve_structured_plan(
         payload.skip_emergency_fund,
         payload.monthly_budget_override_vnd,
     )
+    explanation = "\n\n".join((solver_explanation(simulation), explain_plan_basis(simulation, cashflow)))
     if payload.preview:
-        return PlanPreviewResponse(status="PREVIEW", **simulation.model_dump())
+        return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
     memory = PlannerMemoryStore(db).save_plan(
         session_id,
         expected_active_plan_id=payload.expected_active_plan_id,
@@ -165,5 +200,5 @@ def solve_structured_plan(
     )
     db.commit()
     return ReadyPlanResponse(
-        status="READY", plan_id=memory.plan_id, **simulation.model_dump()
+        status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()
     )

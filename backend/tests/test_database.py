@@ -411,7 +411,25 @@ def test_request_dependency_rolls_back_and_closes(migrated_engine, monkeypatch):
 
 def test_seven_routes_accept_session_dependency_without_changing_contract(
     migrated_engine,
+    monkeypatch,
 ):
+    from unittest.mock import AsyncMock
+
+    from app.schemas.planner import UnavailablePlanResponse
+    from app.services.agent_orchestrator import AgentOrchestrator, AgentTurnResult
+
+    monkeypatch.setattr(
+        AgentOrchestrator,
+        "generate",
+        AsyncMock(
+            return_value=AgentTurnResult(
+                response=UnavailablePlanResponse(
+                    status="OUT_OF_SCOPE_REJECTED",
+                    ai_explanation="Test refusal",
+                )
+            )
+        ),
+    )
     opened, closed = [], []
 
     def override_db():
@@ -443,9 +461,9 @@ def test_seven_routes_accept_session_dependency_without_changing_contract(
             for method, path, payload in routes:
                 expected = (
                     200
-                    if path in ("/cashflow/analyze", "/state")
+                    if path in ("/cashflow/analyze", "/state", "/plan/generate")
                     else 501
-                    if path in ("/plan/generate", "/plan/v1/simulate-event")
+                    if path == "/plan/v1/simulate-event"
                     else 409
                     if path.endswith("transactions/simulate")
                     else 404

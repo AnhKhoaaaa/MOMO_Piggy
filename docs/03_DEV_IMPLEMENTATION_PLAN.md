@@ -12,8 +12,8 @@
 | **Backend API** | **Python + FastAPI + Pydantic v2** | `Python 3.12+`, `fastapi>=0.115`, `uvicorn`, `pydantic>=2.8` | Mở rộng trực tiếp trên `Fintech-Sandbox-API`, sẵn validation JSON strict và Swagger UI `/docs`. |
 | **ORM & Migration** | **SQLAlchemy 2.0 + Alembic** | `sqlalchemy>=2.0.30`, `alembic>=1.13` | Kế thừa toàn bộ model `DemoSession`, `Account`, `Transaction`, `LedgerEntry`, `AuditEvent` sẵn có. |
 | **Database** | **SQLite** (Dev local) / **PostgreSQL 16** (Deploy AWS) | `fintech_sandbox.db` / `psycopg[binary]` | Dev local chạy ngay không cần cài Docker; lên AWS chạy Postgres qua `docker-compose.yml` đã có sẵn. |
-| **AI Agent & LLM (Primary)** | **Amazon Bedrock (`converse` API) + Bedrock AgentCore Runtime** | `boto3`, `Claude 3.5 Sonnet` / `Claude 3.5 Haiku` | Tận dụng gói $20 AWS + $40/thành viên Kiro & hạ tầng AgentCore Runtime do MoMo cung cấp; mạnh về Tool Calling đa bước tiếng Việt. |
-| **AI LLM (Fallback)** | **Google Gemini 2.5 Flash** | `google-genai` | Kế thừa từ `voice-pay-mvp/app/llm_service.py`; chuyển đổi chỉ qua 1 biến `.env` (`LLM_PROVIDER=bedrock\|gemini`) phòng khi Bedrock chạm quota. |
+| **AI Agent & LLM (Primary)** | **Amazon Bedrock (`converse` API) + Bedrock AgentCore Runtime** | `boto3`, `Claude Haiku 5.5` | Tận dụng gói $20 AWS + $40/thành viên Kiro & hạ tầng AgentCore Runtime do MoMo cung cấp; mạnh về Tool Calling đa bước tiếng Việt. |
+| **AI LLM (Fallback)** | **Google Gemini 3.5 Flash-Lite** | `google-genai` | Kế thừa từ `voice-pay-mvp/app/llm_service.py`; chuyển đổi chỉ qua 1 biến `.env` (`LLM_PROVIDER=bedrock\|gemini`) phòng khi Bedrock chạm quota. |
 | **Tiền xử lý Tiếng Việt** | **Vietnamese Financial ITN** | Kế thừa `vi_financial_itn.py` | Chuẩn hóa tiếng lóng (*"củ"*, *"lít"*, *"chục"*, *"rưỡi"*, số đọc bằng chữ) trước khi đẩy vào LLM, giảm lỗi bóc tách. |
 | **RAG / Knowledge (Should Have S2)** | **In-memory Hybrid Search** (Keyword + Metadata Filter) | Pure Python + Markdown (`data/knowledge/*.md`) | Chỉ có 6–8 sản phẩm nên không dựng Vector DB rời; truy xuất trực tiếp file Markdown tóm tắt 8 trường từ Factsheet đảm bảo 0% lỗi parse PDF. |
 | **Quantitative Engine & Market Data** | **Pure Python + PyYAML + `vnstock`** | `pyyaml`, `math`, `vnstock` (tùy chọn sync NAV) | Tính toán PMT/FV lãi kép, Max Drawdown, Glide-path bằng công thức xác định; lấy NAV quỹ thật trên Fmarket nếu cần đồng bộ. |
@@ -174,7 +174,7 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
 * **Thuật toán tính toán:**
   1. **Pipeline phân loại lai 3 bước:**
      - *Bước 1 (< 50ms):* Lọc chuyển nội bộ cơ bản + bắt từ khóa & chu kỳ lặp cố định.
-     - *Bước 2 (1 lần LLM Batch duy nhất):* Gom toàn bộ giao dịch có mô tả mơ hồ/không dấu (`"CK NGUYEN VAN A"`, `"TT don SP29384"`) gửi 1 batch sang Claude 3.5 Haiku / Gemini Flash để gắn nhãn ngữ nghĩa kèm `confidence`.
+     - *Bước 2 (1 lần LLM Batch duy nhất):* Gom toàn bộ giao dịch có mô tả mơ hồ/không dấu (`"CK NGUYEN VAN A"`, `"TT don SP29384"`) gửi 1 batch sang Claude Haiku / Gemini Flash-Lite để gắn nhãn ngữ nghĩa kèm `confidence`.
      - *Bước 3 (An toàn dòng tiền):* Giao dịch không nội dung hoặc `confidence < 0.7` xếp vào `UNCATEGORIZED` (tạm tính trừ vào chi tiêu để an toàn ngân sách).
   2. **Kiểm soát biến động thu nhập:**
      $$\text{Volatility} = \frac{\max(I_m) - \min(I_m)}{\text{mean}(I_m)}$$
@@ -213,6 +213,80 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
    - Trả về `OUT_OF_SCOPE_REJECTED` khi `intent` là `OUT_OF_SCOPE_STOCK_PICK` hoặc `OUT_OF_SCOPE_RETURN_GUARANTEE` (chặn cả các ca Prompt Injection bằng lớp phân loại intent + keyword guard trước khi chạm Solver).
    - Nếu mục tiêu phổ thông thiếu số tiền (VD: *"đi Nhật 1 tuần"*), AI chỉ đề xuất mức tham khảo (`"Thường khoảng 35–40 triệu, bạn muốn chốt mức nào?"`) qua `NEEDS_CLARIFICATION` + `quick_options` và lưu `PendingClarification`, **chờ người dùng xác nhận ở lượt sau mới gọi Solver** (tuyệt đối không tự coi số AI đoán là kế hoạch thật). Thiếu kỳ hạn cũng hỏi bù đúng 1 câu tương tự.
 
+#### Smoke test Goal NLP
+
+`GoalNLPService.analyze()` chuẩn hóa văn bản, gọi Bedrock hoặc Gemini theo
+`GoalExtractionResult` và trả dữ liệu mục tiêu, câu hỏi bổ sung hoặc câu từ chối.
+Issue #7 sẽ nối service này vào `/plan/generate` cùng Solver và Memory.
+Gateway nhận cấu hình từ biến môi trường, `.env` ở gốc repo hoặc `backend/.env`.
+Giữ thông tin đăng nhập trong AWS CLI profile, IAM role hoặc môi trường local.
+
+- Bedrock local dùng `AWS_PROFILE`, `AWS_REGION` và `BEDROCK_MODEL_ID`. Với IAM user, chạy
+  `aws login --remote --profile piggy-team --region us-east-1`. Nhập mã xác nhận trong terminal.
+  Boto3 cần CRT để dùng phiên đăng nhập này. IAM cần quyền đăng nhập CLI và
+  `bedrock:InvokeModel` cho model và inference profile đã chọn.
+- Gemini dùng `GEMINI_API_KEY` và `GEMINI_MODEL_NAME`. Đặt `LLM_PROVIDER=gemini`
+  để chạy riêng Gemini.
+
+Chạy từ `backend/` sau khi cài dependency. Smoke script chỉ gọi provider được
+chọn để thấy trực tiếp lỗi cấu hình hoặc quyền.
+
+```bash
+LLM_PROVIDER=bedrock python scripts/smoke_goal_nlp.py
+LLM_PROVIDER=gemini python scripts/smoke_goal_nlp.py
+pytest -v --tb=short
+```
+
+Bedrock dùng `Converse` với `outputConfig.textFormat`, Gemini dùng Interactions API với JSON Schema.
+Model thử nghiệm tại `us-east-1` là `us.anthropic.claude-haiku-5-5`. Nếu lượt Bedrock
+đầu tiên phải biên dịch schema, thử một lượt warm-up rồi chạy lại với timeout mặc định.
+
+```bash
+LLM_PROVIDER=bedrock LLM_BEDROCK_TIMEOUT_SECONDS=100 LLM_REQUEST_TIMEOUT_SECONDS=105 \
+  uv run --no-project --python 3.12 --with-editable '.[dev]' --with 'boto3[crt]' python scripts/smoke_goal_nlp.py
+```
+
+#### Audit #6 và điểm cần tinh chỉnh (26/11/2026)
+
+| Lỗi đã tái hiện | Cách xử lý hiện tại |
+| :--- | :--- |
+| Gemini Interactions trả 503 nhưng exception thoát khỏi gateway. | Bắt exception riêng của Interactions SDK và chuyển thành `LLMGatewayError`. HTTP mock qua SDK kiểm tra các mã 400, 401, 429 và 503. |
+| Câu hỏi học thạc sĩ trong 2 năm chỉ hỏi số tiền, thiếu mức tham khảo theo Golden Set #9. | Prompt yêu cầu đề xuất ngân sách giả định cho mục tiêu phổ thông, gắn `is_estimated_by_ai=True` và hỏi xác nhận. Python giữ kỳ hạn, trả lựa chọn số tiền và lựa chọn nhập khác. |
+| Câu so sánh cổ phiếu với quỹ mở bị chặn như yêu cầu chọn mã riêng lẻ. | Thu hẹp keyword guard vào mã cụ thể hoặc yêu cầu chọn mã. Câu hỏi nhóm sản phẩm tiếp tục qua bộ phân loại intent. |
+| What-if cắt chi tiêu bị nhận thành `CREATE_PLAN` và hỏi lại dữ liệu mục tiêu. | Bổ sung ví dụ vào prompt và xử lý mẫu câu điều chỉnh chi tiêu rõ ràng thành `ADJUST_PLAN`. Agent #7 sẽ đọc kế hoạch active để giải quyết dữ liệu mục tiêu còn thiếu. |
+
+Sau sửa, 80 test offline pass trên Python 3.12. Gemini thật với
+`gemini-3.5-flash-lite` đã trả đúng ca 45 triệu/12 tháng, xác nhận ngân sách
+học thạc sĩ/24 tháng, phân loại What-if thành `ADJUST_PLAN` và so sánh nhóm
+sản phẩm thành `ASK_PRODUCT_QA`. Một lượt Gemini trả 503 đã được chuyển thành
+lỗi gateway. Kết quả này là smoke test, chưa phải đánh giá toàn bộ Golden Set
+hoặc độ chính xác trên nhiều lần chạy.
+
+Các giới hạn cần ghi khi review và nghiệm thu
+
+- Bedrock chưa gọi thật do chưa có AWS profile đăng nhập. Quyền model, tương
+  thích schema, độ trễ và chất lượng Claude cần được xác nhận trên tài khoản đội.
+- Model cấu hình hiện tại khác model cũ trong issue #6. Trong smoke test,
+  `gemini-2.5-flash` trả 404 cho project đang dùng. Người dùng đã cho phép
+  chọn model thay thế phù hợp. Haiku 5.5 là cấu hình dự kiến cho Bedrock,
+  Gemini 3.5 Flash-Lite đã được gọi thật. Khi bàn giao cần đồng bộ issue với cấu hình.
+- ITN tham khảo quy tắc từ `Fintech-Sandbox-API/voice_copilot` tại commit
+  `0c281da`. Chưa xác minh được nguồn `voice-pay-mvp` ghi trong issue.
+- Ngân sách do AI đề xuất là giả định để người dùng xác nhận. Số tiền có thể
+  khác giữa các lượt chạy. Chỉ dùng dữ liệu Product đã kiểm chứng nếu muốn đưa
+  học phí hoặc chi phí thị trường vào lời giải thích có nguồn.
+- Tiếp tục tinh chỉnh prompt bằng các câu ngoài Golden Set, kiểm tra phân loại
+  intent, gán tiền cho đúng mục tiêu, số tiền góp định kỳ và thông tin qua nhiều
+  lượt chat. Keyword guard chỉ bao quát các mẫu rõ ràng, vẫn cần kiểm thử bộ
+  phân loại model cho cách diễn đạt khác và prompt injection.
+- So sánh các model tài khoản đội gọi được trên cùng bộ câu và cùng rubric.
+  Đo tỷ lệ đúng intent, tiền và kỳ hạn, chất lượng câu hỏi bổ sung, tỷ lệ từ chối
+  sai, schema lỗi, độ trễ và chi phí. Chọn model theo kết quả đo trước khi
+  nghiệm thu. Model trả JSON hợp lệ vẫn có thể hiểu sai ý hoặc gán sai số.
+- Mốc fallback sau 4 giây trong ngân sách tổng 5 giây chỉ còn khoảng 1 giây
+  cho Gemini. Cần đo trên hạ tầng thật khi ghép #7, tránh coi test timeout mock
+  là bằng chứng mọi lượt chat đều hoàn thành dưới 5 giây.
+
 ### Module 3: Quantitative Portfolio Solver & Glide-Path (`app/services/portfolio_solver.py`)
 1. **Kiểm tra Quỹ khẩn cấp & Khóa trần rủi ro:**
    - $\text{EF}_{\text{target}} = 3 \times E_{\text{fixed}}$.
@@ -238,6 +312,97 @@ Tất cả tính toán tài chính bắt buộc dùng **kiểu số nguyên `int
    - `simulate_event(plan, "MARKET_DROP_20")`: Giả lập sụt -20% ở phần cổ phiếu, chứng minh bằng số liệu rằng Quỹ khẩn cấp và Trái phiếu giữ nguyên đệm an toàn, không bán tháo.
 
 ### Module 4: Agentic Orchestration Loop & 3-Tier Memory (`app/services/agent_orchestrator.py`)
+
+#### Triển khai #7 trên nhánh AI
+
+`AgentOrchestrator` nhận các service qua `planner_contracts.py` để chạy bằng
+mock trong lúc Core được review. `generate(session_id, request)` gọi Goal NLP,
+đưa trạng thái kế hoạch, lịch sử chat và câu hỏi đang chờ vào context, rồi dùng
+`AgentDecision` cho model chọn một tool mỗi vòng. Python kiểm tra thứ tự và
+tham số trước khi gọi service. Tối đa bốn tool mỗi lượt, timeout mặc định 5 giây
+cho toàn bộ lượt. Kết quả `AgentTurnResult` gồm response theo contract,
+`tools_used` và draft nếu đã được cho phép tạo.
+
+- Lượt đầu đủ dữ liệu tạo kế hoạch. Sửa kế hoạch đang có mặc định trả
+  `PREVIEW`. Caller chỉ truyền `apply_changes=True` sau xác nhận của UI để
+  lưu bản mới bằng `expected_active_plan_id`. LLM không cấp quyền này.
+- `allow_draft=True` là quyền tạo draft từ caller. Agent chỉ cho phép draft khi
+  kế hoạch đã lưu, khả thi và mức góp dương, đồng thời kiểm tra session và version
+  của draft. Tool thực thi trừ tiền nằm ngoài danh sách tool của Agent.
+- Khi xếp lại ưu tiên, Agent yêu cầu đủ mỗi goal ID đúng một lần. Với từ hai
+  mục tiêu, thứ tự được ánh xạ thành mức Solver sử dụng: đầu `HIGH`, cuối
+  `LOW`, các mục giữa `MEDIUM`. Một mục tiêu giữ mức hiện có. Cắt chi tiêu chỉ
+  được mô phỏng trong giới hạn rò rỉ đã phát hiện và luôn trả preview. Khi chi
+  tiêu thực tế thay đổi, phân tích lại cashflow trước khi áp dụng.
+- `clarification_id` phải khớp câu hỏi đang chờ của session. Giữ request gốc,
+  dữ liệu đã trích xuất, mức rủi ro và ngân sách qua lượt trả lời. Mức tiền AI
+  đề xuất chỉ hết trạng thái ước lượng khi người dùng xác nhận.
+- Context trạng thái kế hoạch giới hạn dưới 500 byte UTF-8, dùng làm bản tóm
+  tắt nhỏ. Dữ liệu gốc trong `v1_original_summary` được cung cấp đầy đủ ở
+  `original_plan` cho cả NLP và bộ chọn tool. Toàn bộ mục tiêu typed được đọc
+  riêng từ Memory để giữ số tiền và ID. Chat nạp tối đa 10 tin nhắn, phần rời
+  cửa sổ được tổng hợp thành sự kiện tối đa 150 từ. Sự kiện từ response có cấu
+  trúc giữ trạng thái, plan ID, mức góp và rủi ro; không cắt giữa JSON hoặc nối
+  số liệu từ các quyết định khác nhau.
+- Với kế hoạch đang active, NLP dùng schema nội bộ `ContextualGoalExtraction`
+  có `goal_id` và `changed_fields`. Backend giữ toàn bộ danh sách mục tiêu,
+  chỉ áp dụng trường đã chỉ định của mục tiêu được tham chiếu. Đổi tên vẫn giữ
+  ID, trường tiền sẵn và ưu tiên được giữ khi người dùng chưa yêu cầu sửa.
+  Nếu thiếu ID, chỉ dùng tên khi có đúng một mục tiêu khớp. ID lạ, tên đổi hoặc
+  tên trùng cần hỏi lại trước khi gọi Solver. Thêm/xóa mục tiêu trong kế hoạch
+  active cần contract riêng, hiện không áp dụng ngầm qua danh sách NLP trả về.
+- `search_product_prospectus` hiện trả `PRODUCT_QA_UNAVAILABLE`; nội dung RAG
+  thực hiện ở #9. Phần trả lời số liệu hiện dùng template từ Solver, bộ Grounding
+  đầy đủ và đánh giá Golden Set thuộc #8.
+
+Caller chịu trách nhiệm transaction DB cho cả lượt. Chỉ commit khi Agent hoàn
+tất; rollback khi timeout, lỗi service hoặc xung đột phiên bản. Các dịch vụ Core
+ở PR #18 hỗ trợ giao diện này. Khi chưa merge Core, test SQLite tương ứng được
+skip trên nhánh AI và có thể chạy bằng checkout tạm ghép với nhánh Core.
+`/plan/generate` hiện còn chờ wiring Core–Agent, chưa thể nghiệm thu qua HTTP.
+
+Smoke test Agent bằng Gemini thật đã gặp timeout ở ngân sách mặc định 5 giây,
+và một lần kiểm tra chẩn đoán gặp 503. Vì vậy chưa xác nhận được độ trễ hoặc
+toàn bộ vòng tool chọn bởi model thật. Cần giảm số lượt inference hoặc tối ưu
+model/prompt khi ghép #8; timeout có kiểm soát vẫn cần được ánh xạ thành thông
+báo thử lại ở API. Bedrock vẫn cần smoke test sau khi đăng nhập AWS.
+
+**Kết quả kiểm tra trước khi push #7**
+
+- Nhánh AI đạt 111 test, skip một module do thiếu Core MemoryStore. Khi ghép
+  Core `826f4b4`, toàn bộ 247 test backend đạt. Ca hồi quy dùng quyết định
+  model giả lập và Solver thật. Với hai mục tiêu cùng số tiền và kỳ hạn, ngân
+  sách 1.000.000 VND/tháng, ban đầu mỗi mục tiêu nhận 500.000 VND. Sau khi
+  ưu tiên đi Nhật, Solver cấp 750.000 VND cho đi Nhật và 250.000 VND cho mua xe.
+- **Pipeline** cần đo thời gian NLP và từng lần chọn tool để xác định bước
+  gây timeout, sau đó chạy trọn lượt với deadline 5 giây. Test lại qua HTTP
+  sau khi nối route và gọi tool tra cứu với tài liệu thật khi #9 sẵn sàng.
+- **Memory** đã kiểm tra giới hạn 499 byte của gói tóm tắt. Nếu ngân sách
+  500 token tính cả mục tiêu và kế hoạch gốc gửi riêng, cần đo tổng trên
+  payload thực tế với tokenizer của model và kế hoạch nhiều mục tiêu.
+- **Model** cần chạy bộ câu có đáp án trên Gemini và Bedrock, chấm intent,
+  mục tiêu, trường sửa và chuỗi tool. Ghi riêng tỷ lệ hoàn thành trong 5 giây.
+
+Kiểm chứng sau sửa lỗi đa mục tiêu
+
+- Test offline kiểm tra sửa một mục tiêu vẫn giữ mục tiêu còn lại, đổi tên giữ ID,
+  ID lạ và tên trùng bị hỏi lại, dữ liệu gốc tới được model, và summary giữ các
+  quyết định có cấu trúc.
+- Khi ghép với Core ở commit `826f4b4`, test SQLite thực sự lưu `v1`, chỉnh một
+  trong hai mục tiêu thành `v2`, đóng rồi mở DB để kiểm tra ID, mục tiêu còn lại
+  và dữ liệu gốc. Test thứ hai giả lập model lỗi sau khi draft đã được tạo và
+  rollback cả lượt, xác nhận không lưu kế hoạch/draft dở dang và ví giữ đúng số dư.
+- Gemini thật đã trả đúng ID `travel`, tên mới và kỳ hạn 36 tháng, cùng
+  `changed_fields=["title", "horizon_months"]` trong một smoke test NLP.
+  Lượt thử cả Agent và Core vẫn gặp timeout ở một request model, kể cả khi nới
+  ngân sách tổng lên 20 giây để chẩn đoán. Chưa có tỷ lệ chính xác của vòng
+  điều phối bằng model thật.
+- Test bằng output model giả lập xác nhận hành vi Python/Solver/DB khi nhận
+  từng quyết định, bao gồm lỗi provider. Đánh giá model cần chạy cùng một bộ câu
+  có đáp án về intent, goal ID, trường thay đổi, thứ tự tool và tham số. Khi API
+  lỗi, ghi là lỗi khả dụng, không tính lượt đó thành dự đoán đúng hoặc sai.
+  Báo riêng tỷ lệ khả dụng và tỷ lệ đúng trên các lượt thực sự có response.
+
 Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộc S2. Gateway gọi Bedrock hoặc Gemini.
 1. `analyze_cashflow_and_leaks(session_id, shock_amount_vnd=0)`
 2. `estimate_and_solve_portfolio(session_id, goals, risk_level, skip_ef=False)`
@@ -250,7 +415,7 @@ Agent dùng bốn tool trong Must Have. Tool truy vấn bản cáo bạch thuộ
   * **Tầng 2 — Short-term Chat Memory (Must Have):** Chỉ nạp **8–10 tin nhắn gần nhất** từ `chat_messages` (hoặc AgentCore Session Memory); các lượt cũ hơn gom thành `conversation_summary` (~150 từ).
   * **Tầng 3 — Long-term Preference & Episodic Memory (Should Have S5):** Chỉ lưu các sự thật đã chưng cất (tâm lý sợ lỗ, ưu tiên mua nhà trước du lịch, sự kiện tăng lương) vào `user_memory_facts` hoặc bật trực tiếp **Amazon Bedrock AgentCore Memory**. Khi có thông tin mới mâu thuẫn, đánh dấu fact cũ là `SUPERSEDED`.
 * **Cơ chế Chống treo, Phục hồi lỗi & Trace minh bạch (`Resilience & Traceability` — Must Have):**
-  * **Retry & Fallback 4s:** Nếu LLM trả JSON sai schema, tự động retry 1 lần; nếu Bedrock lỗi hoặc phản hồi quá **4 giây**, tự động chuyển sang Gemini 2.5 Flash.
+  * **Retry & Fallback 4s:** Nếu LLM trả JSON sai schema, tự động retry 1 lần; nếu Bedrock lỗi hoặc phản hồi quá **4 giây**, tự động chuyển sang Gemini 3.5 Flash-Lite.
   * **Giới hạn vòng lặp:** Tối đa **4 bước Tool Calling** cho mỗi lượt chat để đảm bảo tổng độ trễ luôn $< 5$ giây.
   * **Trace gọn cho UI:** Trả kèm metadata có sẵn (`tools_used`, `policy_version`, `safe_surplus_formula`, `transaction_ids`) để UI hiển thị dưới 1 nút thu gọn nhỏ *"Xem cách Piggy tính"* (không xây trang Admin riêng).
 * **Cơ chế Kiểm tra Độ lệch Tiến độ (`Progress Drift Check` — Should Have S5):**
@@ -359,7 +524,7 @@ pytest -v --tb=short
    - **E2E Eval Suite (`scripts/run_eval_suite.py`):** Chạy tự động toàn bộ **15 câu Golden Set** + **1 Persona lạ hoàn toàn** (nạp qua giao dịch thô không nằm trong 3 mẫu seed) để chứng minh chạy thật end-to-end trước cột mốc đóng băng.
 2. **An toàn Bảo mật & Chi phí AWS ($20):**
    - Tuyệt đối không commit AWS Access Key / Gemini API Key vào file `.zip` nộp bài (chỉ để `.env.example`).
-   - Giới hạn max tokens đầu ra (`max_tokens=1200`) và dùng `Claude 3.5 Haiku` cho các tác vụ phân loại nhanh để tiết kiệm credit AWS, dành `Sonnet` cho Agent Orchestrator chính.
+   - Giới hạn max tokens đầu ra (`max_tokens=1200`) và dùng Haiku cho Goal NLP. Chọn model cho Agent Orchestrator theo kết quả Golden Set.
 3. **Tuân thủ Thể lệ ([the-le-cuoc-thi.pdf](../the-le-cuoc-thi.pdf)):**
    - **Điều 12 & 28:** Ghi rõ mục *"Tài sản có sẵn & Công cụ sử dụng"* trong `README.md` (`Fintech-Sandbox-API`, `voice-pay-mvp`, `vnstock`, Next.js, Recharts, Amazon Bedrock / Gemini).
    - **Điều 10:** Giữ nguyên trạng thái Live URL và mã nguồn sau 23:59:59 ngày 03/12/2026 để Ban Giám khảo chấm điểm.

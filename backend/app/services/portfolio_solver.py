@@ -8,6 +8,7 @@ from fractions import Fraction
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.planner import (
+    SimulationBasis, GoalFundingBasis,
     CashflowAnalyzeResponse,
     CutLeaksOption,
     ExtendHorizonOption,
@@ -71,6 +72,13 @@ class GoalSchedule:
     required: int
     initial: int
     allocations: dict[ProductId, int] | None = None
+
+
+@dataclass(frozen=True)
+class AcceleratedHorizon:
+    months: int
+    extra_monthly_vnd: int
+    baseline_monthly_vnd: int
 
 
 class PortfolioSolver:
@@ -326,6 +334,43 @@ class PortfolioSolver:
             return None
         return contributions
 
+    def estimate_accelerated_horizon(
+        self, cashflow: CashflowAnalyzeResponse, goals: list[SolverGoal],
+        goal_id: str, extra_monthly_vnd: int, risk_level: int, skip_ef: bool = False,
+        budget_override_vnd: int | None = None,
+    ) -> AcceleratedHorizon:
+        extra = require_vnd(extra_monthly_vnd, positive=True)
+        if extra > cashflow.expense_var_avg_vnd:
+            raise ValueError("Spending cut exceeds variable spending")
+        simulation, contributions = self.solve_with_details(
+            cashflow, goals, risk_level, skip_ef, budget_override_vnd,
+        )
+        selected = next((g for g in goals if g.goal_id == goal_id), None)
+        if selected is None:
+            raise ValueError("Unknown goal")
+        monthly = contributions[goal_id] + extra
+        for months in range(1, selected.horizon_months + 1):
+            proposed = selected.model_copy(update={"horizon_months": months})
+            weights = self._weights(months, simulation.effective_risk_level,
+                                    simulation.risk_cap_reason is not None)
+            required = self._required(proposed, weights)
+            if required > monthly:
+                continue
+            updated = [proposed if g.goal_id == goal_id else g for g in goals]
+            scenario = cashflow.model_copy(update={
+                "safe_surplus_vnd": cashflow.safe_surplus_vnd + extra,
+                "expense_var_avg_vnd": cashflow.expense_var_avg_vnd - extra,
+            })
+            _, actual = self.solve_with_details(
+                scenario, updated, risk_level, skip_ef, budget_override_vnd,
+            )
+            if actual[goal_id] >= required:
+                return AcceleratedHorizon(
+                    months=months, extra_monthly_vnd=extra,
+                    baseline_monthly_vnd=contributions[goal_id],
+                )
+        raise ValueError("This spending cut is insufficient for the current target")
+
     def solve(
         self,
         cashflow: CashflowAnalyzeResponse,
@@ -444,6 +489,14 @@ class PortfolioSolver:
             feasibility=FeasibilityResult(status=status, gap_vnd=gap, options=options),
             allocations_by_product=products,
             projection_series=self._projection(schedules),
+        )
+        simulation._basis = SimulationBasis(
+            policy_version=self.policy.version,
+            rounding_unit_vnd=self.policy.cashflow.rounding_unit_vnd,
+            goals=tuple(GoalFundingBasis(
+                goal=s.goal, required_vnd=s.required, planned_vnd=contributions[s.goal.goal_id],
+                planned_annual_rate=self._rate(s.allocations) if s.allocations else None,
+            ) for s in schedules),
         )
         return simulation, contributions
 

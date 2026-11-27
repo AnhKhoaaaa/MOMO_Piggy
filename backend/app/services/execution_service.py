@@ -17,6 +17,7 @@ from app.schemas.planner import (
     SimulationResult,
     SolverGoal,
 )
+from app.services.grounding_validator import ground_explanation
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import (
@@ -34,6 +35,9 @@ from app.services.sandbox_adapter import SandboxAdapter
 class ExecutionService:
     def __init__(self, db: Session):
         self.db, self.adapter, self.policy = db, SandboxAdapter(db), load_policy()
+
+    def validate_explanation(self, candidate: str, simulation: SimulationResult) -> str:
+        return ground_explanation(candidate, simulation, self.policy).text
 
     def _plan(self, session_id: str, plan_id: str) -> FinancialPlan:
         plan = self.db.scalar(

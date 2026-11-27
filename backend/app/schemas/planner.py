@@ -1,8 +1,10 @@
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictInt, field_validator, model_validator
 
 
 Vnd = Annotated[StrictInt, Field(ge=0)]
@@ -96,7 +98,19 @@ class UncategorizedReviewItem(PlannerModel):
     suggested_options: list[CashflowCategory | Literal["ONE_OFF"]] = Field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class CashflowBasis:
+    """Internal inputs used to calculate safe surplus."""
+
+    source: str
+    variable_expenses_vnd: int
+    additional_expenses_vnd: int
+    rounding_unit_vnd: int
+    history_months: int | None = None
+
+
 class CashflowAnalyzeResponse(PlannerModel):
+    _basis: CashflowBasis | None = PrivateAttr(default=None)
     session_id: Identifier
     income_stable_vnd: Vnd
     expense_fixed_vnd: Vnd
@@ -139,6 +153,7 @@ class GoalExtractionResult(PlannerModel):
         "ASK_PRODUCT_QA",
         "OUT_OF_SCOPE_STOCK_PICK",
         "OUT_OF_SCOPE_RETURN_GUARANTEE",
+        "OUT_OF_SCOPE_UNRELATED",
     ]
     goals: list[ExtractedGoal] = Field(default_factory=list)
     risk_hint: RiskLevel | None = None
@@ -203,7 +218,23 @@ class ProjectionPoint(PlannerModel):
     pessimistic_vnd: Vnd
 
 
+@dataclass(frozen=True)
+class GoalFundingBasis:
+    goal: SolverGoal
+    required_vnd: int
+    planned_vnd: int
+    planned_annual_rate: Decimal | None
+
+
+@dataclass(frozen=True)
+class SimulationBasis:
+    policy_version: str
+    rounding_unit_vnd: int
+    goals: tuple[GoalFundingBasis, ...]
+
+
 class SimulationResult(PlannerModel):
+    _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
     risk_cap_reason: str | None = None
     total_monthly_required_vnd: Vnd
@@ -250,9 +281,34 @@ class PlanPreviewResponse(SimulationResult):
     ai_explanation: str = ""
 
 
+class AnswerSource(PlannerModel):
+    title: str
+    location: str
+    checked_on: date
+    effective_on: date | None = None
+
+
+class BudgetQuote(PlannerModel):
+    amount_vnd: PositiveVnd
+    description: str = Field(min_length=1)
+    source: AnswerSource
+
+
+class BudgetRange(PlannerModel):
+    low: BudgetQuote
+    high: BudgetQuote
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        if self.low.amount_vnd >= self.high.amount_vnd:
+            raise ValueError("Expected two distinct prices in increasing order")
+        return self
+
+
 class ClarificationResponse(PlannerModel):
     status: Literal["NEEDS_CLARIFICATION"]
     clarification_id: Identifier
+    budget_range: BudgetRange | None = None
     clarification_question: str = Field(min_length=1)
     quick_options: list[str] = Field(default_factory=list)
 
@@ -262,13 +318,20 @@ class UnavailablePlanResponse(PlannerModel):
     ai_explanation: str = Field(min_length=1)
 
 
+class ProductQAResponse(PlannerModel):
+    status: Literal["PRODUCT_QA"]
+    ai_explanation: str = Field(min_length=1)
+    sources: list[AnswerSource] = Field(min_length=1)
+
+
 PlanGenerateResponse = Annotated[
-    ReadyPlanResponse | PlanPreviewResponse | ClarificationResponse | UnavailablePlanResponse,
+    ReadyPlanResponse | PlanPreviewResponse | ClarificationResponse | UnavailablePlanResponse | ProductQAResponse,
     Field(discriminator="status"),
 ]
 
 
 class PendingClarification(ClarificationResponse):
+    _budget_lookup_attempted: bool = PrivateAttr(default=False)
     original_request: PlanGenerateRequest
     extraction: GoalExtractionResult
 

@@ -22,6 +22,14 @@
 <label><input type="checkbox" id="skipEf"> Tạm chưa trích quỹ khẩn cấp kỳ đầu (vẫn giữ trần rủi ro an toàn)</label>
 <label for="budget">Mức dự định góp thử nghiệm: <output id="budgetValue">0 VND</output></label><input id="budget" type="range" min="0" max="0" step="10000" value="0">
 <button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><div class="metrics" id="plan"></div></section>
+<section class="panel wide">
+<h2>Yêu cầu bằng tiếng Việt</h2>
+<label for="agentText">Mục tiêu hoặc thay đổi bạn muốn thử</label>
+<textarea id="agentText" rows="3">Tôi muốn mua xe 45 củ trong 12 tháng</textarea>
+<button id="agentGenerate">Gửi yêu cầu</button>
+<button id="agentApply" class="secondary">Xác nhận lưu thay đổi</button>
+<div id="agentReply" class="metrics" aria-live="polite"></div>
+</section>
 <section class="panel wide"><h2>Lộ trình tích lũy &amp; đối chiếu gốc – lãi</h2>
 <div id="summary" class="summary-grid"></div>
 <div class="chart-wrap"><canvas id="chart" width="1000" height="280" aria-label="Biểu đồ tiền gốc, giá trị ước tính và kịch bản bất lợi" role="img"></canvas><div id="chartTooltip" class="tooltip" hidden></div></div>
@@ -52,7 +60,7 @@ const PLAN_STATUS_LABELS = {
   DRAFT: 'Bản nháp',
   EXECUTED: 'Đã góp kỳ đầu trên ví mô phỏng',
 };
-let session = localStorage.getItem('piggy-core-session') || crypto.randomUUID(), active = null, simulation = null, savedGoals = [], generation = 0;
+let session = localStorage.getItem('piggy-core-session') || crypto.randomUUID(), active = null, simulation = null, savedGoals = [], generation = 0, pendingClarification = null;
 let draft = null; try { draft = JSON.parse(localStorage.getItem('piggy-core-draft:' + session)); } catch {}
 $('session').value = session; localStorage.setItem('piggy-core-session', session);
 const prefix = () => '/api/v1/planner/sessions/' + encodeURIComponent(session);
@@ -95,11 +103,12 @@ function resetSessionState(noteText) {
   session = crypto.randomUUID();
   localStorage.setItem('piggy-core-session', session);
   $('session').value = session;
-  active = null; savedGoals = []; clearDraft(); simulation = null;
+  active = null; savedGoals = []; clearDraft(); simulation = null; pendingClarification = null;
   $('summary').innerHTML = ''; $('milestones').innerHTML = '';
   draw();
   $('wallet').textContent = 'Phiên mới. Hãy bấm “Phân tích thu chi” để bắt đầu.';
   $('cashflow').textContent = ''; $('plan').textContent = ''; $('trace').textContent = '';
+  if ($('agentReply')) $('agentReply').textContent = '';
   $('budget').max = '0'; $('budget').value = '0'; $('budgetValue').textContent = money(0);
   notify(noteText);
 }
@@ -303,10 +312,81 @@ action('simulate', async () => {
   notify(c.agent_alert);
 });
 $('persona').onchange = () => {
-  if ($('cashflow').textContent && !$('manual').checked) {
+  if (($('cashflow').textContent || pendingClarification) && !$('manual').checked) {
     resetSessionState('Đã tạo phiên mới cho hồ sơ vừa chọn — bấm “Phân tích thu chi” để tính.');
   }
 };
 $('manual').onchange = () => { $('manualFields').hidden = !$('manual').checked; }; let timer; $('budget').oninput = () => { $('budgetValue').textContent = money(Number($('budget').value)); clearTimeout(timer); timer = setTimeout(() => { if (!busy && Number($('budget').max)) solve(true).catch(e => notify(e.message, true)); }, 300); };
 addGoal({ title: 'Mua laptop mới', target_amount_vnd: 20000000, horizon_months: 12 }); refresh().catch(() => {});
+
+function renderSources(sources, numbered = false) {
+    for (const [i, source] of sources.entries()) {
+        const line = document.createElement('div');
+        const label = (numbered ? '[' + (i + 1) + '] ' : '') + source.title + ' · Kiểm tra nguồn ' + source.checked_on;
+        if (source.location.startsWith('https://')) {
+            const link = document.createElement('a');
+            link.href = source.location;
+            link.textContent = label;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            line.append(link);
+        } else {
+            line.textContent = label + ' · ' + source.location;
+        }
+        $('agentReply').append(line);
+    }
+}
+
+async function generateNaturalPlan(applyChanges) {
+    const text = $('agentText').value.trim();
+    if (!text) throw Error('Vui lòng nhập yêu cầu.');
+    notify('Đang xử lý yêu cầu bằng AI, vui lòng chờ.');
+    const request = {
+        raw_text: text,
+        risk_level: Number($('risk').value),
+        skip_emergency_fund: $('skipEf').checked,
+        clarification_id: pendingClarification,
+    };
+    const result = await api('/plan/generate?apply_changes=' + applyChanges, request);
+    if (result.status === 'NEEDS_CLARIFICATION') {
+        pendingClarification = result.clarification_id;
+        $('agentReply').textContent = result.clarification_question +
+            '\n' + result.quick_options.join(' · ');
+        if (result.budget_range) {
+            $('agentReply').textContent = result.clarification_question;
+            renderSources([result.budget_range.low.source, result.budget_range.high.source], true);
+            for (const option of result.quick_options) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = option;
+                button.onclick = () => {
+                    $('agentText').value = option === 'Nhập số tiền khác' ? '' : option;
+                    $('agentText').focus();
+                };
+                $('agentReply').append(button);
+            }
+        }
+        $('agentText').value = '';
+        notify('Nhập câu trả lời vào ô yêu cầu rồi bấm Gửi yêu cầu.');
+        return;
+    }
+    pendingClarification = null;
+    $('agentReply').textContent = result.ai_explanation || result.status;
+    renderSources(result.sources || []);
+    if (result.status === 'READY') {
+        clearDraft();
+        savedGoals = [];
+        localStorage.removeItem('piggy-core-goals:' + session);
+        await refresh();
+        notify('Đã lưu kế hoạch. Có thể chuẩn bị lệnh góp để kiểm thử.');
+    } else if (result.status === 'PREVIEW') {
+        renderPlan(result);
+        notify('Đây là bản xem thử. Bấm Xác nhận lưu thay đổi để lưu phiên bản mới.');
+    } else {
+        notify('Đã trả lời yêu cầu.');
+    }
+}
+
+action('agentGenerate', () => generateNaturalPlan(false));
+action('agentApply', () => generateNaturalPlan(true));
 </script></body></html>

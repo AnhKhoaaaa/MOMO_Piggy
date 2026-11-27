@@ -1,6 +1,6 @@
 """Interfaces implemented by Core Backend and consumed by the planner agent."""
 
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from app.schemas.planner import (
     AgentMemoryContext,
@@ -18,6 +18,11 @@ from app.schemas.planner import (
     SimulationResult,
     SolverGoal,
 )
+
+
+if TYPE_CHECKING:
+    from app.services.portfolio_solver import AcceleratedHorizon
+    from app.services.policy_loader import PlannerPolicy
 
 
 class CashflowNotConfiguredError(Exception):
@@ -39,6 +44,13 @@ class CashflowService(Protocol):
 
 
 class PortfolioSolver(Protocol):
+    policy: "PlannerPolicy"
+
+    def solve_with_details(
+        self, cashflow: CashflowAnalyzeResponse, goals: list[SolverGoal],
+        risk_level: int, skip_ef: bool = False, budget_override_vnd: int | None = None,
+    ) -> tuple[SimulationResult, dict[str, int]]: ...
+
     def solve(
         self,
         cashflow: CashflowAnalyzeResponse,
@@ -47,6 +59,13 @@ class PortfolioSolver(Protocol):
         skip_ef: bool = False,
         budget_override_vnd: int | None = None,
     ) -> SimulationResult: ...
+
+    def estimate_accelerated_horizon(
+        self, cashflow: CashflowAnalyzeResponse, goals: list[SolverGoal],
+        goal_id: str, extra_monthly_vnd: int, risk_level: int,
+        skip_ef: bool = False, budget_override_vnd: int | None = None,
+    ) -> "AcceleratedHorizon": ...
+
 
 
 class PlannerMemoryStore(Protocol):
@@ -60,6 +79,7 @@ class PlannerMemoryStore(Protocol):
         goals: list[SolverGoal],
         simulation: SimulationResult,
         change_reason: str | None = None,
+        risk_level_input: int | None = None,
     ) -> PlanMemoryContext:
         """Raise PlanVersionConflictError if the active plan differs from the expected plan."""
         ...
