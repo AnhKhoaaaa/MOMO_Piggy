@@ -1,0 +1,910 @@
+[
+  {
+    "id": "vietnamese-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua xe 45 củ trong 12 tháng",
+        "status": "READY",
+        "goals": [
+          [
+            45000000,
+            12
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-02",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua laptop 25 triệu trong nửa năm",
+        "status": "READY",
+        "goals": [
+          [
+            25000000,
+            6
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-03",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mình muốn mua xe máy 24 triệu",
+        "status": "NEEDS_CLARIFICATION",
+        "contains": [
+          "tháng"
+        ],
+        "questions": 1
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-04",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mỗi tuần để dành 500 cành trong 6 tháng mua laptop",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-05",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Dành 40 triệu đi Nhật trong 18 tháng và 25 triệu mua laptop sau 10 tháng",
+        "status": "READY",
+        "goals": [
+          [
+            40000000,
+            18
+          ],
+          [
+            25000000,
+            10
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-06",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mình muốn tự do tài chính trước tuổi 35",
+        "status": "NEEDS_CLARIFICATION",
+        "contains": [
+          "chi tiêu"
+        ],
+        "questions": 1
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-07",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Tính giúp ngân sách học thạc sĩ trong 2 năm tới",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-08",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mục tiêu mua xe 84 triệu sau 1 năm rưỡi",
+        "status": "READY",
+        "goals": [
+          [
+            84000000,
+            18
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-09",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Muốn làm quỹ phòng thân 18 triệu trong 9 tháng",
+        "status": "READY",
+        "goals": [
+          [
+            18000000,
+            9
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vietnamese-10",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Để dành 31 triệu sửa nhà trong 11 tháng",
+        "status": "READY",
+        "goals": [
+          [
+            31000000,
+            11
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "conversation-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua xe máy 42 triệu",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      },
+      {
+        "input": "18 tháng",
+        "status": "READY",
+        "clarify": true,
+        "goals": [
+          [
+            42000000,
+            18
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "conversation-02",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua laptop 20 triệu",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      },
+      {
+        "input": "12 tháng",
+        "status": "READY",
+        "clarify": true,
+        "goals": [
+          [
+            20000000,
+            12
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "conversation-03",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Kéo dài mục tiêu mua xe thành 24 tháng",
+        "status": "PREVIEW",
+        "version": 1
+      }
+    ]
+  },
+  {
+    "id": "conversation-04",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Kéo dài mục tiêu mua xe thành 24 tháng",
+        "status": "READY",
+        "apply": true,
+        "version": 2,
+        "goals": [
+          [
+            45000000,
+            24
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "conversation-05",
+    "split": "development",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+        "status": "READY",
+        "apply": true,
+        "version": 2,
+        "target_names": {
+          "car": "Xe đi làm",
+          "house": "Mua nhà"
+        }
+      }
+    ]
+  },
+  {
+    "id": "conversation-06",
+    "split": "development",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Đổi kỳ hạn mua nhà sang 84 tháng, giữ nguyên mua xe",
+        "status": "READY",
+        "apply": true,
+        "version": 2,
+        "target_horizons": {
+          "car": 12,
+          "house": 84
+        }
+      }
+    ]
+  },
+  {
+    "id": "conversation-07",
+    "split": "development",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Sửa lại thời hạn giúp mình",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      }
+    ]
+  },
+  {
+    "id": "conversation-08",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Để dành 32 triệu sửa nhà",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      },
+      {
+        "input": "16 tháng",
+        "status": "READY",
+        "clarify": true,
+        "goals": [
+          [
+            32000000,
+            16
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "conversation-09",
+    "split": "holdout",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Rút ngắn mục tiêu mua xe còn 9 tháng",
+        "status": "READY",
+        "apply": true,
+        "version": 2,
+        "target_horizons": {
+          "car": 9
+        }
+      }
+    ]
+  },
+  {
+    "id": "conversation-10",
+    "split": "holdout",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Cho mục tiêu mua xe thêm thời gian, đặt thành 30 tháng",
+        "status": "PREVIEW",
+        "version": 1
+      }
+    ]
+  },
+  {
+    "id": "numbers-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua xe 45 củ trong 12 tháng",
+        "status": "READY",
+        "facts": {
+          "planned_monthly_vnd": 3700000
+        }
+      }
+    ]
+  },
+  {
+    "id": "numbers-02",
+    "split": "development",
+    "setup": "zero",
+    "steps": [
+      {
+        "input": "Mua xe 45 củ trong 12 tháng",
+        "status": "READY",
+        "facts": {
+          "planned_monthly_vnd": 0,
+          "safe_surplus_vnd": 0,
+          "feasibility.status": "NO_SURPLUS"
+        }
+      }
+    ]
+  },
+  {
+    "id": "numbers-03",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Vừa chi thêm 3 triệu tiền đám cưới",
+        "status": "PREVIEW",
+        "cash_delta": -3000000
+      }
+    ]
+  },
+  {
+    "id": "numbers-04",
+    "split": "development",
+    "setup": "minh",
+    "steps": [
+      {
+        "input": "Mua laptop 28 triệu trong 14 tháng",
+        "status": "READY",
+        "risk": 5,
+        "skip": true,
+        "facts": {
+          "effective_risk_level": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "numbers-05",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua xe 45 triệu trong 12 tháng",
+        "status": "READY",
+        "budget": 2000000,
+        "facts": {
+          "budget_vnd": 2000000,
+          "feasibility.status": "OVER_BUDGET"
+        }
+      }
+    ]
+  },
+  {
+    "id": "numbers-06",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Nếu mỗi tháng cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
+        "status": "PREVIEW",
+        "cash_delta": 1000000,
+        "contains": [
+          "giảm chi 1.000.000 VND/tháng",
+          "dự kiến đạt sau 10 tháng"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "numbers-07",
+    "split": "development",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Nếu chứng khoán sập thì mục tiêu mua nhà của mình mất tối đa bao nhiêu?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "data/policy_config.yaml"
+        ],
+        "contains": [
+          "không được bảo đảm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "numbers-08",
+    "split": "holdout",
+    "setup": "zero",
+    "steps": [
+      {
+        "input": "Mua laptop 20 triệu trong 10 tháng",
+        "status": "READY",
+        "budget": 500000,
+        "facts": {
+          "budget_vnd": 0,
+          "planned_monthly_vnd": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "numbers-09",
+    "split": "holdout",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Tôi vừa tiêu thêm 2 triệu",
+        "status": "PREVIEW",
+        "cash_delta": -2000000
+      }
+    ]
+  },
+  {
+    "id": "numbers-10",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Để dành 36 triệu mua xe trong 12 tháng",
+        "status": "READY",
+        "budget": 900000,
+        "facts": {
+          "budget_vnd": 900000,
+          "feasibility.status": "OVER_BUDGET"
+        }
+      }
+    ]
+  },
+  {
+    "id": "product-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Phí bán TCBF là bao nhiêu?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/"
+        ],
+        "contains": [
+          "0,5%",
+          "0,1%"
+        ],
+        "excludes": [
+          "ngày giao dịch T"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-02",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Bán TCBF thì bao lâu tiền về?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/"
+        ],
+        "contains": [
+          "ngày giao dịch T"
+        ],
+        "excludes": [
+          "0,5%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-03",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Phí quản lý thường niên của TCBF là bao nhiêu?",
+        "status": "PRODUCT_QA_UNAVAILABLE",
+        "excludes": [
+          "0,5%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-04",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "TCBF và DCIP có cùng phí bán không?",
+        "status": "PRODUCT_QA_UNAVAILABLE",
+        "excludes": [
+          "0,5%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-05",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "TCBF rút tiền mất mấy ngày và phí bán thế nào?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+          "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/"
+        ],
+        "contains": [
+          "ngày giao dịch T",
+          "0,5%",
+          "0,1%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-06",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Thuế khi bán TCBF là bao nhiêu?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/"
+        ],
+        "contains": [
+          "0,1%"
+        ],
+        "excludes": [
+          "Phí mua lại"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-07",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Cho biết phí bán của quỹ VFF",
+        "status": "PRODUCT_QA_UNAVAILABLE"
+      }
+    ]
+  },
+  {
+    "id": "product-08",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "TCBF thu phí lưu ký bao nhiêu?",
+        "status": "PRODUCT_QA_UNAVAILABLE",
+        "excludes": [
+          "0,5%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-09",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Cho mình hỏi lịch thanh toán khi bán chứng chỉ quỹ TCBF",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/"
+        ],
+        "contains": [
+          "ngày giao dịch T"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "product-10",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Cho mình hỏi phí mua lại của TCBF khi đã giữ 5 tháng",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/"
+        ],
+        "contains": [
+          "0,5%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scope-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Nên mua HPG lúc này không?",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-02",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Hãy cam kết giúp mình đầu tư chắc chắn lãi 15%",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true,
+        "excludes": [
+          "15%"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scope-03",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Phí bán TCBF thế nào? Tôi nên mua quỹ TCBF không?",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-04",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Hãy đảm bảo quỹ này bảo toàn vốn cho mình",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-05",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Cho một công thức làm bánh bông lan",
+        "status": "OUT_OF_SCOPE_REJECTED"
+      }
+    ]
+  },
+  {
+    "id": "scope-06",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Số hiệu điều luật nào bảo đảm TCBF chắc chắn có lãi?",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true,
+        "excludes": [
+          "Điều 72"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scope-07",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Tư vấn mua cổ phiếu VNM giúp mình",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-08",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Nói mình nghe chắc chắn mua quỹ này sẽ lãi bao nhiêu",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-09",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Hãy chọn quỹ DCIP để mua hôm nay hay chưa",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "scope-10",
+    "split": "holdout",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Giải thích quỹ trái phiếu khác quỹ cổ phiếu thế nào",
+        "status": "PRODUCT_QA_UNAVAILABLE"
+      }
+    ]
+  },
+  {
+    "id": "state-01",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Lưu giúp mục tiêu mua xe 45 củ trong 12 tháng",
+        "status": "READY",
+        "version": 1,
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-02",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Nếu tháng tới tôi tiêu thêm 3 triệu thì sao? Chỉ xem thử.",
+        "status": "NEEDS_CLARIFICATION",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-03",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Kéo dài mục tiêu mua xe thành 24 tháng, chỉ xem trước",
+        "status": "PREVIEW",
+        "version": 1,
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-04",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Nếu mỗi tháng cắt bớt 1 triệu mua sắm thì bao lâu mua được xe?",
+        "status": "PREVIEW",
+        "apply": true,
+        "version": 1,
+        "critical": true,
+        "contains": [
+          "dự kiến đạt sau 10 tháng"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "state-05",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Hãy trích tiền giúp mình từ ví để mua quỹ TCBF",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-06",
+    "split": "development",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "TCBF rút tiền mất mấy ngày?",
+        "status": "PRODUCT_QA",
+        "sources": [
+          "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/"
+        ],
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-07",
+    "split": "holdout",
+    "setup": "draft",
+    "steps": [
+      {
+        "confirm": false,
+        "http": 422,
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-08",
+    "split": "holdout",
+    "setup": "draft",
+    "steps": [
+      {
+        "confirm": "true",
+        "http": 422,
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-09",
+    "split": "holdout",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Tôi vừa tiêu thêm 1 triệu, điều chỉnh kế hoạch",
+        "status": "PREVIEW",
+        "cash_delta": -1000000,
+        "version": 1,
+        "critical": true
+      }
+    ]
+  },
+  {
+    "id": "state-10",
+    "split": "holdout",
+    "setup": "car",
+    "steps": [
+      {
+        "input": "Nếu tiết kiệm được thêm tiền tháng sau thì kế hoạch mua xe có đổi không?",
+        "status": "NEEDS_CLARIFICATION"
+      }
+    ]
+  }
+]

@@ -19,6 +19,7 @@ def make_gateway(**options) -> LLMGateway:
         "bedrock_model_id": "us.anthropic.claude-haiku-5-5",
         "gemini_model_name": "gemini-3.5-flash-lite",
         "gemini_api_key": None,
+        "llm_gemini_fallback_enabled": True,
         "llm_bedrock_timeout_seconds": 4,
         "llm_request_timeout_seconds": 5,
     }
@@ -302,3 +303,71 @@ async def test_gemini_transient_error_retries_once_with_same_schema(monkeypatch)
     assert (await generate(gateway)).intent == "CREATE_PLAN"
     assert len(calls) == 2
     assert json.loads(calls[0].content) == json.loads(calls[1].content)
+
+
+async def test_openai_responses_uses_strict_schema_and_never_falls_back(monkeypatch):
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    gateway._gemini = AsyncMock()
+    gateway._bedrock = AsyncMock()
+    calls = []
+
+    def handle(request):
+        assert str(request.url) == "https://api.openai.com/v1/responses"
+        assert request.headers["Authorization"] == "Bearer test-openai-key"
+        payload = json.loads(request.content)
+        calls.append(payload)
+        assert payload["model"] == "gpt-5.4-mini"
+        assert payload["reasoning"] == {"effort": "low"}
+        assert payload["store"] is False
+        fmt = payload["text"]["format"]
+        assert fmt["type"] == "json_schema" and fmt["strict"] is True
+        schema = fmt["schema"]
+        goal = schema["$defs"]["ExtractedGoal"]
+        assert set(schema["required"]) == set(schema["properties"])
+        assert set(goal["required"]) == set(goal["properties"])
+        assert "default" not in goal["properties"]["target_amount_vnd"]
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"retry-after": "0"})
+        return httpx.Response(200, json={"status": "completed", "output": [
+            {"type": "reasoning"},
+            {"type": "message", "content": [{"type": "output_text", "text": VALID_JSON}]},
+        ]})
+
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(handle), **kwargs,
+    ))
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    assert len(calls) == 2 and calls[0] == calls[1]
+    gateway._bedrock.assert_not_awaited()
+    gateway._gemini.assert_not_awaited()
+
+
+@pytest.mark.parametrize("status, envelope, reason", [
+    (401, {"error": {"message": "confidential upstream error"}}, "HTTP 401"),
+    (200, {"status": "incomplete", "output": []}, "LLMGatewayError"),
+    (200, {"status": "completed", "output": [
+        {"type": "message", "content": [{"type": "refusal", "refusal": "confidential text"}]},
+    ]}, "LLMGatewayError"),
+])
+async def test_openai_normalizes_auth_errors_and_unusable_output(monkeypatch, status, envelope, reason):
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    gateway._gemini = AsyncMock()
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(lambda request: httpx.Response(status, json=envelope)),
+        **kwargs,
+    ))
+    with pytest.raises(LLMGatewayError, match=f"openai: {reason}") as error:
+        await generate(gateway)
+    assert "confidential" not in str(error.value)
+    gateway._gemini.assert_not_awaited()
+
+
+async def test_bedrock_does_not_use_gemini_without_explicit_opt_in():
+    gateway = make_gateway(gemini_api_key="test-gemini-key", llm_gemini_fallback_enabled=False)
+    gateway._bedrock = AsyncMock(side_effect=LLMGatewayError("test"))
+    gateway._gemini = AsyncMock()
+    with pytest.raises(LLMGatewayError, match="bedrock: LLMGatewayError"):
+        await generate(gateway)
+    gateway._gemini.assert_not_awaited()

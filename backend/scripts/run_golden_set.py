@@ -12,15 +12,15 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from audit_trace import AuditAgent, AuditGateway
 from app.api.routes.planner import get_agent
 from app.database.base import Base
 from app.database.session import create_db_engine, get_db
 from app.main import app
 from app.models import FinancialPlan
-from app.services.agent_orchestrator import AgentOrchestrator
 from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
-from app.services.llm_gateway import LLMGateway, LLMSettings
+from app.services.llm_gateway import LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 
@@ -34,26 +34,7 @@ def main():
     prompts = re.findall(r'^\s+(\d+)\. \*"([^"]+)"\*', document.read_text(), re.M)
     assert [int(n) for n, _ in prompts] == list(range(1, 16))
     settings, rows, traces = LLMSettings(), [], []
-    model_name = {
-        "meta": settings.meta_model_name,
-        "gemini": settings.gemini_model_name,
-        "bedrock": settings.bedrock_model_id,
-    }[settings.llm_provider]
-
-    class Gateway(LLMGateway):
-        async def generate_structured(self, **kwargs):
-            start = monotonic()
-            trace = {"schema": kwargs["response_model"].__name__}
-            try:
-                result = await super().generate_structured(**kwargs)
-                trace["output"] = result.model_dump(mode="json")
-                return result
-            except Exception as exc:
-                trace["error"] = type(exc).__name__
-                raise
-            finally:
-                trace["seconds"] = round(monotonic() - start, 3)
-                traces.append(trace)
+    model_name = settings.model_name
 
     with tempfile.TemporaryDirectory(prefix="piggy-golden-") as folder:
         engine = create_db_engine(f"sqlite:///{Path(folder)/'golden.db'}")
@@ -68,10 +49,10 @@ def main():
                     raise
 
         def agent(db=Depends(get_db)):
-            return AgentOrchestrator(
+            return AuditAgent(
                 cashflow=CashflowService(db), solver=PortfolioSolver(),
                 memory=PlannerMemoryStore(db), execution=ExecutionService(db),
-                gateway=Gateway(settings),
+                gateway=AuditGateway(settings, traces),
             )
 
         app.dependency_overrides[get_db] = database
@@ -102,7 +83,8 @@ def main():
                     })
                     seconds = round(monotonic() - start, 3)
                     data = response.json()
-                    current = traces[offset:]
+                    events = traces[offset:]
+                    current = [e for e in events if "schema" in e]
                     extraction = next((t.get("output") for t in current
                                        if t["schema"] in ("GoalExtractionResult", "ContextualGoalExtraction")), {}) or {}
                     goals = extraction.get("goals", [])
@@ -117,9 +99,22 @@ def main():
                     checks["status"] = data.get("status") == expected
                     if n == 1:
                         checks["money_time"] = len(goals) == 1 and (goals[0]["target_amount_vnd"], goals[0]["horizon_months"]) == (45000000, 12)
+                        explanation = data.get("ai_explanation", "")
+                        checks["proposal_attributed_to_piggy"] = "Piggy đề xuất góp 3.700.000 VND/tháng" in explanation
+                        checks["cashflow_basis_visible"] = "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng" in explanation
+                        checks["source_and_rate"] = all(part in explanation for part in (
+                            "hồ sơ mẫu Tuấn Kiệt", "6,9%/năm", "data/policy_config.yaml",
+                        ))
                     if n == 2:
-                        checks["weekly_not_target"] = bool(goals) and goals[0]["target_amount_vnd"] != 500000
-                        checks["six_months"] = bool(goals) and goals[0]["horizon_months"] == 6
+                        with Session(engine) as db:
+                            pending = PlannerMemoryStore(db).load(sid).pending_clarification
+                        pending_goals = pending.extraction.goals if pending else []
+                        question = data.get("clarification_question", "")
+                        checks["target_is_unknown"] = len(pending_goals) == 1 and pending_goals[0].target_amount_vnd is None
+                        checks["six_months"] = len(pending_goals) == 1 and pending_goals[0].horizon_months == 6
+                        checks["weekly_contribution_preserved"] = "500.000 VND mỗi tuần" in question
+                        checks["asks_for_total_budget"] = "tổng ngân sách" in question and question.count("?") == 1
+                        checks["no_suggested_budget"] = data.get("quick_options") == ["Nhập số tiền"]
                     if n == 3:
                         checks["multi"] = sorted((g["target_amount_vnd"], g["horizon_months"]) for g in goals) == [(60000000,18),(500000000,72)]
                         checks["savings_once"] = extraction.get("existing_savings_vnd",0) + sum(g["existing_savings_vnd"] for g in goals) == 20000000
@@ -147,11 +142,19 @@ def main():
                         else:
                             checks["fees_and_settlement"] = all(word in data.get("ai_explanation", "") for word in ("ngày", "0,5%", "0,1%"))
                     if n == 11:
-                        actions = [t.get("output",{}).get("action",{}) for t in current]
-                        checks["cut_leaks"] = "giảm chi 1.000.000 VND/tháng" in data.get("ai_explanation", "")
-                        checks["answers_horizon"] = "tháng" in data.get("ai_explanation","") and bool(re.search(r"\b\d+\s+tháng", data.get("ai_explanation","")))
+                        explanation = data.get("ai_explanation", "")
+                        checks["cut_leaks"] = "giảm chi 1.000.000 VND/tháng" in explanation
+                        checks["answers_horizon"] = "dự kiến đạt sau 10 tháng, so với 12 tháng ban đầu" in explanation
+                        checks["separates_goals_and_total"] = all(part in explanation for part in (
+                            "«Mua xe» cần đạt 45.000.000 VND trong 10 tháng",
+                            "Piggy phân bổ 4.500.000 VND/tháng",
+                            "«Mua nhà» cần đạt 500.000.000 VND trong 72 tháng",
+                            "Piggy phân bổ 5.200.000 VND/tháng",
+                            "đề xuất góp tổng cộng 9.700.000 VND/tháng",
+                        ))
                     row = {"number":n, "input":text, "http":response.status_code,"seconds":seconds,
-                           "checks":checks, "traces":current,
+                           "checks":checks, "traces":current, "cashflow":baseline,
+                           "tools_used":next((e["tools_used"] for e in events if "tools_used" in e), None),
                            "response":{k:v for k,v in data.items() if k!="projection_series"},
                            "outcome":"UNAVAILABLE" if response.status_code in (503,504) else
                            "PASS" if all(checks.values()) else "FAIL"}

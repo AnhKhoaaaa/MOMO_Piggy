@@ -86,6 +86,7 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         assert api_client.post(path, json={"draft_id": draft["draft_id"], "confirm": True}).json() == receipt.json()
         state = api_client.get(base + "/state").json()
         assert before - state["wallet_balance_vnd"] == draft["total_vnd"]
+        assert state["active_plan"]["progress_ratio"] == pytest.approx(draft["total_vnd"] / 45_000_000)
         db.expire_all()
         assert db.get(FinancialPlan, original.id).goals_json == goals_v1
         assert not db.get(FinancialPlan, original.id).is_active
@@ -150,9 +151,33 @@ def test_http_never_returns_a_fabricated_numeric_explanation(
         simulation = SimulationResult.model_validate({
             k: v for k, v in body.items() if k not in {"status", "plan_id", "ai_explanation"}
         })
-        assert body["ai_explanation"] == solver_explanation(simulation)
+        summary, basis = body["ai_explanation"].split("\n\n", 1)
+        assert summary == solver_explanation(simulation)
+        assert "hồ sơ mẫu Tuấn Kiệt" in basis
+        assert "data/policy_config.yaml" in basis
     finally:
         app.dependency_overrides.pop(get_agent, None)
+
+
+def test_manual_cashflow_explanation_names_the_source(api_client):
+    base = "/api/v1/planner/sessions/http-manual-basis"
+    api_client.post(base + "/cashflow/analyze", json={
+        "consent_granted": False,
+        "manual_cashflow": {
+            "income_stable_vnd": 12_000_000,
+            "expense_fixed_vnd": 4_000_000,
+            "expense_var_avg_vnd": 2_000_000,
+        },
+    }).raise_for_status()
+    response = api_client.post(base + "/plan/generate", json={
+        "raw_text": "Để dành 45 củ mua xe máy trong 1 năm",
+    }).raise_for_status().json()
+    assert response["status"] == "READY"
+    assert response["safe_surplus_vnd"] == 6_000_000
+    explanation = response["ai_explanation"]
+    assert "Nguồn thu chi là số thu chi bạn nhập" in explanation
+    assert "chi biến đổi bạn nhập 2.000.000 VND" in explanation
+    assert "hồ sơ mẫu" not in explanation
 
 
 def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_client, db):
@@ -193,16 +218,67 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         cut.raise_for_status()
         assert cut.json()["status"] == "PREVIEW"
         assert "giảm chi 1.000.000 VND/tháng" in cut.json()["ai_explanation"]
-        assert "tháng" in cut.json()["ai_explanation"]
+        explanation = cut.json()["ai_explanation"]
+        assert explanation.startswith("Nếu giảm chi")
+        assert "dự kiến đạt sau 10 tháng, so với 12 tháng ban đầu" in explanation
+        assert "4.700.000 VND/tháng cho riêng mục tiêu này" in explanation
+        assert "đề xuất góp tổng cộng 9.700.000 VND/tháng" in explanation
+        assert "«Mua xe» cần đạt 45.000.000 VND trong 10 tháng" in explanation
+        assert "Piggy phân bổ 4.500.000 VND/tháng" in explanation
+        assert "«Mua nhà» cần đạt 500.000.000 VND trong 72 tháng" in explanation
+        assert "Piggy phân bổ 5.200.000 VND/tháng" in explanation
         for question in ["TCBF rút tiền mất mấy ngày và phí bán thế nào?",
                          "Nếu chứng khoán sập thì mua nhà mất tối đa bao nhiêu tiền?"]:
             answer = api_client.post(base + "/plan/generate", json={"raw_text": question})
             answer.raise_for_status()
             assert answer.json()["status"] == "PRODUCT_QA"
             assert answer.json()["sources"]
+        sale = api_client.post(base + "/plan/generate", json={"raw_text": "Phí bán TCBF là bao nhiêu?"})
+        sale.raise_for_status()
+        assert sale.json()["status"] == "PRODUCT_QA"
+        assert "Phí mua lại" in sale.json()["ai_explanation"]
+        assert len(sale.json()["sources"]) == 1
+
+        for question in ["Phí quản lý thường niên của TCBF là bao nhiêu?", "TCBF và DCIP có cùng phí bán không?"]:
+            unavailable = api_client.post(base + "/plan/generate", json={"raw_text": question})
+            unavailable.raise_for_status()
+            assert unavailable.json()["status"] == "PRODUCT_QA_UNAVAILABLE"
+            assert "0,5%" not in unavailable.json()["ai_explanation"]
+
+        mixed = api_client.post(base + "/plan/generate", json={
+            "raw_text": "TCBF rút tiền mất mấy ngày? Tôi nên mua quỹ TCBF không?",
+        })
+        mixed.raise_for_status()
+        assert mixed.json()["status"] == "OUT_OF_SCOPE_REJECTED"
         db.expire_all()
         assert db.get(FinancialPlan, before.id).goals_json == snapshot
         assert api_client.get(base + "/state").json()["active_plan"]["version"] == 1
         gateway.generate_structured.assert_not_awaited()
     finally:
         app.dependency_overrides.pop(get_agent, None)
+
+
+@pytest.mark.parametrize(("memo", "label"), [("Shopee", "mua sắm"), ("Grab Food", "ăn uống ngoài")])
+def test_chat_attributes_suggested_cut_to_observed_category(api_client, memo, label):
+    from app.services.sandbox_adapter import month_start, planning_date
+
+    transactions = []
+    for offset in (-2, -1, 0):
+        for direction, amount, description in (
+            ("INFLOW", 15_000_000, "Luong thang"),
+            ("OUTFLOW", 5_000_000, "Tien nha"),
+            ("OUTFLOW", 5_000_000, memo),
+            ("OUTFLOW", 1_000_000, "Grab Food" if memo == "Shopee" else "Shopee"),
+        ):
+            transactions.append(dict(date=month_start(planning_date(), offset).isoformat(),
+                                     direction=direction, amount_vnd=amount, memo=description))
+    base = "/api/v1/planner/sessions/matched-profile"
+    api_client.post(base + "/cashflow/analyze", json={
+        "consent_granted": True, "override_transactions": transactions,
+    }).raise_for_status()
+    result = api_client.post(base + "/plan/generate", json={
+        "raw_text": "Để dành 45 củ mua xe máy trong 1 năm",
+    }).raise_for_status().json()
+    assert result["safe_surplus_vnd"] == 4_000_000
+    assert f"nhóm {label} trung bình 5.000.000 VND/tháng" in result["ai_explanation"]
+    assert f"1.200.000 VND/tháng từ {label}" in result["ai_explanation"]

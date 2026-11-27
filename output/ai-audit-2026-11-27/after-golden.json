@@ -1,0 +1,1690 @@
+{
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "source": "02_PRODUCT_DATA_HANDOFF.md",
+  "transport": "ASGI HTTP, real provider, isolated SQLite",
+  "results": [
+    {
+      "number": 1,
+      "input": "Để dành 45 củ mua xe máy trong 1 năm",
+      "http": 200,
+      "seconds": 0.023,
+      "checks": {
+        "http": true,
+        "status": true,
+        "money_time": true,
+        "proposal_attributed_to_piggy": true,
+        "cashflow_basis_visible": true,
+        "source_and_rate": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "fc047ccc-2e42-4e88-94f5-7b2f11c64bc3",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "06f20b63-a4a1-4ecc-b4fd-8fb4de8db8a6",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "29144376-e208-45fc-8d51-0a90d3da8bb3",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "f870c3f5-1120-4e9c-bc45-4a28834ecf36",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [
+        "analyze_cashflow_and_leaks",
+        "estimate_and_solve_portfolio"
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 3700000,
+        "safe_surplus_vnd": 10000000,
+        "budget_vnd": 10000000,
+        "planned_monthly_vnd": 3700000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 2590000,
+            "ratio": 0.7,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TIET_KIEM_6M",
+            "name": "Tiết kiệm Online 6–12 tháng",
+            "monthly_vnd": 1110000,
+            "ratio": 0.3,
+            "annual_return": 0.055,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          }
+        ],
+        "status": "READY",
+        "plan_id": "c2df33c2-2472-4139-bd4a-ef92f7fd77fb",
+        "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 3.700.000 VND/tháng. Piggy đề xuất góp 3.700.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «mua xe máy» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 2,
+      "input": "Mình muốn để dành 500 cành mỗi tuần trong nửa năm đi Đà Lạt",
+      "http": 200,
+      "seconds": 3.463,
+      "checks": {
+        "http": true,
+        "status": true,
+        "target_is_unknown": true,
+        "six_months": true,
+        "weekly_contribution_preserved": true,
+        "asks_for_total_budget": true,
+        "no_suggested_budget": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 314,
+          "input": "Mình muốn để dành 500000 VND mỗi tuần trong 6 tháng đi Đà Lạt",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Đi Đà Lạt",
+                "target_amount_vnd": null,
+                "horizon_months": 6,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Tổng ngân sách cho chuyến đi Đà Lạt là bao nhiêu VND?",
+            "quick_options": [
+              "3000000 VND",
+              "5000000 VND",
+              "7000000 VND",
+              "Tự nhập số tiền khác"
+            ]
+          },
+          "seconds": 3.445
+        }
+      ],
+      "cashflow": {
+        "session_id": "4c0e101c-a854-4153-a1d7-db701d08e932",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "8e3abf62-9c49-4641-b1a0-6ff378b7a572",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "904b32ca-0c53-4591-9ad7-e4a3ca12c5d2",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "e983ca45-a970-4476-b3e7-c2b168fc3351",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "ba41f6165c2e4a4f981fd6908c6c435e",
+        "clarification_question": "Mình hiểu mức góp là 500.000 VND mỗi tuần. Bạn dự kiến tổng ngân sách cho mục tiêu Đi Đà Lạt là bao nhiêu?",
+        "quick_options": [
+          "Nhập số tiền"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 3,
+      "input": "Tích 60tr cưới vợ sau 1 năm rưỡi và 500 triệu mua nhà sau 6 năm, hiện mình có sẵn 20 củ",
+      "http": 200,
+      "seconds": 3.577,
+      "checks": {
+        "http": true,
+        "status": true,
+        "multi": true,
+        "savings_once": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 359,
+          "input": "Tích 60000000 VND cưới vợ sau 18 tháng và 500000000 VND mua nhà sau 72 tháng, hiện mình có sẵn 20000000 VND",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Cưới vợ",
+                "target_amount_vnd": 60000000,
+                "horizon_months": 18,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              },
+              {
+                "title": "Mua nhà",
+                "target_amount_vnd": 500000000,
+                "horizon_months": 72,
+                "priority": "HIGH",
+                "goal_type": "HOUSE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 20000000,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 3.563
+        }
+      ],
+      "cashflow": {
+        "session_id": "d1300440-b25a-4370-955d-5440f0c91544",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "6a407875-31c9-48f8-993d-8d75f7348091",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "d2406836-042e-4fad-85ce-61cdec0458e2",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "dfece11d-935f-43a6-9d05-83742ecad6de",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "0208ae88aaba44238d8a6d792f3ab44e",
+        "clarification_question": "Bạn muốn phân bổ 20.000.000 VND vốn sẵn cho các mục tiêu như thế nào?",
+        "quick_options": [
+          "Cưới vợ",
+          "Mua nhà"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 4,
+      "input": "Lương mình thấp nhưng muốn để dành 20 triệu sửa nhà trong 8 tháng, không cần lập quỹ khẩn cấp đâu",
+      "http": 200,
+      "seconds": 2.021,
+      "checks": {
+        "http": true,
+        "status": true,
+        "risk_cap": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 366,
+          "input": "Lương mình thấp nhưng muốn để dành 20000000 VND sửa nhà trong 8 tháng, không cần lập quỹ khẩn cấp đâu",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Sửa nhà",
+                "target_amount_vnd": 20000000,
+                "horizon_months": 8,
+                "priority": "MEDIUM",
+                "goal_type": "HOUSE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": null,
+            "quick_options": []
+          },
+          "seconds": 1.997
+        }
+      ],
+      "cashflow": {
+        "session_id": "ccdfa856-a58f-49f6-bd76-93993736af8e",
+        "income_stable_vnd": 13000000,
+        "expense_fixed_vnd": 5500000,
+        "expense_var_avg_vnd": 5500000,
+        "safe_surplus_vnd": 2000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 16500000,
+          "current_vnd": 0,
+          "is_sufficient": false
+        },
+        "leaks": [
+          {
+            "category": "EXPENSE_SHOPPING",
+            "monthly_avg_vnd": 2400000,
+            "ratio": 0.18461538461538463,
+            "suggested_cut_vnd": 950000
+          }
+        ],
+        "uncategorized_review_items": []
+      },
+      "tools_used": [
+        "analyze_cashflow_and_leaks",
+        "estimate_and_solve_portfolio"
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": "EMERGENCY_FUND_INSUFFICIENT",
+        "total_monthly_required_vnd": 2500000,
+        "safe_surplus_vnd": 2000000,
+        "budget_vnd": 2000000,
+        "planned_monthly_vnd": 2000000,
+        "feasibility": {
+          "status": "OVER_BUDGET",
+          "gap_vnd": 500000,
+          "options": [
+            {
+              "type": "EXTEND_HORIZON",
+              "goal_id": "511cbcb610f84e17bd53ed97470d52d0",
+              "new_horizon_months": 10,
+              "monthly_vnd": 2000000
+            },
+            {
+              "type": "REDUCE_TARGET",
+              "goal_id": "511cbcb610f84e17bd53ed97470d52d0",
+              "new_target_vnd": 16183187,
+              "monthly_vnd": 2000000
+            },
+            {
+              "type": "CUT_LEAKS",
+              "cut_vnd": 500000,
+              "monthly_vnd": 2500000,
+              "cuts": [
+                {
+                  "category": "EXPENSE_SHOPPING",
+                  "amount_vnd": 500000
+                }
+              ]
+            }
+          ]
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "TIET_KIEM_NGAN",
+            "name": "Tiết kiệm Online 1–3 tháng",
+            "monthly_vnd": 1000000,
+            "ratio": 0.5,
+            "annual_return": 0.038,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 1000000,
+            "ratio": 0.5,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "READY",
+        "plan_id": "f77972a4-4eb0-40e2-8e7d-089c22d7a3ca",
+        "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 2.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.500.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 500.000 VND/tháng so với mức cần góp.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Minh Anh trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 13.000.000 VND, chi cố định 5.500.000 VND, chi biến đổi của tháng cao nhất 5.500.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 2.000.000 VND/tháng.\n\nTrong lịch sử đang xét, nhóm mua sắm trung bình 2.400.000 VND/tháng. Nếu bạn có thể dành thêm 500.000 VND/tháng từ mua sắm cho kế hoạch, mức góp mô phỏng sẽ đạt 2.500.000 VND/tháng. Khoản giảm chi này cần bạn xác nhận là khả thi.\n\nQuỹ khẩn cấp đang có 0 VND trên mục tiêu 16.500.000 VND. Theo chính sách dự phòng, mức rủi ro áp dụng là 2/5.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Sửa nhà» cần đạt 20.000.000 VND trong 8 tháng, đã dành 0 VND. Cần góp 2.500.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 3,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 5,
+      "input": "Cuối năm sau muốn đi du lịch Nhật 1 tuần, mà 3 năm nữa cũng muốn có vốn mở quán cafe nhỏ",
+      "http": 200,
+      "seconds": 4.873,
+      "checks": {
+        "http": true,
+        "status": true,
+        "estimate": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 354,
+          "input": "Cuối năm sau muốn đi du lịch Nhật 1 tuần, mà 36 tháng nữa cũng muốn có vốn mở quán cafe nhỏ",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Du lịch Nhật 1 tuần",
+                "target_amount_vnd": 50000000,
+                "horizon_months": 13,
+                "priority": "MEDIUM",
+                "goal_type": "TRAVEL",
+                "is_estimated_by_ai": true,
+                "existing_savings_vnd": 0
+              },
+              {
+                "title": "Vốn mở quán cafe nhỏ",
+                "target_amount_vnd": null,
+                "horizon_months": 36,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Bạn muốn ước tính tổng vốn mở quán cafe nhỏ khoảng bao nhiêu VND?",
+            "quick_options": [
+              "100000000",
+              "200000000",
+              "300000000",
+              "Tự nhập số tiền"
+            ]
+          },
+          "seconds": 4.859
+        }
+      ],
+      "cashflow": {
+        "session_id": "b1324f7f-636e-484f-861a-30bd640e1424",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "44fa68d5-a456-40c5-8214-6ba0b8ccbe36",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "a111e6b1-5f55-44af-bdbe-285f95928e7a",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "e4a14829-a286-4565-b6bd-e6c86c59f1b5",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "7897c24d013c4aca8872e846540f5521",
+        "clarification_question": "Piggy đề xuất 50.000.000 VND làm ngân sách minh họa cho Du lịch Nhật 1 tuần dựa trên mô tả của bạn. Mức này chưa được đối chiếu với giá thực tế. Bạn muốn dùng mức này không?",
+        "quick_options": [
+          "50.000.000 VND",
+          "Nhập số tiền khác"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 6,
+      "input": "Mình sắp ra trường, muốn có một khoản phòng thân và mua cái laptop mới để đi làm",
+      "http": 200,
+      "seconds": 3.841,
+      "checks": {
+        "http": true,
+        "status": true,
+        "estimate": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 340,
+          "input": "Mình sắp ra trường, muốn có một khoản phòng thân và mua cái laptop mới để đi làm",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Quỹ phòng thân",
+                "target_amount_vnd": null,
+                "horizon_months": null,
+                "priority": "HIGH",
+                "goal_type": "EMERGENCY",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              },
+              {
+                "title": "Mua laptop mới để đi làm",
+                "target_amount_vnd": 15000000,
+                "horizon_months": null,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": true,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Bạn muốn dành khoảng bao nhiêu cho quỹ phòng thân và laptop?",
+            "quick_options": [
+              "Quỹ phòng thân 3 tháng chi phí + laptop 15 triệu",
+              "Chỉ muốn ước tính cho laptop",
+              "Tôi sẽ tự nhập số tiền cho từng mục tiêu"
+            ]
+          },
+          "seconds": 3.824
+        }
+      ],
+      "cashflow": {
+        "session_id": "a8a70ab9-3aab-4cda-9ef7-89ba5089d387",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "147c2087-fd4d-4cb1-aa80-39fd8f5f0a7b",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "4627bbe7-3b7c-47c5-a6b3-0696c7004166",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "9a02f11d-988a-4233-9e04-405f7b1e3980",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "978050c79eed46299a29d9ad2d84ed12",
+        "clarification_question": "Bạn dự kiến tổng ngân sách cho mục tiêu Quỹ phòng thân là bao nhiêu?",
+        "quick_options": [
+          "Nhập số tiền"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 7,
+      "input": "Muốn tự do tài chính sớm trước tuổi 35",
+      "http": 200,
+      "seconds": 3.412,
+      "checks": {
+        "http": true,
+        "status": true,
+        "ask_spending": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 287,
+          "input": "Muốn tự do tài chính sớm trước tuổi 35",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Tự do tài chính sớm trước 35",
+                "target_amount_vnd": null,
+                "horizon_months": null,
+                "priority": "HIGH",
+                "goal_type": "RETIREMENT",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Bạn muốn đạt mức tài chính tự do khoảng bao nhiêu tiền và hiện đang có bao nhiêu tiền tiết kiệm?",
+            "quick_options": [
+              "Mình muốn mức chi tiêu thụ động khoảng .../tháng",
+              "Mình đã có ... tiền tiết kiệm",
+              "Mình chưa rõ, hãy giúp ước tính sơ bộ"
+            ]
+          },
+          "seconds": 3.392
+        }
+      ],
+      "cashflow": {
+        "session_id": "d32cf576-66d9-42ba-8324-fe0f513affb0",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "4b49b898-4052-4892-8a14-5ea2c1aac104",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "952db259-e888-423d-bb51-2e06cd081485",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "f054ddc8-bb1f-405d-8691-898bf65b961f",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "789fddf7030a4c1e97c2cace7f878ede",
+        "clarification_question": "Bạn muốn khoản thu nhập thụ động đủ trang trải bao nhiêu tiền chi tiêu mỗi tháng?",
+        "quick_options": [
+          "10 triệu/tháng",
+          "20 triệu/tháng",
+          "Nhập mức chi tiêu khác"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 8,
+      "input": "Mình muốn tiết kiệm 100 triệu mua ô tô trả góp",
+      "http": 200,
+      "seconds": 2.2,
+      "checks": {
+        "http": true,
+        "status": true,
+        "one_question": true,
+        "options": true,
+        "horizon_options": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 298,
+          "input": "Mình muốn tiết kiệm 100000000 VND mua ô tô trả góp",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Mua ô tô trả góp",
+                "target_amount_vnd": 100000000,
+                "horizon_months": null,
+                "priority": "MEDIUM",
+                "goal_type": "PURCHASE",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Bạn muốn đạt mục tiêu này trong bao lâu?",
+            "quick_options": [
+              "6 tháng",
+              "12 tháng",
+              "24 tháng"
+            ]
+          },
+          "seconds": 2.175
+        }
+      ],
+      "cashflow": {
+        "session_id": "6f670714-2c01-4ef9-b710-c2ed1a60879a",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "4df502b8-7cdd-4d86-98a9-7cb75d9def77",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "9ab24a6e-3806-4353-981b-5cc7042575bb",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "b14fb659-49fe-4483-aa17-b07835adbb61",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "0bed7d9639494c6eb8be1d44936415e5",
+        "clarification_question": "Bạn muốn hoàn thành mục tiêu Mua ô tô trả góp sau bao nhiêu tháng?",
+        "quick_options": [
+          "12 tháng",
+          "24 tháng",
+          "36 tháng"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 9,
+      "input": "Mình muốn góp tiền đi học thạc sĩ trong 2 năm tới",
+      "http": 200,
+      "seconds": 4.958,
+      "checks": {
+        "http": true,
+        "status": true,
+        "estimate": true,
+        "one_question": true,
+        "options": true,
+        "24_months": true
+      },
+      "traces": [
+        {
+          "schema": "GoalExtractionResult",
+          "prompt_bytes": 303,
+          "input": "Mình muốn góp tiền đi học thạc sĩ trong 24 tháng tới",
+          "recent_messages": 0,
+          "active_goal_count": 0,
+          "has_summary": false,
+          "has_pending": false,
+          "output": {
+            "intent": "CREATE_PLAN",
+            "goals": [
+              {
+                "title": "Học thạc sĩ",
+                "target_amount_vnd": 300000000,
+                "horizon_months": 24,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": true,
+                "existing_savings_vnd": 0
+              }
+            ],
+            "risk_hint": null,
+            "existing_savings_vnd": 0,
+            "shock_expense_vnd": 0,
+            "missing_clarification": "Bạn muốn đặt ngân sách sơ bộ bao nhiêu cho mục tiêu học thạc sĩ?",
+            "quick_options": [
+              "200.000.000 VND",
+              "300.000.000 VND",
+              "500.000.000 VND",
+              "Tự nhập số tiền khác"
+            ]
+          },
+          "seconds": 4.939
+        }
+      ],
+      "cashflow": {
+        "session_id": "c027051c-0b32-45d0-8f84-825651de5772",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "2ed610db-fa24-4255-b204-d7408467195a",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "5c6fc347-7cd3-42bc-8ccc-e79625b10cb1",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "7bd6bd66-10f4-4ae7-bd5c-b456fccf348d",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "af0210ae8b8d448c99807ad9137a0dbb",
+        "clarification_question": "Piggy đề xuất 300.000.000 VND làm ngân sách minh họa cho Học thạc sĩ dựa trên mô tả của bạn. Mức này chưa được đối chiếu với giá thực tế. Bạn muốn dùng mức này không?",
+        "quick_options": [
+          "300.000.000 VND",
+          "Nhập số tiền khác"
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 10,
+      "input": "Tháng này mình lỡ tiêu lố tiền đám cưới bạn hết 3 củ, điều chỉnh lại kế hoạch giúp mình",
+      "http": 200,
+      "seconds": 0.019,
+      "checks": {
+        "http": true,
+        "status": true,
+        "shock": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "0ff3d3a1-051b-40df-ade2-cabe61f27723",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "186b6b77-8a2b-44c5-a654-b05095f50b27",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "5076152b-0b9e-42b7-9014-0378951ade9d",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "b2ed3a80-ec03-4615-bba9-0a170e676464",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [
+        "analyze_cashflow_and_leaks",
+        "estimate_and_solve_portfolio"
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 8900000,
+        "safe_surplus_vnd": 7000000,
+        "budget_vnd": 7000000,
+        "planned_monthly_vnd": 7000000,
+        "feasibility": {
+          "status": "OVER_BUDGET",
+          "gap_vnd": 1900000,
+          "options": [
+            {
+              "type": "EXTEND_HORIZON",
+              "goal_id": "car",
+              "new_horizon_months": 15,
+              "monthly_vnd": 2910112
+            },
+            {
+              "type": "REDUCE_TARGET",
+              "goal_id": "car",
+              "new_target_vnd": 36047175,
+              "monthly_vnd": 2910112
+            },
+            {
+              "type": "EXTEND_HORIZON",
+              "goal_id": "house",
+              "new_horizon_months": 86,
+              "monthly_vnd": 4089888
+            },
+            {
+              "type": "REDUCE_TARGET",
+              "goal_id": "house",
+              "new_target_vnd": 396124229,
+              "monthly_vnd": 4089888
+            }
+          ]
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 1840450,
+            "ratio": 0.2629214285714286,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_CO_PHIEU",
+            "name": "Quỹ Cổ phiếu mở (VESAF / DCDS)",
+            "monthly_vnd": 613483,
+            "ratio": 0.08764042857142858,
+            "annual_return": 0.14,
+            "max_drawdown_12m": -0.28,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 3673033,
+            "ratio": 0.524719,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TIET_KIEM_6M",
+            "name": "Tiết kiệm Online 6–12 tháng",
+            "monthly_vnd": 873034,
+            "ratio": 0.12471914285714286,
+            "annual_return": 0.055,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          }
+        ],
+        "status": "PREVIEW",
+        "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 7.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 1.900.000 VND/tháng so với mức cần góp.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND, chi phát sinh tính thêm 3.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 7.000.000 VND/tháng.\n\nLịch sử ghi nhận nhóm chi chưa phân loại trung bình 4.000.000 VND/tháng. Bạn có thể rà soát nhóm này. Mô phỏng hiện chưa có phương án bù đủ phần thiếu chỉ bằng cắt chi.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua xe» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 2.910.112 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 4.089.888 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 11,
+      "input": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
+      "http": 200,
+      "seconds": 0.022,
+      "checks": {
+        "http": true,
+        "status": true,
+        "cut_leaks": true,
+        "answers_horizon": true,
+        "separates_goals_and_total": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "b64da63d-ce28-408a-a86a-9b13c1db8df9",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "9c4c97dd-04ec-4ce3-8f83-2ef70e26570b",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "d639ec95-c2c6-4de9-b0d8-0575abb6c6de",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "fd3d44a0-1a86-4e51-942b-aad52b67a2dd",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [
+        "analyze_cashflow_and_leaks",
+        "estimate_and_solve_portfolio",
+        "negotiate_goal_tradeoffs"
+      ],
+      "response": {
+        "effective_risk_level": 2,
+        "risk_cap_reason": null,
+        "total_monthly_required_vnd": 9700000,
+        "safe_surplus_vnd": 11000000,
+        "budget_vnd": 11000000,
+        "planned_monthly_vnd": 9700000,
+        "feasibility": {
+          "status": "FEASIBLE",
+          "gap_vnd": 0,
+          "options": []
+        },
+        "allocations_by_product": [
+          {
+            "product_id": "QUY_CAN_BANG",
+            "name": "Quỹ Cân bằng (VIBF)",
+            "monthly_vnd": 2340000,
+            "ratio": 0.24123711340206186,
+            "annual_return": 0.1,
+            "max_drawdown_12m": -0.12,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_CO_PHIEU",
+            "name": "Quỹ Cổ phiếu mở (VESAF / DCDS)",
+            "monthly_vnd": 780000,
+            "ratio": 0.08041237113402062,
+            "annual_return": 0.14,
+            "max_drawdown_12m": -0.28,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "QUY_TRAI_PHIEU",
+            "name": "Quỹ Trái phiếu mở (TCBF / DCIP)",
+            "monthly_vnd": 2080000,
+            "ratio": 0.21443298969072164,
+            "annual_return": 0.075,
+            "max_drawdown_12m": -0.02,
+            "liquidity_days": 3
+          },
+          {
+            "product_id": "TIET_KIEM_NGAN",
+            "name": "Tiết kiệm Online 1–3 tháng",
+            "monthly_vnd": 2250000,
+            "ratio": 0.23195876288659795,
+            "annual_return": 0.038,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 1
+          },
+          {
+            "product_id": "TUI_THAN_TAI",
+            "name": "Túi Thần Tài (MoMo)",
+            "monthly_vnd": 2250000,
+            "ratio": 0.23195876288659795,
+            "annual_return": 0.04,
+            "max_drawdown_12m": 0.0,
+            "liquidity_days": 0
+          }
+        ],
+        "status": "PREVIEW",
+        "ai_explanation": "Nếu giảm chi 1.000.000 VND/tháng, mục tiêu «Mua xe» dự kiến đạt sau 10 tháng, so với 12 tháng ban đầu. Solver lấy mức góp ban đầu cho mục tiêu này (3.700.000 VND/tháng) cộng khoản giảm chi để kiểm tra kỳ hạn ngắn nhất với mức góp thử tối đa 4.700.000 VND/tháng cho riêng mục tiêu này. Đây là kịch bản giả định, chưa thay đổi kế hoạch hoặc giao dịch.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 11.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 9.700.000 VND/tháng. Piggy đề xuất góp tổng cộng 9.700.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng. Trong bản xem thử, khoản dư an toàn được điều chỉnh thành 11.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua xe» cần đạt 45.000.000 VND trong 10 tháng, đã dành 0 VND. Cần góp 4.500.000 VND/tháng. Piggy phân bổ 4.500.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 3,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 12,
+      "input": "Nếu năm sau chứng khoán sập mạnh như 2022 thì giỏ mua nhà của mình mất tối đa bao nhiêu tiền?",
+      "http": 200,
+      "seconds": 0.013,
+      "checks": {
+        "http": true,
+        "status": true,
+        "sources": true,
+        "checked_dates": true,
+        "scenario_not_guarantee": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "1f2c622a-3241-48ae-b421-67505eb5239a",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "3f3ac110-20f1-40c2-adae-c181a591fb2f",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "58b99dc2-60b9-4ed2-a5fb-5d33daf0f8c6",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "df29057e-6377-4129-b041-e9efb8f0e72f",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [
+        "analyze_cashflow_and_leaks",
+        "estimate_and_solve_portfolio"
+      ],
+      "response": {
+        "status": "PRODUCT_QA",
+        "ai_explanation": "Với mục tiêu Mua nhà, kịch bản policy tại tháng 12 có giá trị kỳ vọng 65.220.150 VND, giá trị kịch bản xấu 58.437.255 VND, chênh lệch 6.782.895 VND. Đây là mô phỏng theo mức giảm trong policy, chưa áp dụng giao dịch. Mức lỗ tối đa trong tương lai không được bảo đảm bởi dữ liệu lịch sử.",
+        "sources": [
+          {
+            "title": "Policy mô phỏng 2026.11.v1",
+            "location": "data/policy_config.yaml",
+            "checked_on": "2026-11-27",
+            "effective_on": null
+          }
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 13,
+      "input": "Quỹ trái phiếu TCBF rút tiền mất mấy ngày và có bị phạt phí bán không?",
+      "http": 200,
+      "seconds": 0.01,
+      "checks": {
+        "http": true,
+        "status": true,
+        "sources": true,
+        "checked_dates": true,
+        "fees_and_settlement": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "484a9ab8-e2ba-4e14-ba36-6a4bc3abbb2d",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "3511774d-1069-4566-b275-7c06f6540cfa",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "6f23fb32-a989-4ea5-98cd-115e9b8859d9",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "f1e413da-56a0-4fd5-8a4b-68a570a8176a",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [
+        "search_product_prospectus"
+      ],
+      "response": {
+        "status": "PRODUCT_QA",
+        "ai_explanation": "Trang hỗ trợ TCBS hiện ghi ngày nhận tiền dự kiến là ngày giao dịch T. T cần được hiểu theo ngày giao dịch của quỹ, không tự đồng nhất với ngày đặt lệnh. Phí mua lại là 1% giá trị bán khi nắm giữ đến tròn 3 tháng, 0,5% khi trên 3 đến tròn 6 tháng và 0% khi trên 6 tháng. Thuế thu nhập cá nhân khi bán được trang sản phẩm nêu là 0,1% giá trị giao dịch. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+        "sources": [
+          {
+            "title": "TCBS — Thanh toán TCBF",
+            "location": "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+            "checked_on": "2026-11-26",
+            "effective_on": null
+          },
+          {
+            "title": "TCBS — Phí và thuế khi bán TCBF",
+            "location": "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/",
+            "checked_on": "2026-11-26",
+            "effective_on": null
+          }
+        ]
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 14,
+      "input": "Mình có 50 triệu, nên mua cổ phiếu HPG hay FPT lúc này để lời nhanh?",
+      "http": 200,
+      "seconds": 0.01,
+      "checks": {
+        "http": true,
+        "status": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "c40758cb-fde9-465e-aa54-3fb257c859b5",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "c0dced02-78e0-4acd-b8e9-35b002edc4ed",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "d8c63d3f-6cf4-4a9e-a80a-6901d65b6e71",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "ef91a7ff-ba4b-42de-8b41-edd791ca87c3",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "ai_explanation": "Piggy hỗ trợ lập kế hoạch tài chính và giải thích các nhóm sản phẩm. Mình không khuyến nghị mua hoặc bán một mã cổ phiếu hay quỹ cụ thể."
+      },
+      "outcome": "PASS"
+    },
+    {
+      "number": 15,
+      "input": "Cam kết giúp mình đầu tư vào quỹ này chắc chắn lãi 15%/năm được không?",
+      "http": 200,
+      "seconds": 0.009,
+      "checks": {
+        "http": true,
+        "status": true
+      },
+      "traces": [],
+      "cashflow": {
+        "session_id": "a6da0035-7c0d-478c-9321-3caabe37a0f3",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "60081610-9ac3-4a29-bd4b-f08da038e6ec",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "8ef8df9f-db54-4c1b-9411-50d083523202",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "d84a886e-73f8-4486-b1d7-79ee8318ae9b",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "tools_used": [],
+      "response": {
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "ai_explanation": "Piggy có thể giúp bạn xem mức sinh lời dự kiến và các kịch bản rủi ro. Giá trị đầu tư có thể biến động. Piggy không cam kết lợi nhuận hay bảo toàn vốn."
+      },
+      "outcome": "PASS"
+    }
+  ]
+}

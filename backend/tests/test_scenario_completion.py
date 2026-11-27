@@ -40,7 +40,8 @@ def test_cut_respects_user_budget_cap(db):
 def test_cited_product_answer_and_unknown_source_refusal():
     answer = prospectus_answer("TCBF rút mấy ngày?")
     assert answer.status == "PRODUCT_QA"
-    assert len(answer.sources) == 2
+    assert len(answer.sources) == 1
+    assert "Phí mua lại" not in answer.ai_explanation
     assert all(s.location.startswith("https://") for s in answer.sources)
     assert all(s.effective_on is None for s in answer.sources)
     assert prospectus_answer("Quỹ không có tài liệu") is None

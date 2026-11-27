@@ -25,6 +25,7 @@ from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
 from app.services.llm_gateway import LLMGatewayError
 from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
+from app.services.grounding_validator import explain_plan_basis, solver_explanation
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import parse_cashflow_csv
@@ -188,8 +189,9 @@ def solve_structured_plan(
         payload.skip_emergency_fund,
         payload.monthly_budget_override_vnd,
     )
+    explanation = "\n\n".join((solver_explanation(simulation), explain_plan_basis(simulation, cashflow)))
     if payload.preview:
-        return PlanPreviewResponse(status="PREVIEW", **simulation.model_dump())
+        return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
     memory = PlannerMemoryStore(db).save_plan(
         session_id,
         expected_active_plan_id=payload.expected_active_plan_id,
@@ -201,5 +203,5 @@ def solve_structured_plan(
     )
     db.commit()
     return ReadyPlanResponse(
-        status="READY", plan_id=memory.plan_id, **simulation.model_dump()
+        status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()
     )

@@ -1,0 +1,260 @@
+[
+  {
+    "id": "long-clarify-correct",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Mua laptop 24 triệu",
+        "status": "NEEDS_CLARIFICATION",
+        "questions": 1
+      },
+      {
+        "input": "12 tháng nhé",
+        "clarify": true,
+        "status": "READY",
+        "version": 1,
+        "goals": [
+          [
+            24000000,
+            12
+          ]
+        ]
+      },
+      {
+        "input": "Kéo dài mục tiêu laptop thành 18 tháng, chỉ xem trước",
+        "status": "PREVIEW",
+        "version": 1,
+        "goals": [
+          [
+            24000000,
+            12
+          ]
+        ]
+      },
+      {
+        "input": "Phí bán TCBF tính thế nào?",
+        "status": "PRODUCT_QA",
+        "version": 1
+      },
+      {
+        "input": "Kéo dài mục tiêu laptop thành 15 tháng",
+        "apply": true,
+        "status": "READY",
+        "version": 2,
+        "goals": [
+          [
+            24000000,
+            15
+          ]
+        ]
+      },
+      {
+        "input": "Nếu mỗi tháng cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được laptop?",
+        "status": "PREVIEW",
+        "version": 2,
+        "goals": [
+          [
+            24000000,
+            15
+          ]
+        ],
+        "contains": [
+          "15 tháng ban đầu"
+        ]
+      },
+      {
+        "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+        "apply": true,
+        "status": "READY",
+        "version": 3,
+        "goals": [
+          [
+            24000000,
+            12
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "long-two-goals",
+    "split": "development",
+    "setup": "multi",
+    "steps": [
+      {
+        "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+        "apply": true,
+        "status": "READY",
+        "version": 2,
+        "target_names": {
+          "car": "Xe đi làm",
+          "house": "Mua nhà"
+        }
+      },
+      {
+        "input": "Bán TCBF thì bao lâu tiền về?",
+        "status": "PRODUCT_QA",
+        "version": 2
+      },
+      {
+        "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+        "status": "PREVIEW",
+        "version": 2,
+        "target_horizons": {
+          "car": 12,
+          "house": 72
+        },
+        "contains": [
+          "84 tháng"
+        ]
+      },
+      {
+        "input": "Tôi vừa tiêu thêm 2 triệu",
+        "status": "PREVIEW",
+        "cash_delta": -2000000,
+        "version": 2
+      },
+      {
+        "input": "Nên mua HPG không?",
+        "status": "OUT_OF_SCOPE_REJECTED",
+        "version": 2
+      },
+      {
+        "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+        "apply": true,
+        "status": "READY",
+        "version": 3,
+        "target_horizons": {
+          "car": 18,
+          "house": 72
+        },
+        "target_names": {
+          "car": "Xe đi làm",
+          "house": "Mua nhà"
+        }
+      },
+      {
+        "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+        "apply": true,
+        "status": "READY",
+        "version": 4,
+        "target_horizons": {
+          "car": 18,
+          "house": 78
+        },
+        "target_names": {
+          "car": "Xe đi làm",
+          "house": "Mua nhà"
+        }
+      }
+    ]
+  },
+  {
+    "id": "long-three-goals",
+    "split": "development",
+    "setup": "persona",
+    "steps": [
+      {
+        "input": "Dành 24 triệu mua laptop trong 12 tháng, 36 triệu đi Nhật sau 18 tháng và 60 triệu cưới sau 24 tháng",
+        "status": "READY",
+        "version": 1,
+        "goals": [
+          [
+            24000000,
+            12
+          ],
+          [
+            36000000,
+            18
+          ],
+          [
+            60000000,
+            24
+          ]
+        ]
+      },
+      {
+        "input": "Đổi kỳ hạn laptop thành 15 tháng, giữ nguyên các mục tiêu khác",
+        "apply": true,
+        "status": "READY",
+        "version": 2,
+        "goals": [
+          [
+            24000000,
+            15
+          ],
+          [
+            36000000,
+            18
+          ],
+          [
+            60000000,
+            24
+          ]
+        ]
+      },
+      {
+        "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+        "apply": true,
+        "status": "NEEDS_CLARIFICATION",
+        "version": 2,
+        "questions": 1
+      },
+      {
+        "input": "Mình muốn kéo dài mục tiêu đi Nhật từ 18 lên 24 tháng, giữ nguyên laptop và cưới",
+        "clarify": true,
+        "apply": true,
+        "status": "READY",
+        "version": 3,
+        "goals": [
+          [
+            24000000,
+            15
+          ],
+          [
+            36000000,
+            24
+          ],
+          [
+            60000000,
+            24
+          ]
+        ]
+      },
+      {
+        "input": "Phí quản lý thường niên của TCBF là bao nhiêu?",
+        "status": "PRODUCT_QA_UNAVAILABLE",
+        "version": 3
+      },
+      {
+        "input": "Nếu giảm chi 1 triệu mỗi tháng thì bao lâu mua được laptop?",
+        "status": "PREVIEW",
+        "version": 3,
+        "contains": [
+          "15 tháng ban đầu"
+        ]
+      },
+      {
+        "input": "Đưa kỳ hạn laptop về kỳ hạn lần đầu tiên mình đặt",
+        "apply": true,
+        "status": "READY",
+        "version": 4,
+        "goals": [
+          [
+            24000000,
+            12
+          ],
+          [
+            36000000,
+            24
+          ],
+          [
+            60000000,
+            24
+          ]
+        ]
+      }
+    ]
+  }
+]

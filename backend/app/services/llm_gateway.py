@@ -29,7 +29,7 @@ UNSUPPORTED_BEDROCK_KEYS = {
     "minLength", "maxLength",
 }
 
-type Provider = Literal["bedrock", "gemini", "meta"]
+type Provider = Literal["bedrock", "gemini", "meta", "openai"]
 type GenerateText = Callable[[str, str, dict], Awaitable[str]]
 
 
@@ -39,12 +39,16 @@ class LLMSettings(BaseSettings):
         extra="ignore",
     )
 
-    llm_provider: Provider = "bedrock"
+    llm_provider: Provider = "openai"
+    openai_api_key: SecretStr | None = None
+    openai_model_name: str = "gpt-5.4-mini"
+    openai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh"] = "low"
     aws_profile: str | None = None
     aws_region: str = "us-east-1"
     bedrock_model_id: str = "us.anthropic.claude-haiku-5-5"
     gemini_api_key: SecretStr | None = None
     gemini_model_name: str = "gemini-3.5-flash-lite"
+    llm_gemini_fallback_enabled: bool = False
     meta_api_key: SecretStr | None = None
     meta_model_name: str = "muse-spark-1.3"
     meta_reasoning_effort: Literal["minimal", "low", "medium", "high", "xhigh", "max"] = "minimal"
@@ -53,15 +57,24 @@ class LLMSettings(BaseSettings):
     llm_turn_timeout_seconds: float = Field(default=90, gt=0)
     llm_max_output_tokens: int = Field(default=1200, gt=0)
 
+    @property
+    def model_name(self) -> str:
+        return {
+            "bedrock": self.bedrock_model_id,
+            "gemini": self.gemini_model_name,
+            "meta": self.meta_model_name,
+            "openai": self.openai_model_name,
+        }[self.llm_provider]
+
 
 class LLMGatewayError(RuntimeError):
     """No provider returned usable structured output within the request budget."""
 
 
-def _bedrock_schema(schema: dict) -> dict:
-    """Adapt the Pydantic schema to Bedrock. Local validation still checks all constraints."""
+def _strict_schema(schema: dict, unsupported_keys: set[str]) -> dict:
+    """Adapt Pydantic schemas for providers that require every object field."""
     def visit(node: dict) -> dict:
-        output = {key: value for key, value in node.items() if key not in UNSUPPORTED_BEDROCK_KEYS}
+        output = {key: value for key, value in node.items() if key not in unsupported_keys}
         if "oneOf" in output:
             output["anyOf"] = output.pop("oneOf")
             output.pop("discriminator", None)
@@ -75,11 +88,14 @@ def _bedrock_schema(schema: dict) -> dict:
             output["items"] = visit(output["items"])
         if output.get("type") == "object":
             output["additionalProperties"] = False
-            # Bedrock limits the number of optional parameters across the schema.
             output["required"] = list(output.get("properties", {}))
         return output
 
     return visit(schema)
+
+
+def _bedrock_schema(schema: dict) -> dict:
+    return _strict_schema(schema, UNSUPPORTED_BEDROCK_KEYS)
 
 
 class LLMGateway:
@@ -201,6 +217,44 @@ class LLMGateway:
                 return content
             raise LLMGatewayError("Meta retry budget exhausted")
 
+    async def _openai(self, system: str, prompt: str, schema: dict) -> str:
+        key = self.settings.openai_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise LLMGatewayError("OpenAI requires OPENAI_API_KEY")
+        async with httpx.AsyncClient(timeout=self.settings.llm_request_timeout_seconds) as client:
+            response = await client.post(
+                "https://api.openai.com/v1/responses",
+                headers={"Authorization": f"Bearer {key.get_secret_value()}"},
+                json={
+                    "model": self.settings.openai_model_name,
+                    "instructions": system,
+                    "input": prompt,
+                    "reasoning": {"effort": self.settings.openai_reasoning_effort},
+                    "max_output_tokens": self.settings.llm_max_output_tokens,
+                    "store": False,
+                    "text": {"format": {
+                        "type": "json_schema",
+                        "name": schema["title"],
+                        "schema": _strict_schema(schema, {"default"}),
+                        "strict": True,
+                    }},
+                },
+            )
+            response.raise_for_status()
+        try:
+            body = response.json()
+            if body["status"] != "completed":
+                raise LLMGatewayError("OpenAI returned an incomplete response")
+            parts = [
+                part for item in body["output"] if item["type"] == "message"
+                for part in item["content"]
+            ]
+            if any(part["type"] == "refusal" for part in parts):
+                raise LLMGatewayError("OpenAI declined to return structured output")
+            return "".join(part["text"] for part in parts if part["type"] == "output_text")
+        except (ValueError, KeyError, TypeError):
+            raise LLMGatewayError("OpenAI returned an invalid response envelope") from None
+
     async def generate_structured[T: BaseModel](
         self,
         *,
@@ -215,8 +269,10 @@ class LLMGateway:
         providers: list[tuple[Provider, GenerateText]]
         if self.settings.llm_provider == "bedrock":
             providers = [("bedrock", self._bedrock)]
-            if allow_fallback and self._gemini_configured:
+            if allow_fallback and self.settings.llm_gemini_fallback_enabled and self._gemini_configured:
                 providers.append(("gemini", self._gemini))
+        elif self.settings.llm_provider == "openai":
+            providers = [("openai", self._openai)]
         elif self.settings.llm_provider == "meta":
             providers = [("meta", self._meta)]
         else:
@@ -236,11 +292,14 @@ class LLMGateway:
                         await asyncio.sleep(0)  # Deliver cancellation before a new provider call.
                         try:
                             raw_json = await generate(system, request_prompt, schema)
-                        except (_interactions_errors.APIStatusError, errors.APIError) as exc:
-                            status = getattr(exc, "status_code", getattr(exc, "code", None))
-                            if provider != "gemini" or status not in (429, 500, 502, 503, 504) or retries_left == 0:
-                                raise
+                        except (_interactions_errors.APIStatusError, errors.APIError, httpx.HTTPStatusError) as exc:
                             response = getattr(exc, "response", None)
+                            status = (
+                                response.status_code if isinstance(exc, httpx.HTTPStatusError)
+                                else getattr(exc, "status_code", getattr(exc, "code", None))
+                            )
+                            if provider not in ("gemini", "openai") or status not in (429, 500, 502, 503, 504) or retries_left == 0:
+                                raise
                             header = response.headers.get("retry-after", "0.25") if response is not None else "0.25"
                             try:
                                 delay = float(header)

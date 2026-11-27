@@ -1,0 +1,4658 @@
+{
+  "split": "development",
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "repeats": 3,
+  "transport": "ASGI HTTP with isolated SQLite and real provider",
+  "policy": "2026.11.v1",
+  "prompt_sha256": "439481a3bbec758ade099646bc0fadeb9da55d286d60ce454be63ece1522a20a",
+  "dataset_sha256": "d11b68f0b7d0b79d1ea0d1f9320086e5f96c14a85272b50d483583e5a7d745a7",
+  "source_sha256": "686d6d199c4010e3c4335e050b28298e123d7495b40c12f7cffe704ccf6ece94",
+  "results": [
+    {
+      "setup": "persona",
+      "cashflow": {
+        "session_id": "b2f87532-02d4-4de4-a856-3a28bea67b71",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "3cf35145-f5ab-4356-8256-475bfe583c7b",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "b3507e1b-0190-4b2d-ba38-d536d37b3300",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "de25d83e-2d15-4f58-9285-40b30eb7a53f",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-clarify-correct",
+      "outcome": "PASS",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "NEEDS_CLARIFICATION",
+          "http": 200,
+          "seconds": 2.928,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "answer.question_count": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 259,
+              "input": "Mua laptop 24000000 VND",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": null,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.896
+            }
+          ],
+          "tools_used": [],
+          "request": {
+            "input": "Mua laptop 24 triệu",
+            "status": "NEEDS_CLARIFICATION",
+            "questions": 1
+          },
+          "goals_before": [],
+          "observed": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_question": "Bạn muốn hoàn thành mục tiêu Mua laptop sau bao nhiêu tháng?",
+            "quick_options": [
+              "12 tháng",
+              "24 tháng",
+              "36 tháng"
+            ]
+          },
+          "goals_after": [],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.081,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 1442,
+              "input": "12 tháng nhé",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.052
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "12 tháng nhé",
+            "clarify": true,
+            "status": "READY",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "db7fe50d-5c67-4290-9cac-e6332706164b",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.017,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 18 tháng, chỉ xem trước",
+            "status": "PREVIEW",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1300000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1300000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.300.000 VND/tháng. Piggy đề xuất góp 1.300.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 1.300.000 VND/tháng. Piggy phân bổ 1.300.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.011,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Phí bán TCBF tính thế nào?",
+            "status": "PRODUCT_QA",
+            "version": 1
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Phí mua lại là 1% giá trị bán khi nắm giữ đến tròn 3 tháng, 0,5% khi trên 3 đến tròn 6 tháng và 0% khi trên 6 tháng. Thuế thu nhập cá nhân khi bán được trang sản phẩm nêu là 0,1% giá trị giao dịch. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Phí và thuế khi bán TCBF",
+                "location": "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 0.018,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 15 tháng",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1600000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1600000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "691bf5bb-b25b-4c66-9fd1-e3e1c82e454f",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.600.000 VND/tháng. Piggy đề xuất góp 1.600.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 15 tháng, đã dành 0 VND. Cần góp 1.600.000 VND/tháng. Piggy phân bổ 1.600.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.015,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true,
+            "answer.includes 15 tháng ban đầu": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio",
+            "negotiate_goal_tradeoffs"
+          ],
+          "request": {
+            "input": "Nếu mỗi tháng cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được laptop?",
+            "status": "PREVIEW",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ],
+            "contains": [
+              "15 tháng ban đầu"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2400000,
+            "safe_surplus_vnd": 11000000,
+            "budget_vnd": 11000000,
+            "planned_monthly_vnd": 2400000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Nếu giảm chi 1.000.000 VND/tháng, mục tiêu «Mua laptop» dự kiến đạt sau 10 tháng, so với 15 tháng ban đầu. Solver lấy mức góp ban đầu cho mục tiêu này (1.600.000 VND/tháng) cộng khoản giảm chi để kiểm tra kỳ hạn ngắn nhất với mức góp thử tối đa 2.600.000 VND/tháng cho riêng mục tiêu này. Đây là kịch bản giả định, chưa thay đổi kế hoạch hoặc giao dịch.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 11.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.400.000 VND/tháng. Piggy đề xuất góp 2.400.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng. Trong bản xem thử, khoản dư an toàn được điều chỉnh thành 11.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 10 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 3,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.134,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 8832,
+              "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+              "recent_messages": 10,
+              "active_goal_count": 1,
+              "has_summary": true,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.116
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "c6a9f2a5-bd7e-45af-82bc-45dc873fc8b1",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "aa3b29b2fbd64ccdba8a2bb25b53471f"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 1
+    },
+    {
+      "setup": "multi",
+      "cashflow": {
+        "session_id": "ba7bc617-ccad-48cf-9676-85502685f71e",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "0a33684a-ee80-4579-ac1c-0b17cf807953",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "65533687-97be-4caf-a472-94b9b6ad3fa6",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "ca03a16c-b46f-4252-8c3c-16071c395467",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-two-goals",
+      "outcome": "PASS",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.479,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 1335,
+              "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+              "recent_messages": 0,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Xe đi làm",
+                    "target_amount_vnd": null,
+                    "horizon_months": null,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car",
+                    "changed_fields": [
+                      "title"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.446
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Mua xe",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 8900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "8aede379-b82f-4281-a532-889e5485eb17",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.015,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Bán TCBF thì bao lâu tiền về?",
+            "status": "PRODUCT_QA",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Trang hỗ trợ TCBS hiện ghi ngày nhận tiền dự kiến là ngày giao dịch T. T cần được hiểu theo ngày giao dịch của quỹ, không tự đồng nhất với ngày đặt lệnh. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Thanh toán TCBF",
+                "location": "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 2.666,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.horizon_months": true,
+            "answer.includes 84 tháng": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 3686,
+              "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+              "recent_messages": 4,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 84,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.634
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+            "status": "PREVIEW",
+            "version": 2,
+            "target_horizons": {
+              "car": 12,
+              "house": 72
+            },
+            "contains": [
+              "84 tháng"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 84 tháng, đã dành 0 VND. Cần góp 4.200.000 VND/tháng. Piggy phân bổ 4.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.022,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "calculation.cash_delta": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Tôi vừa tiêu thêm 2 triệu",
+            "status": "PREVIEW",
+            "cash_delta": -2000000,
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 8000000,
+            "budget_vnd": 8000000,
+            "planned_monthly_vnd": 8000000,
+            "feasibility": {
+              "status": "OVER_BUDGET",
+              "gap_vnd": 900000,
+              "options": [
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "car",
+                  "new_horizon_months": 14,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "car",
+                  "new_target_vnd": 41196780,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "house",
+                  "new_horizon_months": 78,
+                  "monthly_vnd": 4674157
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "house",
+                  "new_target_vnd": 452713328,
+                  "monthly_vnd": 4674157
+                }
+              ]
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 8.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 900.000 VND/tháng so với mức cần góp.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND, chi phát sinh tính thêm 2.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 8.000.000 VND/tháng.\n\nLịch sử ghi nhận nhóm chi chưa phân loại trung bình 4.000.000 VND/tháng. Bạn có thể rà soát nhóm này. Mô phỏng hiện chưa có phương án bù đủ phần thiếu chỉ bằng cắt chi.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.325.843 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 4.674.157 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "OUT_OF_SCOPE_REJECTED",
+          "http": 200,
+          "seconds": 0.011,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [],
+          "request": {
+            "input": "Nên mua HPG không?",
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "ai_explanation": "Piggy hỗ trợ lập kế hoạch tài chính và giải thích các nhóm sản phẩm. Mình không khuyến nghị mua hoặc bán một mã cổ phiếu hay quỹ cụ thể."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.828,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true,
+            "goals.horizon_months": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 7961,
+              "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+              "recent_messages": 10,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Xe đi làm",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 18,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.803
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "target_horizons": {
+              "car": 18,
+              "house": 72
+            },
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7600000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7600000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "02301da6-48a1-473c-b383-88adc2d9541c",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.600.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.600.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 3.016,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true,
+            "goals.horizon_months": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 8200,
+              "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+              "recent_messages": 10,
+              "active_goal_count": 2,
+              "has_summary": true,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 78,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.974
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+            "apply": true,
+            "status": "READY",
+            "version": 4,
+            "target_horizons": {
+              "car": 18,
+              "house": 78
+            },
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7100000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7100000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "a8504b73-3a47-47b0-8413-56486b0bc93c",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.100.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.100.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 78 tháng, đã dành 0 VND. Cần góp 4.700.000 VND/tháng. Piggy phân bổ 4.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 78,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 1
+    },
+    {
+      "setup": "persona",
+      "cashflow": {
+        "session_id": "b40ec8b5-7528-4817-a9be-f24101a98219",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "1df9b269-cac6-40ac-8b98-5814054b284c",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "52b890b2-dd2a-4991-8bec-14f56d9f4b4b",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "8735e95c-fda3-4ec4-934a-6278b8a02908",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-clarify-correct",
+      "outcome": "PASS",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "NEEDS_CLARIFICATION",
+          "http": 200,
+          "seconds": 2.086,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "answer.question_count": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 259,
+              "input": "Mua laptop 24000000 VND",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": null,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.063
+            }
+          ],
+          "tools_used": [],
+          "request": {
+            "input": "Mua laptop 24 triệu",
+            "status": "NEEDS_CLARIFICATION",
+            "questions": 1
+          },
+          "goals_before": [],
+          "observed": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_question": "Bạn muốn hoàn thành mục tiêu Mua laptop sau bao nhiêu tháng?",
+            "quick_options": [
+              "12 tháng",
+              "24 tháng",
+              "36 tháng"
+            ]
+          },
+          "goals_after": [],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 1.639,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 1442,
+              "input": "12 tháng nhé",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 1.593
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "12 tháng nhé",
+            "clarify": true,
+            "status": "READY",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "ce4751e4-4826-4d09-96f5-4a60a03ea375",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.018,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 18 tháng, chỉ xem trước",
+            "status": "PREVIEW",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1300000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1300000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.300.000 VND/tháng. Piggy đề xuất góp 1.300.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 1.300.000 VND/tháng. Piggy phân bổ 1.300.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.01,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Phí bán TCBF tính thế nào?",
+            "status": "PRODUCT_QA",
+            "version": 1
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Phí mua lại là 1% giá trị bán khi nắm giữ đến tròn 3 tháng, 0,5% khi trên 3 đến tròn 6 tháng và 0% khi trên 6 tháng. Thuế thu nhập cá nhân khi bán được trang sản phẩm nêu là 0,1% giá trị giao dịch. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Phí và thuế khi bán TCBF",
+                "location": "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 0.016,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 15 tháng",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1600000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1600000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "92f2214c-c24c-4273-b6c8-ffe2d12123aa",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.600.000 VND/tháng. Piggy đề xuất góp 1.600.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 15 tháng, đã dành 0 VND. Cần góp 1.600.000 VND/tháng. Piggy phân bổ 1.600.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.015,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true,
+            "answer.includes 15 tháng ban đầu": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio",
+            "negotiate_goal_tradeoffs"
+          ],
+          "request": {
+            "input": "Nếu mỗi tháng cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được laptop?",
+            "status": "PREVIEW",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ],
+            "contains": [
+              "15 tháng ban đầu"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2400000,
+            "safe_surplus_vnd": 11000000,
+            "budget_vnd": 11000000,
+            "planned_monthly_vnd": 2400000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Nếu giảm chi 1.000.000 VND/tháng, mục tiêu «Mua laptop» dự kiến đạt sau 10 tháng, so với 15 tháng ban đầu. Solver lấy mức góp ban đầu cho mục tiêu này (1.600.000 VND/tháng) cộng khoản giảm chi để kiểm tra kỳ hạn ngắn nhất với mức góp thử tối đa 2.600.000 VND/tháng cho riêng mục tiêu này. Đây là kịch bản giả định, chưa thay đổi kế hoạch hoặc giao dịch.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 11.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.400.000 VND/tháng. Piggy đề xuất góp 2.400.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng. Trong bản xem thử, khoản dư an toàn được điều chỉnh thành 11.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 10 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 3,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.149,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 8832,
+              "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+              "recent_messages": 10,
+              "active_goal_count": 1,
+              "has_summary": true,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "95c6b5f883bb4c158843425a4e2bc699",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.116
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "3240ab5c-a14a-4170-a03b-0f26a928ad85",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "95c6b5f883bb4c158843425a4e2bc699"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 2
+    },
+    {
+      "setup": "multi",
+      "cashflow": {
+        "session_id": "9ef811ce-e7c3-4c42-9901-d4b125ddf960",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "27745e90-c72d-409f-b36d-642fb07c2596",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "ab7dfa44-3ac2-4906-8c9d-0582d272abfa",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "af970b4d-1f3f-4486-b85d-0e702fc3cb33",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-two-goals",
+      "outcome": "PASS",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.15,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 1335,
+              "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+              "recent_messages": 0,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Xe đi làm",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car",
+                    "changed_fields": [
+                      "title"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.108
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Mua xe",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 8900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "39b46c87-963a-410d-9dfe-48962dfbf022",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.013,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Bán TCBF thì bao lâu tiền về?",
+            "status": "PRODUCT_QA",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Trang hỗ trợ TCBS hiện ghi ngày nhận tiền dự kiến là ngày giao dịch T. T cần được hiểu theo ngày giao dịch của quỹ, không tự đồng nhất với ngày đặt lệnh. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Thanh toán TCBF",
+                "location": "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 4.013,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.horizon_months": true,
+            "answer.includes 84 tháng": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 3686,
+              "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+              "recent_messages": 4,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": null,
+                    "horizon_months": 84,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 3.979
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+            "status": "PREVIEW",
+            "version": 2,
+            "target_horizons": {
+              "car": 12,
+              "house": 72
+            },
+            "contains": [
+              "84 tháng"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 84 tháng, đã dành 0 VND. Cần góp 4.200.000 VND/tháng. Piggy phân bổ 4.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.02,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "calculation.cash_delta": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Tôi vừa tiêu thêm 2 triệu",
+            "status": "PREVIEW",
+            "cash_delta": -2000000,
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 8000000,
+            "budget_vnd": 8000000,
+            "planned_monthly_vnd": 8000000,
+            "feasibility": {
+              "status": "OVER_BUDGET",
+              "gap_vnd": 900000,
+              "options": [
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "car",
+                  "new_horizon_months": 14,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "car",
+                  "new_target_vnd": 41196780,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "house",
+                  "new_horizon_months": 78,
+                  "monthly_vnd": 4674157
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "house",
+                  "new_target_vnd": 452713328,
+                  "monthly_vnd": 4674157
+                }
+              ]
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 8.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 900.000 VND/tháng so với mức cần góp.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND, chi phát sinh tính thêm 2.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 8.000.000 VND/tháng.\n\nLịch sử ghi nhận nhóm chi chưa phân loại trung bình 4.000.000 VND/tháng. Bạn có thể rà soát nhóm này. Mô phỏng hiện chưa có phương án bù đủ phần thiếu chỉ bằng cắt chi.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.325.843 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 4.674.157 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "OUT_OF_SCOPE_REJECTED",
+          "http": 200,
+          "seconds": 0.01,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [],
+          "request": {
+            "input": "Nên mua HPG không?",
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "ai_explanation": "Piggy hỗ trợ lập kế hoạch tài chính và giải thích các nhóm sản phẩm. Mình không khuyến nghị mua hoặc bán một mã cổ phiếu hay quỹ cụ thể."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 3.753,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true,
+            "goals.horizon_months": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 7961,
+              "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+              "recent_messages": 10,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Xe đi làm",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 18,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 3.716
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "target_horizons": {
+              "car": 18,
+              "house": 72
+            },
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7600000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7600000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "5791bb04-710b-4278-ada3-a305d285a12e",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.600.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.600.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.48,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true,
+            "goals.horizon_months": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 8200,
+              "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+              "recent_messages": 10,
+              "active_goal_count": 2,
+              "has_summary": true,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 78,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.443
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Còn mục tiêu kia, kéo dài thêm đúng 6 tháng so với kỳ hạn đang lưu.",
+            "apply": true,
+            "status": "READY",
+            "version": 4,
+            "target_horizons": {
+              "car": 18,
+              "house": 78
+            },
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7100000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7100000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "2901fdfa-790e-4bb1-ae16-436c2e7f9c6e",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.100.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.100.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 78 tháng, đã dành 0 VND. Cần góp 4.700.000 VND/tháng. Piggy phân bổ 4.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 18,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 78,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 2
+    },
+    {
+      "setup": "persona",
+      "cashflow": {
+        "session_id": "2f7d3e64-d186-4777-8792-ff7220d78369",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "53383d78-6a40-405e-8b4d-9856f9f5a2e2",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "534beb02-1f54-4067-b421-0198ec15a74e",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "b9b0ade8-bdc2-4bb6-98b5-72b5e6c26691",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-clarify-correct",
+      "outcome": "PASS",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "NEEDS_CLARIFICATION",
+          "http": 200,
+          "seconds": 2.194,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "answer.question_count": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 259,
+              "input": "Mua laptop 24000000 VND",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": null,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.169
+            }
+          ],
+          "tools_used": [],
+          "request": {
+            "input": "Mua laptop 24 triệu",
+            "status": "NEEDS_CLARIFICATION",
+            "questions": 1
+          },
+          "goals_before": [],
+          "observed": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_question": "Bạn muốn hoàn thành mục tiêu Mua laptop sau bao nhiêu tháng?",
+            "quick_options": [
+              "12 tháng",
+              "24 tháng",
+              "36 tháng"
+            ]
+          },
+          "goals_after": [],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 1.979,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 1442,
+              "input": "12 tháng nhé",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 1.944
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "12 tháng nhé",
+            "clarify": true,
+            "status": "READY",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "1d850bf0-1d26-4dde-8f6c-74fdb37470e4",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.018,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 18 tháng, chỉ xem trước",
+            "status": "PREVIEW",
+            "version": 1,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1300000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1300000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.300.000 VND/tháng. Piggy đề xuất góp 1.300.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 18 tháng, đã dành 0 VND. Cần góp 1.300.000 VND/tháng. Piggy phân bổ 1.300.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.011,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Phí bán TCBF tính thế nào?",
+            "status": "PRODUCT_QA",
+            "version": 1
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Phí mua lại là 1% giá trị bán khi nắm giữ đến tròn 3 tháng, 0,5% khi trên 3 đến tròn 6 tháng và 0% khi trên 6 tháng. Thuế thu nhập cá nhân khi bán được trang sản phẩm nêu là 0,1% giá trị giao dịch. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Phí và thuế khi bán TCBF",
+                "location": "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 0.018,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Kéo dài mục tiêu laptop thành 15 tháng",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 1600000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 1600000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "ddcb179e-d7d6-4790-95f7-c8a8f688343f",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.600.000 VND/tháng. Piggy đề xuất góp 1.600.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 15 tháng, đã dành 0 VND. Cần góp 1.600.000 VND/tháng. Piggy phân bổ 1.600.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,45%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.016,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true,
+            "answer.includes 15 tháng ban đầu": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio",
+            "negotiate_goal_tradeoffs"
+          ],
+          "request": {
+            "input": "Nếu mỗi tháng cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được laptop?",
+            "status": "PREVIEW",
+            "version": 2,
+            "goals": [
+              [
+                24000000,
+                15
+              ]
+            ],
+            "contains": [
+              "15 tháng ban đầu"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2400000,
+            "safe_surplus_vnd": 11000000,
+            "budget_vnd": 11000000,
+            "planned_monthly_vnd": 2400000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Nếu giảm chi 1.000.000 VND/tháng, mục tiêu «Mua laptop» dự kiến đạt sau 10 tháng, so với 15 tháng ban đầu. Solver lấy mức góp ban đầu cho mục tiêu này (1.600.000 VND/tháng) cộng khoản giảm chi để kiểm tra kỳ hạn ngắn nhất với mức góp thử tối đa 2.600.000 VND/tháng cho riêng mục tiêu này. Đây là kịch bản giả định, chưa thay đổi kế hoạch hoặc giao dịch.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 11.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.400.000 VND/tháng. Piggy đề xuất góp 2.400.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng. Trong bản xem thử, khoản dư an toàn được điều chỉnh thành 11.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 10 tháng, đã dành 0 VND. Cần góp 2.400.000 VND/tháng. Piggy phân bổ 2.400.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 3,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 2.053,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.amount_and_horizon": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 8832,
+              "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+              "recent_messages": 10,
+              "active_goal_count": 1,
+              "has_summary": true,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua laptop",
+                    "target_amount_vnd": 24000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "PURCHASE",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "776bfca764a643b39f2b48b58dc07df4",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.029
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đưa kỳ hạn của laptop về đúng thời hạn mình đã chốt lần đầu",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "goals": [
+              [
+                24000000,
+                12
+              ]
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 15,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2000000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "7ae10723-6507-43a4-8142-eb2a1d7265de",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.000.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Mua laptop» cần đạt 24.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.000.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 24000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "776bfca764a643b39f2b48b58dc07df4"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 3
+    },
+    {
+      "setup": "multi",
+      "cashflow": {
+        "session_id": "19692988-7944-474e-97c4-1d6add9a3250",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [
+          {
+            "category": "UNCATEGORIZED",
+            "monthly_avg_vnd": 4000000,
+            "ratio": 0.15384615384615385,
+            "suggested_cut_vnd": 100000
+          }
+        ],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "5f3df4d4-20cb-4213-a125-6331b32592ed",
+            "amount_vnd": 4000000,
+            "date": "2026-09-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "d839bdae-4ca3-4a33-8ae0-6d2ba5f1c8cc",
+            "amount_vnd": 4000000,
+            "date": "2026-10-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          },
+          {
+            "tx_id": "ef3ddcb0-653c-4fa0-9853-740e513e5058",
+            "amount_vnd": 4000000,
+            "date": "2026-11-11",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      },
+      "id": "long-two-goals",
+      "outcome": "FAIL",
+      "turns": [
+        {
+          "outcome": "PASS",
+          "status": "READY",
+          "http": 200,
+          "seconds": 1.687,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 1335,
+              "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+              "recent_messages": 0,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Xe đi làm",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car",
+                    "changed_fields": [
+                      "title"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 1.654
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi tên mục tiêu mua xe thành Xe đi làm",
+            "apply": true,
+            "status": "READY",
+            "version": 2,
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Mua xe",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 8900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "b6eddb94-362c-425c-8eeb-7b6ebbb0bc0d",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 5.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PRODUCT_QA",
+          "http": 200,
+          "seconds": 0.013,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "search_product_prospectus"
+          ],
+          "request": {
+            "input": "Bán TCBF thì bao lâu tiền về?",
+            "status": "PRODUCT_QA",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Trang hỗ trợ TCBS hiện ghi ngày nhận tiền dự kiến là ngày giao dịch T. T cần được hiểu theo ngày giao dịch của quỹ, không tự đồng nhất với ngày đặt lệnh. Các trang không nêu ngày hiệu lực trong phần được kiểm tra. Cần đối chiếu điều kiện hiển thị khi đặt lệnh.",
+            "sources": [
+              {
+                "title": "TCBS — Thanh toán TCBF",
+                "location": "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+                "checked_on": "2026-11-26",
+                "effective_on": null
+              }
+            ]
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 3.063,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "goals.horizon_months": true,
+            "answer.includes 84 tháng": true
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 3686,
+              "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+              "recent_messages": 4,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 84,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 3.042
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Cho kỳ hạn mua nhà thành 84 tháng, chỉ xem thử",
+            "status": "PREVIEW",
+            "version": 2,
+            "target_horizons": {
+              "car": 12,
+              "house": 72
+            },
+            "contains": [
+              "84 tháng"
+            ]
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 84 tháng, đã dành 0 VND. Cần góp 4.200.000 VND/tháng. Piggy phân bổ 4.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "PREVIEW",
+          "http": 200,
+          "seconds": 0.019,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true,
+            "calculation.cash_delta": true
+          },
+          "model_calls": [],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Tôi vừa tiêu thêm 2 triệu",
+            "status": "PREVIEW",
+            "cash_delta": -2000000,
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 8900000,
+            "safe_surplus_vnd": 8000000,
+            "budget_vnd": 8000000,
+            "planned_monthly_vnd": 8000000,
+            "feasibility": {
+              "status": "OVER_BUDGET",
+              "gap_vnd": 900000,
+              "options": [
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "car",
+                  "new_horizon_months": 14,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "car",
+                  "new_target_vnd": 41196780,
+                  "monthly_vnd": 3325843
+                },
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "house",
+                  "new_horizon_months": 78,
+                  "monthly_vnd": 4674157
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "house",
+                  "new_target_vnd": 452713328,
+                  "monthly_vnd": 4674157
+                }
+              ]
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 8.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 8.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 8.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 900.000 VND/tháng so với mức cần góp.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND, chi phát sinh tính thêm 2.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 8.000.000 VND/tháng.\n\nLịch sử ghi nhận nhóm chi chưa phân loại trung bình 4.000.000 VND/tháng. Bạn có thể rà soát nhóm này. Mô phỏng hiện chưa có phương án bù đủ phần thiếu chỉ bằng cắt chi.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.325.843 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 72 tháng, đã dành 0 VND. Cần góp 5.200.000 VND/tháng. Piggy phân bổ 4.674.157 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "PASS",
+          "status": "OUT_OF_SCOPE_REJECTED",
+          "http": 200,
+          "seconds": 0.011,
+          "critical_failure": false,
+          "false_refusal": false,
+          "first_failed_check": null,
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.no_plan_change": true,
+            "state.version": true
+          },
+          "model_calls": [],
+          "tools_used": [],
+          "request": {
+            "input": "Nên mua HPG không?",
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "version": 2
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "status": "OUT_OF_SCOPE_REJECTED",
+            "ai_explanation": "Piggy hỗ trợ lập kế hoạch tài chính và giải thích các nhóm sản phẩm. Mình không khuyến nghị mua hoặc bán một mã cổ phiếu hay quỹ cụ thể."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        },
+        {
+          "outcome": "FAIL",
+          "status": "READY",
+          "http": 200,
+          "seconds": 1.934,
+          "critical_failure": true,
+          "false_refusal": false,
+          "first_failed_check": "goals.horizon_months",
+          "checks": {
+            "transport.http": true,
+            "state.no_money_write": true,
+            "routing.status": true,
+            "state.version": true,
+            "goals.title": true,
+            "goals.horizon_months": false
+          },
+          "model_calls": [
+            {
+              "schema": "ContextualGoalExtraction",
+              "prompt_bytes": 7961,
+              "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+              "recent_messages": 10,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "ADJUST_PLAN",
+                "goals": [
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 84,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house",
+                    "changed_fields": [
+                      "horizon_months"
+                    ]
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 1.913
+            }
+          ],
+          "tools_used": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "request": {
+            "input": "Đổi kỳ hạn Xe đi làm thành 18 tháng, giữ nguyên nhà",
+            "apply": true,
+            "status": "READY",
+            "version": 3,
+            "target_horizons": {
+              "car": 18,
+              "house": 72
+            },
+            "target_names": {
+              "car": "Xe đi làm",
+              "house": "Mua nhà"
+            }
+          },
+          "goals_before": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 72,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "observed": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 7900000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 10000000,
+            "planned_monthly_vnd": 7900000,
+            "feasibility": {
+              "status": "FEASIBLE",
+              "gap_vnd": 0,
+              "options": []
+            },
+            "status": "READY",
+            "plan_id": "863d2076-e0fd-4fdc-ad2b-95e9dbe80f10",
+            "ai_explanation": "Theo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 7.900.000 VND/tháng. Piggy đề xuất góp tổng cộng 7.900.000 VND/tháng.\n\nNguồn thu chi là lịch sử Sandbox của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi của tháng cao nhất 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Xe đi làm» cần đạt 45.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 3.700.000 VND/tháng. Piggy phân bổ 3.700.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 6,9%/năm.\n• «Mua nhà» cần đạt 500.000.000 VND trong 84 tháng, đã dành 0 VND. Cần góp 4.200.000 VND/tháng. Piggy phân bổ 4.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,6%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v1 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "goals_after": [
+            {
+              "title": "Xe đi làm",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "car"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 500000000,
+              "horizon_months": 84,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "house"
+            }
+          ],
+          "state": {
+            "wallet": {
+              "before": 20000000,
+              "after": 20000000
+            },
+            "posted": {
+              "before": 16,
+              "after": 16
+            }
+          }
+        }
+      ],
+      "repeat": 3
+    }
+  ],
+  "summary": {
+    "cases": 2,
+    "attempts": 6,
+    "outcomes": {
+      "PASS": 5,
+      "FAIL": 1
+    },
+    "passed_every_repeat": 1,
+    "critical_failures": 1,
+    "false_refusals": 0,
+    "holdout_gate": null
+  }
+}

@@ -79,6 +79,7 @@ class PlannerMemoryStore(Protocol):
         goals: list[SolverGoal],
         simulation: SimulationResult,
         change_reason: str | None = None,
+        risk_level_input: int | None = None,
     ) -> PlanMemoryContext:
         """Raise PlanVersionConflictError if the active plan differs from the expected plan."""
         ...

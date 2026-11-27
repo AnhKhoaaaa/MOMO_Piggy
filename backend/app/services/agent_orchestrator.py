@@ -17,7 +17,7 @@ from app.schemas.planner import (
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
-from app.services.grounding_validator import format_vnd, ground_explanation, solver_explanation
+from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
 from app.services.llm_gateway import LLMGateway, LLMSettings
 from app.services.planner_contracts import (
     CashflowService, ExecutionService, PlannerMemoryStore, PlanVersionConflictError,
@@ -173,6 +173,24 @@ def _summary_after_turn(memory: AgentMemoryContext) -> str | None:
     return "\n".join(reversed(kept))
 
 
+def _message_for_extraction(message: ChatMessage) -> dict:
+    record = message.model_dump()
+    if message.role == "ASSISTANT":
+        try:
+            body = json.loads(message.content)
+        except ValueError:
+            return record
+        if isinstance(body, dict):
+            # Keep the reply the user saw, including previews and questions.
+            # Do not resend chart samples or allocation arrays on each turn.
+            fields = ("status", "changed_goal_ids", "ai_explanation", "clarification_question", "quick_options",
+                      "planned_monthly_vnd", "safe_surplus_vnd", "effective_risk_level")
+            record["content"] = json.dumps(
+                {key: body[key] for key in fields if key in body}, ensure_ascii=False,
+            )
+    return record
+
+
 def _extraction_context(memory: AgentMemoryContext, request: PlanGenerateRequest) -> dict:
     pending = memory.pending_clarification if request.clarification_id else None
     if request.clarification_id is not None:
@@ -184,7 +202,7 @@ def _extraction_context(memory: AgentMemoryContext, request: PlanGenerateRequest
         "active_goals": [
             goal.model_dump(mode="json") for goal in memory.active_plan.active_goals
         ] if memory.active_plan else [],
-        "messages": [message.model_dump() for message in memory.recent_messages[-10:]],
+        "messages": [_message_for_extraction(message) for message in memory.recent_messages[-10:]],
         "conversation_summary": memory.conversation_summary,
         "pending_clarification": pending.model_dump(mode="json") if pending else None,
         "confirmed_amounts": [],
@@ -299,7 +317,7 @@ class AgentOrchestrator:
             })
         query = request.raw_text.casefold()
         refusal = _keyword_refusal(normalize_vi_financial_text(request.raw_text))
-        if not refusal and any(word in query for word in ("rút", "phí", "thanh khoản")):
+        if not refusal:
             answer = prospectus_answer(request.raw_text)
             if answer is not None:
                 return self._save_turn(session_id, request, memory, answer,
@@ -328,7 +346,7 @@ class AgentOrchestrator:
                                        tools=["search_product_prospectus"])
             return self._save_turn(session_id, request, memory, UnavailablePlanResponse(
                 status="PRODUCT_QA_UNAVAILABLE",
-                ai_explanation="Kho tài liệu sản phẩm chưa được tích hợp. Bạn có thể tiếp tục lập kế hoạch.",
+                ai_explanation="Piggy chưa có tài liệu đã xác minh để trả lời câu hỏi này.",
             ), tools=["search_product_prospectus"])
 
         active = memory.active_plan
@@ -479,7 +497,12 @@ class AgentOrchestrator:
                     )
                     horizon_explanation = (
                         f"Nếu giảm chi {format_vnd(estimate.extra_monthly_vnd)}/tháng, "
-                        f"mục tiêu {selected[0].title} dự kiến đạt sau {estimate.months} tháng. "
+                        f"mục tiêu «{' '.join(selected[0].title.split())}» dự kiến đạt sau "
+                        f"{estimate.months} tháng, so với {selected[0].horizon_months} tháng ban đầu. "
+                        f"Solver lấy mức góp ban đầu cho mục tiêu này "
+                        f"({format_vnd(estimate.baseline_monthly_vnd)}/tháng) cộng khoản giảm chi để kiểm tra "
+                        f"kỳ hạn ngắn nhất với mức góp thử tối đa "
+                        f"{format_vnd(estimate.baseline_monthly_vnd + estimate.extra_monthly_vnd)}/tháng cho riêng mục tiêu này. "
                         "Đây là kịch bản giả định, chưa thay đổi kế hoạch hoặc giao dịch."
                     )
                 observation = simulation.model_dump(mode="json", exclude={"projection_series"})
@@ -491,6 +514,7 @@ class AgentOrchestrator:
                 plan = self.memory.save_plan(
                     session_id, expected_active_plan_id=active.plan_id if active else None,
                     goals=goals, simulation=simulation, change_reason=request.raw_text,
+                    risk_level_input=effective_request.risk_level,
                 )
                 draft = self.execution.create_draft(session_id, plan.plan_id)
                 if draft.session_id != session_id or draft.plan_id != plan.plan_id or draft.plan_version != plan.version:
@@ -502,36 +526,48 @@ class AgentOrchestrator:
 
         if simulation is None:
             raise AgentToolError("Tool budget exhausted without a simulation")
+        summary = ground_explanation(solver_explanation(simulation), simulation).text
+        basis = explain_plan_basis(simulation, cashflow)
+        explanation = "\n\n".join(part for part in (horizon_explanation, summary, basis) if part)
         if preview:
+            if not horizon_explanation:
+                explanation = "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\n" + explanation
             response = PlanPreviewResponse(
-                **simulation.model_dump(), status="PREVIEW", ai_explanation=ground_explanation(solver_explanation(simulation), simulation).text + (" " + horizon_explanation if horizon_explanation else ""),
+                **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation,
             )
         else:
             if plan is None:
                 plan = self.memory.save_plan(
                     session_id, expected_active_plan_id=active.plan_id if active else None,
                     goals=goals, simulation=simulation, change_reason=request.raw_text,
+                    risk_level_input=effective_request.risk_level,
                 )
             response = ReadyPlanResponse(
                 **simulation.model_dump(), status="READY", plan_id=plan.plan_id,
-                ai_explanation=ground_explanation(solver_explanation(simulation), simulation).text + (" " + horizon_explanation if horizon_explanation else ""),
+                ai_explanation=explanation,
             )
-        result = self._save_turn(session_id, request, memory, response, tools=tools)
+        previous = {goal.goal_id: goal for goal in active.active_goals} if active else {}
+        changed_ids = [goal.goal_id for goal in goals if goal.goal_id in previous and goal != previous[goal.goal_id]]
+        result = self._save_turn(session_id, request, memory, response, tools=tools, changed_goal_ids=changed_ids)
         result.execution_draft = draft
         return result
 
     def _save_turn(
         self, session_id: str, request: PlanGenerateRequest, memory: AgentMemoryContext,
         response: PlanGenerateResponse | PendingClarification, *, tools: list[str] | None = None,
+        changed_goal_ids: list[str] | None = None,
     ) -> AgentTurnResult:
         pending = response if isinstance(response, PendingClarification) else None
         public_response = ClarificationResponse(
             **pending.model_dump(exclude={"original_request", "extraction"}),
         ) if pending else response
+        entry = public_response.model_dump(mode="json")
+        if changed_goal_ids:
+            entry["changed_goal_ids"] = changed_goal_ids
         self.memory.save_turn(
             session_id, user_message=ChatMessage(role="USER", content=request.raw_text),
             assistant_message=ChatMessage(
-                role="ASSISTANT", content=public_response.model_dump_json(),
+                role="ASSISTANT", content=json.dumps(entry, ensure_ascii=False),
             ),
             pending_clarification=pending, conversation_summary=_summary_after_turn(memory),
         )

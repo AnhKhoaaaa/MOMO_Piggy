@@ -24,8 +24,9 @@ def simulation():
     "Lãi suất tham chiếu Quỹ Trái phiếu mở (TCBF / DCIP) là 75%.",
     "Đảm bảo có một tỷ đồng.",
     "Không phải Mức góp dự kiến 999 VND/tháng.",
+    "Quỹ này luôn bảo toàn vốn.",
 ])
-def test_unsupported_numeric_claims_fall_back(candidate, simulation):
+def test_unsupported_claims_fall_back(candidate, simulation):
     result = ground_explanation(candidate, simulation)
     assert result.used_fallback
     assert result.text == solver_explanation(simulation)
@@ -33,8 +34,32 @@ def test_unsupported_numeric_claims_fall_back(candidate, simulation):
 
 def test_swapping_fact_values_is_not_grounded(simulation):
     from app.services.grounding_validator import format_vnd
-    text = f"Mức góp dự kiến {format_vnd(simulation.feasibility.gap_vnd)}/tháng."
+    text = f"Piggy đề xuất góp {format_vnd(simulation.safe_surplus_vnd)}/tháng."
     assert ground_explanation(text, simulation).used_fallback
+
+
+def test_explanation_distinguishes_required_contribution_and_piggy_proposal(simulation):
+    text = solver_explanation(simulation)
+    assert "dữ liệu thu chi đang dùng, khoản dư an toàn là 2.000.000 VND/tháng" in text
+    assert "Theo mô phỏng, mức cần góp để đạt mục tiêu là 1.000.000 VND/tháng" in text
+    assert "Piggy đề xuất góp 1.000.000 VND/tháng" in text
+    assert "còn thiếu" not in text
+
+
+def test_explanation_distinguishes_budget_cap_and_shortfall(simulation):
+    constrained = SimulationResult.model_validate({
+        **simulation.model_dump(),
+        "budget_vnd": 1000000,
+        "total_monthly_required_vnd": 1500000,
+        "feasibility": {"status": "OVER_BUDGET", "gap_vnd": 500000},
+    })
+    text = solver_explanation(constrained)
+    assert "khoản dư an toàn là 2.000.000 VND/tháng" in text
+    assert "Ngân sách dùng để tính là 1.000.000 VND/tháng" in text
+    assert "mức cần góp để đạt mục tiêu là 1.500.000 VND/tháng" in text
+    assert "Piggy đề xuất góp 1.000.000 VND/tháng" in text
+    assert "Ngân sách khả dụng còn thiếu 500.000 VND/tháng" in text
+    assert not ground_explanation(text, constrained).used_fallback
 
 
 def test_solver_clauses_pass_and_negation_is_rejected(simulation):

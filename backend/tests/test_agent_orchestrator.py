@@ -28,7 +28,7 @@ class MemoryFake:
     def load(self, session_id):
         return self.sessions.get(session_id, AgentMemoryContext()).model_copy(deep=True)
 
-    def save_plan(self, session_id, *, expected_active_plan_id, goals, simulation, change_reason):
+    def save_plan(self, session_id, *, expected_active_plan_id, goals, simulation, change_reason, risk_level_input=None):
         state = self.load(session_id)
         active = state.active_plan
         if (active.plan_id if active else None) != expected_active_plan_id:

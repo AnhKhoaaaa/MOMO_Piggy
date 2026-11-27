@@ -46,6 +46,10 @@ class PlannerMemoryStore:
             if risk_level_input is None
             else risk_level_input
         )
+        if goal_contributions is None and simulation._basis is not None:
+            goal_contributions = {
+                item.goal.goal_id: item.planned_vnd for item in simulation._basis.goals
+            }
         if goal_contributions is not None:
             if set(goal_contributions) - (
                 {g.goal_id for g in goals} | {"__emergency_fund__"}

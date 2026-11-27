@@ -12,10 +12,11 @@ from fractions import Fraction
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import CashflowTransactionMeta, ConsentRecord, UserCategoryRule
+from app.models import CashflowTransactionMeta, ConsentRecord, DemoSession, UserCategoryRule
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
+    CashflowBasis,
     CashflowCategory,
     CashflowLeak,
     EmergencyFundStatus,
@@ -25,7 +26,7 @@ from app.schemas.planner import (
     UncategorizedReviewItem,
 )
 from app.services.ledger_service import lock_session, require_vnd
-from app.services.persona_seed import seed_persona
+from app.services.persona_seed import PERSONAS, seed_persona
 from app.services.planner_contracts import CashflowNotConfiguredError
 from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.sandbox_adapter import (
@@ -138,7 +139,7 @@ class CashflowService:
                 - shock_amount_vnd,
             )
             target = cfg.emergency_fund_months * values.expense_fixed_vnd
-            return CashflowAnalyzeResponse(
+            result = CashflowAnalyzeResponse(
                 session_id=session_id,
                 **values.model_dump(),
                 safe_surplus_vnd=safe // unit * unit,
@@ -151,6 +152,13 @@ class CashflowService:
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
                 ),
             )
+            result._basis = CashflowBasis(
+                source="số thu chi bạn nhập",
+                variable_expenses_vnd=values.expense_var_avg_vnd,
+                additional_expenses_vnd=persisted_shock + shock_amount_vnd,
+                rounding_unit_vnd=unit,
+            )
+            return result
         if not consent.granted:
             raise CashflowNotConfiguredError("Read consent has been revoked")
         months = [
@@ -205,9 +213,8 @@ class CashflowService:
         stable = min(monthly_income) if volatile else math.floor(mean)
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(months)))
-        safe = max(
-            0, stable - fixed_avg - max(variable[m] for m in months) - shock_amount_vnd
-        )
+        variable_peak = max(variable[m] for m in months)
+        safe = max(0, stable - fixed_avg - variable_peak - shock_amount_vnd)
         target = cfg.emergency_fund_months * fixed_avg
         current = self.adapter.bucket_balances(session_id).get(
             ProductId.TUI_THAN_TAI, 0
@@ -226,7 +233,7 @@ class CashflowService:
         ):
             meta.is_overspending = CashflowCategory(meta.category) in leaking
         self.db.flush()
-        return CashflowAnalyzeResponse(
+        result = CashflowAnalyzeResponse(
             session_id=session_id,
             income_stable_vnd=stable,
             expense_fixed_vnd=fixed_avg,
@@ -241,6 +248,18 @@ class CashflowService:
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
             )[:3],
         )
+        session = self.db.get(DemoSession, session_id)
+        source = "lịch sử giao dịch Sandbox"
+        if consent.configuration_json.get("import_batch"):
+            source = "lịch sử thu chi đã nhập và giao dịch phát sinh trong Sandbox"
+        elif session and session.seed_scenario in PERSONAS:
+            source = f"lịch sử Sandbox của hồ sơ mẫu {session.display_name}"
+        result._basis = CashflowBasis(
+            source=source, variable_expenses_vnd=variable_peak,
+            additional_expenses_vnd=shock_amount_vnd, rounding_unit_vnd=unit,
+            history_months=cfg.window_months,
+        )
+        return result
 
     def _leaks(
         self, income: int, averages: dict[CashflowCategory, int]

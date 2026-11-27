@@ -88,8 +88,12 @@ def main():
                 "within_5_seconds": sum(t <= 5 for t in times),
             }
             report = {
-                "config": {"provider": settings.llm_provider, "model": settings.meta_model_name,
-                           "reasoning": settings.meta_reasoning_effort,
+                "config": {"provider": settings.llm_provider, "model": settings.model_name,
+                           "reasoning": (
+                               settings.openai_reasoning_effort if settings.llm_provider == "openai"
+                               else settings.meta_reasoning_effort if settings.llm_provider == "meta"
+                               else None
+                           ),
                            "request_deadline": settings.llm_request_timeout_seconds,
                            "turn_deadline": settings.llm_turn_timeout_seconds,
                            "transport": "TestClient ASGI HTTP, real provider, isolated SQLite",

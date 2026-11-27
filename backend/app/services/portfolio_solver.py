@@ -11,12 +11,14 @@ from app.schemas.planner import (
     CutLeaksOption,
     ExtendHorizonOption,
     FeasibilityResult,
+    GoalFundingBasis,
     LeakCut,
     ProductAllocation,
     ProductId,
     ProjectionPoint,
     ReduceTargetOption,
     RiskLevel,
+    SimulationBasis,
     SimulationResult,
     SolverGoal,
 )
@@ -71,6 +73,7 @@ class GoalSchedule:
 class AcceleratedHorizon:
     months: int
     extra_monthly_vnd: int
+    baseline_monthly_vnd: int
 
 
 class PortfolioSolver:
@@ -247,7 +250,10 @@ class PortfolioSolver:
                 scenario, updated, risk_level, skip_ef, budget_override_vnd,
             )
             if actual[goal_id] >= required:
-                return AcceleratedHorizon(months=months, extra_monthly_vnd=extra)
+                return AcceleratedHorizon(
+                    months=months, extra_monthly_vnd=extra,
+                    baseline_monthly_vnd=contributions[goal_id],
+                )
         raise ValueError("This spending cut is insufficient for the current target")
 
     def solve(
@@ -396,9 +402,18 @@ class PortfolioSolver:
             allocations_by_product=products,
             projection_series=self._projection(schedules),
         )
-        return simulation, {
+        contributions = {
             s.goal.goal_id: sum((s.allocations or {}).values()) for s in schedules
         }
+        simulation._basis = SimulationBasis(
+            policy_version=self.policy.version,
+            rounding_unit_vnd=self.policy.cashflow.rounding_unit_vnd,
+            goals=tuple(GoalFundingBasis(
+                goal=s.goal, required_vnd=s.required, planned_vnd=contributions[s.goal.goal_id],
+                planned_annual_rate=self._rate(s.allocations) if s.allocations else None,
+            ) for s in schedules),
+        )
+        return simulation, contributions
 
     def _tradeoffs(self, schedules, budgets, cashflow, budget, gap):
         options = []
