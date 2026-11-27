@@ -8,7 +8,15 @@ from typing import Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.planner import AnnualReturn, Drawdown, PositiveMonths, PositiveVnd, ProductId, Ratio, RiskLevel
+from app.schemas.planner import (
+    AnnualReturn,
+    Drawdown,
+    PositiveMonths,
+    PositiveVnd,
+    ProductId,
+    Ratio,
+    RiskLevel,
+)
 
 
 class PolicySection(BaseModel):

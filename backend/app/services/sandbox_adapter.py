@@ -5,10 +5,12 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database.base import new_id
@@ -20,6 +22,13 @@ from app.schemas.planner import (
 )
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import LedgerService, require_vnd
+
+PLANNING_TZ = timezone(timedelta(hours=7))
+
+
+def planning_date(now: datetime | None = None) -> date:
+    """Vietnam calendar date, independent of the deployment host's timezone."""
+    return (now or datetime.now(UTC)).astimezone(PLANNING_TZ).date()
 
 
 def month_start(value: date, offset: int = 0) -> date:
@@ -76,16 +85,27 @@ class SandboxAdapter:
         self.db = db
 
     def ensure_session(self, session_id: str) -> DemoSession:
+        if not session_id or len(session_id) > 36:
+            raise DomainValidationError("Session ID must contain 1–36 characters")
         row = self.db.get(DemoSession, session_id)
         if row is None:
-            row = DemoSession(
-                id=session_id,
-                display_name="Piggy Sandbox",
-                seed_scenario="custom",
-                expires_at=datetime.now(UTC) + timedelta(days=30),
+            # Cashflow and the first chat turn can both open the same Sandbox session.
+            insert = (
+                postgresql_insert
+                if self.db.get_bind().dialect.name == "postgresql"
+                else sqlite_insert
             )
-            self.db.add(row)
-            self.db.flush()
+            self.db.execute(
+                insert(DemoSession)
+                .values(
+                    id=session_id,
+                    display_name="Piggy Sandbox",
+                    seed_scenario="custom",
+                    expires_at=datetime.now(UTC) + timedelta(days=30),
+                )
+                .on_conflict_do_nothing(index_elements=[DemoSession.id])
+            )
+            row = self.db.get(DemoSession, session_id)
         return row
 
     def account(self, session_id: str, kind: str = "EWALLET") -> Account:
@@ -211,9 +231,13 @@ class SandboxAdapter:
                 Transaction.demo_session_id == session_id,
                 Transaction.status.in_(["SUCCESS", "IMPORTED"]),
                 Transaction.created_at
-                >= datetime.combine(start, datetime.min.time(), UTC),
+                >= datetime.combine(start, datetime.min.time(), PLANNING_TZ).astimezone(
+                    UTC
+                ),
                 Transaction.created_at
-                < datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC),
+                < datetime.combine(
+                    end + timedelta(days=1), datetime.min.time(), PLANNING_TZ
+                ).astimezone(UTC),
                 Transaction.cashflow_source.in_(["SANDBOX", import_batch or "SEED"]),
             )
             .order_by(Transaction.created_at, Transaction.id)
@@ -230,7 +254,13 @@ class SandboxAdapter:
             result.append(
                 ObservedTransaction(
                     tx.id,
-                    tx.created_at.date(),
+                    (
+                        tx.created_at
+                        if tx.created_at.tzinfo
+                        else tx.created_at.replace(tzinfo=UTC)
+                    )
+                    .astimezone(PLANNING_TZ)
+                    .date(),
                     "OUTFLOW" if outgoing else "INFLOW",
                     tx.amount_vnd,
                     tx.memo,

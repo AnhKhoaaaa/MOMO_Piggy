@@ -124,3 +124,47 @@ của kỳ hạn mới. `CUT_LEAKS` tính cả phần quỹ khẩn cấp tăng t
 Để áp dụng, cộng `cut_vnd` vào thặng dư; nếu đang đặt ngân sách riêng, dùng
 `monthly_vnd` làm ngân sách mới. Solver hỗ trợ tối đa 20 mục tiêu với kỳ hạn
 từ 1 đến 1.200 tháng.
+
+
+## Execution và giao diện kiểm thử (issue #4)
+
+Chạy `alembic upgrade head` tới revision `0004_execution_state`, khởi động API
+và mở **http://localhost:8000/test-ui**. Cấu hình Persona, nhập tay hoặc CSV, rồi
+nhập mục tiêu và thử mức góp. Sau khi lưu kế hoạch, tạo draft và xác nhận kỳ
+góp đầu. Có thể giả lập giao dịch thu hoặc chi để tính lại kế hoạch. Khi tải
+lại trang, API đọc ví, giỏ và kế hoạch từ DB. Giao diện chỉ cho xác nhận lại
+draft đang chờ của kế hoạch active. Route `/plan/generate` chờ Dev B nối NLP và
+Orchestrator. `simulate-event` thuộc issue #5.
+
+`POST .../plan/solve` nhận `CorePlanSolveRequest` trong `app/schemas/core.py`.
+Khi lưu, truyền `expected_active_plan_id` của kế hoạch active, hoặc `null` khi
+tạo lần đầu. `preview=true` chỉ tính bản xem thử. Tạo phiên Sandbox mới để
+chuyển Persona.
+
+Execution kiểm tra phiên, phiên bản, policy, cashflow, điều kiện quỹ khẩn cấp,
+mức lệnh tối thiểu và số dư cho cả đợt trước khi ghi sổ. Giao dịch, audit,
+biên nhận và trạng thái kế hoạch nằm trong cùng transaction. Khóa theo phiên
+và unique index ngăn xác nhận đồng thời trích tiền hai lần. Gửi lại cùng draft
+trả biên nhận đã lưu, kể cả khi đã có kế hoạch active mới. `GET /state` dùng
+cùng khóa để đọc số dư, kế hoạch và tiến độ nhất quán.
+
+Tiến độ tính vốn sẵn khai trong phiên bản hiện hành cộng khoản góp gốc đã ghi
+sổ cho cùng `goal_id` qua các phiên bản. Vốn sẵn là khoản dành riêng ngoài các
+khoản góp Sandbox. Quỹ khẩn cấp tự trích được theo dõi riêng. Khi `save_plan`
+được gọi qua Contract v1, Execution khôi phục khoản góp từng mục tiêu từ bản
+mô phỏng đã lưu và đối soát với tổng theo sản phẩm. `solve_with_details` vẫn
+có thể cung cấp số tiền trực tiếp qua `goal_contributions`. Tiến độ trả `null`
+nếu dữ liệu cũ thiếu số góp và bản mô phỏng không thể đối soát.
+
+`PlannerMemoryStore` lưu phiên bản kế hoạch, 10 tin nhắn gần nhất, tóm tắt và
+câu hỏi cần làm rõ. Có thể lưu lượt chat đầu tiên trước khi cấu hình cashflow.
+Phiên mới mặc định chưa có quyền đọc sao kê. Cấu hình lại cashflow giữ thông
+tin hội thoại đã lưu.
+
+Với nhập tay, khoản chi Sandbox mới được trừ một lần trong tháng hiện tại.
+Với sao kê Sandbox, khoản chi đã nằm trong ledger và được tính lại từ lịch sử.
+Cashflow dùng ngày Việt Nam UTC+7. Timestamp ledger lưu UTC.
+
+Downgrade `0004` giữ tài khoản, giao dịch và audit. Bước này xóa draft, biên
+nhận, bản mô phỏng đã lưu và số góp theo mục tiêu. Sao lưu nếu cần giữ khả
+năng retry và phục hồi tiến độ cho kế hoạch cũ.

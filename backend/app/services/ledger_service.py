@@ -12,6 +12,10 @@ class InsufficientFundsError(ValueError):
     pass
 
 
+class ServiceNotFoundError(LookupError):
+    pass
+
+
 def require_vnd(value: int, *, positive=False) -> int:
     if type(value) is not int or not (1 if positive else 0) <= value <= 2**63 - 1:
         raise DomainValidationError(
@@ -28,7 +32,7 @@ def lock_session(db: Session, session_id: str) -> DemoSession:
         .values(status=DemoSession.status)
     )
     if result.rowcount != 1:
-        raise LookupError("Sandbox session not found")
+        raise ServiceNotFoundError("Sandbox session not found")
     return db.get(DemoSession, session_id, populate_existing=True)
 
 
@@ -86,7 +90,9 @@ class LedgerService:
         ).all()
         by_id = {a.id: a for a in accounts}
         if len(by_id) != 2 or any(not a.enabled for a in accounts):
-            raise LookupError("Account not found or disabled in current session")
+            raise ServiceNotFoundError(
+                "Account not found or disabled in current session"
+            )
         source, destination = by_id[source_account_id], by_id[destination_account_id]
         if (
             source.account_type != "INTERNAL_SETTLEMENT"

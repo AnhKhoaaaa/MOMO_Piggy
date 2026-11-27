@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Piggy · Kiểm thử Core</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#263043;background:#f7f5f8}*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:auto;padding:24px}h1{margin:0;color:#a50064}h2{font-size:18px;margin:0 0 14px}.intro{color:#677184}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.panel{background:white;border:1px solid #e5dfe6;border-radius:14px;padding:20px}label{display:block;font-size:13px;margin:10px 0 5px}input,select,textarea,button{font:inherit}input:not([type=checkbox]):not([type=range]),select,textarea{width:100%;padding:10px;border:1px solid #ccd0db;border-radius:6px}button{padding:10px 14px;border:0;border-radius:7px;background:#a50064;color:white;cursor:pointer;margin:10px 6px 0 0}button.secondary{background:#ece6ef;color:#4b3654}button:disabled{opacity:.45;cursor:default}.row{display:flex;gap:12px}.row>*{flex:1}.goal{border-bottom:1px solid #eee;padding:10px 0}.goal:first-child{padding-top:0}.metrics{white-space:pre-wrap;line-height:1.6;font-variant-numeric:tabular-nums}.notice{background:#fff5db;border-radius:8px;padding:12px;margin:16px 0}.error{color:#9b1734;white-space:pre-wrap}canvas{width:100%;height:260px}.wide{grid-column:1/-1}summary{cursor:pointer;margin:12px 0}pre{font-size:12px;max-height:300px;overflow:auto;background:#f5f3f6;padding:10px}#session{font-size:12px}a{color:#a50064}.legend{font-size:12px;color:#677184} .legend span{margin-right:16px} @media(max-width:760px){.grid{grid-template-columns:1fr}.row{flex-wrap:wrap}main{padding:14px}.wide{grid-column:auto}}
+</style></head><body><main>
+<h1>Piggy</h1><p class="intro">Kiểm thử dòng tiền → kế hoạch → xác nhận góp kỳ đầu trên Ví Sandbox.</p>
+<p class="notice">Mọi giao dịch trên trang này dùng tiền giả lập. Nhập trực tiếp số tiền và kỳ hạn để kiểm tra độc lập phần Core.</p>
+<div id="message" role="status" aria-live="polite"></div>
+<div class="grid"><section class="panel"><h2>1. Hồ sơ thu chi</h2>
+<label for="session">Phiên hiện tại</label><input id="session" readonly><button class="secondary" id="newSession">Tạo phiên mới</button>
+<label for="persona">Hồ sơ mẫu</label><select id="persona"><option value="minh_anh">Minh Anh · 13 triệu/tháng</option><option value="tuan_kiet">Tuấn Kiệt · 26 triệu/tháng</option><option value="thao_vy">Thảo Vy · Freelancer</option></select>
+<label><input type="checkbox" id="consent" checked> Đồng ý đọc lịch sử Sandbox</label>
+<label><input type="checkbox" id="manual"> Tự nhập thu chi</label><div id="manualFields" hidden>
+<label for="income">Thu nhập ổn định (VND/tháng)</label><input id="income" type="number" min="0" step="1" value="13000000">
+<label for="fixed">Chi cố định (VND/tháng)</label><input id="fixed" type="number" min="0" step="1" value="5500000">
+<label for="variable">Chi biến đổi (VND/tháng)</label><input id="variable" type="number" min="0" step="1" value="5500000"></div>
+<button id="analyze">Phân tích thu chi</button><div class="metrics" id="cashflow"></div>
+<details><summary>Nhập CSV bốn cột</summary><p class="legend">date,direction,amount_vnd,memo · INFLOW hoặc OUTFLOW. Sao kê không tự nạp tiền vào ví.</p><label for="csv">Nội dung CSV</label><textarea id="csv" rows="4" placeholder="date,direction,amount_vnd,memo"></textarea><button id="importCsv">Phân tích CSV</button></details></section>
+<section class="panel"><h2>2. Mục tiêu và mức góp</h2><div id="goals"></div><button class="secondary" id="addGoal">Thêm mục tiêu</button>
+<div class="row"><div><label for="risk">Khẩu vị rủi ro</label><select id="risk"><option value="1">1 · Rất thận trọng</option><option value="2" selected>2 · Thận trọng</option><option value="3">3 · Cân bằng</option><option value="4">4 · Tăng trưởng</option><option value="5">5 · Mạo hiểm</option></select></div></div>
+<label><input type="checkbox" id="skipEf"> Bỏ qua góp quỹ khẩn cấp (vẫn giữ trần rủi ro)</label>
+<label for="budget">Thử mức góp: <output id="budgetValue">0 VND</output></label><input id="budget" type="range" min="0" max="0" step="10000" value="0">
+<button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><div class="metrics" id="plan"></div></section>
+<section class="panel wide"><h2>Lộ trình tích lũy</h2><canvas id="chart" width="1000" height="260" aria-label="Biểu đồ gốc, kỳ vọng và kịch bản xấu" role="img"></canvas><p class="legend"><span style="color:#a50064">● Kỳ vọng</span><span style="color:#537aab">● Tiền gốc</span><span style="color:#ae7b36">● Kịch bản xấu 12 tháng</span></p><details><summary>Xem kết quả tính</summary><pre id="trace"></pre></details></section>
+<section class="panel"><h2>3. Ví và xác nhận kỳ đầu</h2><div class="metrics" id="wallet">Chưa có phiên được cấu hình.</div><button id="refresh" class="secondary">Tải lại trạng thái</button><button id="draft">Chuẩn bị lệnh góp</button><div class="metrics" id="draftInfo"></div><button id="confirm" disabled>Xác nhận trích tiền Sandbox</button></section>
+<section class="panel"><h2>4. Giả lập giao dịch mới</h2><label for="direction">Loại giao dịch</label><select id="direction"><option value="OUTFLOW">Chi tiền</option><option value="INFLOW">Nhận tiền</option></select><label for="amount">Số tiền (VND)</label><input id="amount" type="number" value="3000000" min="1" step="1"><label for="memo">Nội dung</label><input id="memo" value="CK mua ve concert"><button id="simulate">Ghi giao dịch Sandbox</button><p class="legend">Sau giao dịch, dùng “Xem thử” để tính lại. “Lưu kế hoạch” mới áp dụng phiên bản tiếp theo.</p></section></div>
+<p class="intro"><a href="/docs">Swagger API</a> · Đóng tab và mở lại vẫn giữ số dư, kế hoạch và biên nhận trên DB.</p>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id), money=n=>new Intl.NumberFormat('vi-VN').format(n)+' VND';
+let session=localStorage.getItem('piggy-core-session')||crypto.randomUUID(), active=null, simulation=null, savedGoals=[], generation=0;
+let draft=null;try{draft=JSON.parse(localStorage.getItem('piggy-core-draft:'+session));}catch{}
+$('session').value=session;localStorage.setItem('piggy-core-session',session);
+const prefix=()=>'/api/v1/planner/sessions/'+encodeURIComponent(session);
+function number(id){const n=Number($(id).value);if(!Number.isSafeInteger(n)||n<0)throw Error('Vui lòng nhập số nguyên VND hợp lệ.');return n;}
+async function api(path,payload,options={}){const r=await fetch(prefix()+path,{method:payload===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload),...options});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));return data;}
+function notify(text,error=false){$('message').className=error?'notice error':'notice';$('message').textContent=text;}
+let busy = false;
+function canConfirmDraft() {
+  return Boolean(draft && draft.session_id === session && active?.status === 'DRAFT'
+    && draft.plan_id === active.plan_id && draft.plan_version === active.version);
+}
+function action(id, fn) {
+  $(id).addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    ++generation;
+    const buttons = [...document.querySelectorAll('button')];
+    buttons.forEach(button => button.disabled = true);
+    try { await fn(); }
+    catch (error) { notify(error.message, true); }
+    finally {
+      busy = false;
+      buttons.forEach(button => button.disabled = false);
+      $('confirm').disabled = !canConfirmDraft();
+    }
+  });
+}
+function clearDraft(){draft=null;localStorage.removeItem('piggy-core-draft:'+session);$('draftInfo').textContent='';$('confirm').disabled=true;}
+function addGoal(values={}){const node=document.createElement('div');node.className='goal';node.dataset.id=values.goal_id||crypto.randomUUID();const names=[['title','Mục tiêu','text',values.title||'Mục tiêu mới'],['target','Số tiền cần có (VND)','number',values.target_amount_vnd??63000000],['months','Kỳ hạn (tháng)','number',values.horizon_months??11],['savings','Vốn đã dành riêng (VND)','number',values.existing_savings_vnd??0]];for(const [name,label,type,value]of names){const l=document.createElement('label'),input=document.createElement('input');input.id=node.dataset.id+'-'+name;l.htmlFor=input.id;l.textContent=label;input.dataset.field=name;input.type=type;input.value=value;if(type==='number'){input.min='0';input.step='1';}node.append(l,input);}const remove=document.createElement('button');remove.textContent='Xóa mục tiêu';remove.className='secondary';remove.onclick=()=>node.remove();node.append(remove);$('goals').append(node);}
+function goals(){return[...$('goals').children].map(node=>{const read=name=>node.querySelector('[data-field="'+name+'"]').value;const ints=['target','months','savings'].map(name=>Number(read(name)));if(ints.some(n=>!Number.isSafeInteger(n)||n<0)||ints[0]===0||ints[1]===0)throw Error('Mục tiêu cần số tiền và kỳ hạn nguyên dương.');return{goal_id:node.dataset.id,title:read('title'),target_amount_vnd:ints[0],horizon_months:ints[1],existing_savings_vnd:ints[2],priority:'MEDIUM',goal_type:'GENERAL'};});}
+function renderCashflow(c){if(c.status==='MANUAL_CASHFLOW_REQUIRED'){notify('Chưa cấp quyền. Bật tự nhập thu chi để tiếp tục.');return;}const oldMax=Number($('budget').max);$('budget').max=c.safe_surplus_vnd;if(!oldMax||Number($('budget').value)>c.safe_surplus_vnd)$('budget').value=c.safe_surplus_vnd;$('budgetValue').textContent=money(Number($('budget').value));$('cashflow').textContent='Thu nhập bảo thủ: '+money(c.income_stable_vnd)+'\nChi cố định: '+money(c.expense_fixed_vnd)+'\nChi biến đổi TB: '+money(c.expense_var_avg_vnd)+'\nTiền nhàn rỗi an toàn: '+money(c.safe_surplus_vnd)+'\nQuỹ khẩn cấp: '+money(c.emergency_fund.current_vnd)+' / '+money(c.emergency_fund.target_vnd)+(c.volatility_flag?'\nThu nhập biến động: dùng tháng thấp nhất.':'');}
+function renderPlan(result){simulation=result;$('trace').textContent=JSON.stringify(result,null,2);$('plan').textContent=(result.status==='PREVIEW'?'Bản xem thử':'Kế hoạch đã lưu')+' · '+result.feasibility.status+'\nCần góp: '+money(result.total_monthly_required_vnd)+' / tháng\nĐang phân bổ: '+money(result.planned_monthly_vnd)+'\n'+result.allocations_by_product.map(a=>a.name+': '+money(a.monthly_vnd)).join('\n');if(result.feasibility.options.length)$('plan').textContent+='\nPhương án: '+result.feasibility.options.map(o=>o.type+(o.new_horizon_months?' · '+o.new_horizon_months+' tháng':o.new_target_vnd?' · '+money(o.new_target_vnd):o.cut_vnd?' · cắt '+money(o.cut_vnd):'')).join('\n');draw();}
+function draw(){const c=$('chart'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);const rows=simulation?.projection_series;if(!rows?.length)return;const pad=48,w=c.width-pad*2,h=c.height-pad*2,max=Math.max(1,...rows.map(p=>p.expected_vnd),...rows.map(p=>p.principal_vnd));ctx.font='12px system-ui';ctx.fillStyle='#677184';ctx.fillText(money(max),pad,20);ctx.fillText('Tháng 0',pad,c.height-12);ctx.fillText('Tháng '+rows.at(-1).month,c.width-pad-70,c.height-12);for(const [key,color]of [['principal_vnd','#537aab'],['pessimistic_vnd','#ae7b36'],['expected_vnd','#a50064']]){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=2;rows.forEach((p,i)=>{const x=pad+w*i/Math.max(1,rows.length-1),y=pad+h-h*p[key]/max;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}}
+async function refresh() {
+  const requestedSession = session;
+  const state = await api('/state');
+  if (requestedSession !== session) return;
+  active = state.active_plan;
+  if (draft && !canConfirmDraft()) clearDraft();
+  if (active && !Number($('budget').max)) {
+    $('budget').max = active.simulation.safe_surplus_vnd;
+    $('budget').value = active.simulation.budget_vnd;
+    $('budgetValue').textContent = money(active.simulation.budget_vnd);
+  }
+  const balances = ['Ví MoMo: ' + money(state.wallet_balance_vnd),
+    ...state.buckets.map(bucket => bucket.product_id + ': ' + money(bucket.balance_vnd))];
+  if (active) {
+    balances.push('Phiên bản v' + active.version + ' · ' + active.status);
+    if (active.progress_ratio !== null) {
+      balances.push('Tiến độ mục tiêu: ' + (100 * active.progress_ratio).toFixed(2) + '%');
+    }
+    renderPlan({...active.simulation, status: 'READY'});
+    if (!savedGoals.length) {
+      const raw = localStorage.getItem('piggy-core-goals:' + session);
+      if (raw) {
+        savedGoals = JSON.parse(raw);
+        $('goals').replaceChildren();
+        savedGoals.forEach(addGoal);
+      }
+    }
+  }
+  $('wallet').textContent = balances.join('\n');
+  if (canConfirmDraft()) $('draftInfo').textContent = 'Lệnh chờ: ' + money(draft.total_vnd);
+  $('confirm').disabled = busy || !canConfirmDraft();
+}
+async function solve(preview){const seq=++generation, list=goals();const result=await api('/plan/solve',{goals:list,risk_level:Number($('risk').value),skip_emergency_fund:$('skipEf').checked,monthly_budget_override_vnd:Number($('budget').value),preview,expected_active_plan_id:active?.plan_id??null});if(seq!==generation)return;renderPlan(result);if(!preview){savedGoals=list;localStorage.setItem('piggy-core-goals:'+session,JSON.stringify(list));clearDraft();await refresh();notify('Đã lưu phiên bản kế hoạch mới.');}}
+action('analyze',async()=>{const payload={persona_id:$('persona').value,consent_granted:$('consent').checked};if($('manual').checked)payload.manual_cashflow={income_stable_vnd:number('income'),expense_fixed_vnd:number('fixed'),expense_var_avg_vnd:number('variable')};renderCashflow(await api('/cashflow/analyze',payload));await refresh();});
+action('importCsv',async()=>{if(!$('consent').checked)throw Error('CSV cần quyền đọc dữ liệu.');const r=await fetch(prefix()+'/cashflow/import-csv?consent_granted=true',{method:'POST',headers:{'Content-Type':'text/csv'},body:$('csv').value});const c=await r.json();if(!r.ok)throw Error(JSON.stringify(c.detail));renderCashflow(c);await refresh();});
+action('newSession',async()=>{++generation;session=crypto.randomUUID();localStorage.setItem('piggy-core-session',session);$('session').value=session;active=null;savedGoals=[];clearDraft();simulation=null;draw();$('wallet').textContent='Phiên mới. Phân tích thu chi để bắt đầu.';$('cashflow').textContent='';$('plan').textContent='';$('trace').textContent='';$('budget').max='0';$('budget').value='0';notify('Đã tạo phiên Sandbox riêng.');});
+action('preview',()=>solve(true));action('solve',()=>solve(false));action('refresh',refresh);action('addGoal',async()=>addGoal());
+action('draft', async () => {
+  if (active?.status !== 'DRAFT') throw Error('Lưu một kế hoạch mới trước khi chuẩn bị lệnh.');
+  draft = await api('/plan/' + active.plan_id + '/execution-draft', {});
+  localStorage.setItem('piggy-core-draft:' + session, JSON.stringify(draft));
+  $('draftInfo').textContent = 'Chờ xác nhận: ' + money(draft.total_vnd) + '\n'
+    + draft.transfers.map(transfer => transfer.product_id + ': ' + money(transfer.amount_vnd)).join('\n');
+});
+action('confirm', async () => {
+  if (!canConfirmDraft()) throw Error('Chưa có lệnh chờ xác nhận cho kế hoạch hiện tại.');
+  const receipt = await api('/plan/' + draft.plan_id + '/execute', {draft_id: draft.draft_id, confirm: true});
+  clearDraft();
+  await refresh();
+  notify('Đã góp ' + money(receipt.debited_wallet_vnd) + ' trên Sandbox.');
+});
+action('simulate',async()=>{const c=await api('/sandbox/transactions/simulate',{direction:$('direction').value,amount_vnd:number('amount'),memo:$('memo').value});renderCashflow(c.updated_cashflow);await refresh();notify(c.agent_alert);});
+$('manual').onchange=()=>{$('manualFields').hidden=!$('manual').checked;};let timer;$('budget').oninput=()=>{$('budgetValue').textContent=money(Number($('budget').value));clearTimeout(timer);timer=setTimeout(()=>{if(!busy&&Number($('budget').max))solve(true).catch(e=>notify(e.message,true));},300);};
+addGoal({title:'Mua laptop / học tập'});refresh().catch(()=>{});
+</script></body></html>

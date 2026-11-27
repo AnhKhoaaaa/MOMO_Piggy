@@ -20,10 +20,10 @@ from app.schemas.planner import (
     PlanGenerateRequest,
     PlanGenerateResponse,
     PlannerStateResponse,
-    SimulateEventResponse,
-    SimulationResult,
     SimulatedTxResponse,
     SimulatedTxResult,
+    SimulateEventResponse,
+    SimulationResult,
     SolverGoal,
 )
 
@@ -179,7 +179,7 @@ def test_simulated_transaction_and_state_contracts(examples: dict) -> None:
     assert state.active_plan.status == "EXECUTED"
 
 
-def test_openapi_matches_public_contracts() -> None:
+def test_openapi_matches_public_contracts(api_client) -> None:
     schema = TestClient(app).get("/openapi.json").json()
     prefix = "/api/v1/planner/sessions/{session_id}"
     paths = schema["paths"]
@@ -193,5 +193,5 @@ def test_openapi_matches_public_contracts() -> None:
     ]["schema"]["$ref"] == "#/components/schemas/SimulateEventResponse"
     assert f"{prefix}/plan/{{plan_id}}/execution-draft" in paths
 
-    response = TestClient(app).get("/api/v1/planner/sessions/sess_01/state")
-    assert response.status_code == 501
+    response = api_client.get("/api/v1/planner/sessions/sess_01/state")
+    assert response.status_code == 404

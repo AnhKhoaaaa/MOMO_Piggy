@@ -70,7 +70,6 @@ class GoalSchedule:
     weights: dict[ProductId, float]
     required: int
     initial: int
-    emergency: bool = False
     allocations: dict[ProductId, int] | None = None
 
 
@@ -177,7 +176,7 @@ class PortfolioSolver:
             goal_type="EMERGENCY",
         )
         # The automatic reserve is a contribution policy. User goals drive affordability.
-        return GoalSchedule(goal, {ProductId.TUI_THAN_TAI: 1.0}, reserve, current, True)
+        return GoalSchedule(goal, {ProductId.TUI_THAN_TAI: 1.0}, reserve, current)
 
     def _split(
         self, amount: int, weights: dict[ProductId, float]
@@ -271,6 +270,54 @@ class PortfolioSolver:
             pending = {i for i in pending if result[i] < schedules[i].required}
         return result
 
+    def _allocate_goals(
+        self, schedules: list[GoalSchedule], budgets: list[int]
+    ) -> tuple[dict[ProductId, int], dict[str, int]]:
+        allocations: dict[ProductId, int] = {}
+        contributions: dict[str, int] = {}
+        for state, amount in zip(schedules, budgets, strict=True):
+            state.allocations = self._split(amount, state.weights)
+            contributions[state.goal.goal_id] = sum(state.allocations.values())
+            for product, value in state.allocations.items():
+                allocations[product] = allocations.get(product, 0) + value
+        return allocations, contributions
+
+    def recover_goal_contributions(
+        self, goals: list[SolverGoal], simulation: SimulationResult
+    ) -> dict[str, int] | None:
+        """Recover attribution for a saved Contract v1 result from this solver."""
+        locked = simulation.risk_cap_reason == "EMERGENCY_FUND_INSUFFICIENT"
+        schedules = self._goal_schedules(goals, simulation.effective_risk_level, locked)
+        goal_required = sum(state.required for state in schedules)
+        ef_required = simulation.total_monthly_required_vnd - goal_required
+        if ef_required < 0 or (
+            ef_required
+            and (not locked or any(goal.goal_type == "EMERGENCY" for goal in goals))
+        ):
+            return None
+
+        # The snapshot contains the original reserve through the required total.
+        # Reusing it avoids depending on today's cashflow or wallet balances.
+        reserve = min(simulation.budget_vnd, ef_required)
+        budgets = self._budgets(schedules, simulation.budget_vnd - reserve)
+        products, contributions = self._allocate_goals(schedules, budgets)
+        if reserve:
+            product = ProductId.TUI_THAN_TAI
+            emergency = self._split(reserve, {product: 1.0}).get(product, 0)
+            contributions[EMERGENCY_GOAL_ID] = emergency
+            if emergency:
+                products[product] = products.get(product, 0) + emergency
+        saved = {
+            item.product_id: item.monthly_vnd
+            for item in simulation.allocations_by_product
+        }
+        if (
+            products != saved
+            or sum(contributions.values()) != simulation.planned_monthly_vnd
+        ):
+            return None
+        return contributions
+
     def solve(
         self,
         cashflow: CashflowAnalyzeResponse,
@@ -352,11 +399,7 @@ class PortfolioSolver:
         total_required = goal_required + reserve
         gap = max(0, total_required - budget)
         status = "FEASIBLE" if not gap else "OVER_BUDGET" if budget else "NO_SURPLUS"
-        allocations = {}
-        for state, amount in zip(schedules, budgets, strict=True):
-            state.allocations = self._split(amount, state.weights)
-            for product, value in state.allocations.items():
-                allocations[product] = allocations.get(product, 0) + value
+        allocations, contributions = self._allocate_goals(schedules, budgets)
         planned = sum(allocations.values())
         options = (
             self._tradeoffs(
@@ -394,10 +437,7 @@ class PortfolioSolver:
             allocations_by_product=products,
             projection_series=self._projection(schedules),
         )
-        return simulation, {
-            state.goal.goal_id: sum((state.allocations or {}).values())
-            for state in schedules
-        }
+        return simulation, contributions
 
     def _extend_horizon(
         self, goal: SolverGoal, available: int, risk: int, locked: bool
