@@ -11,9 +11,9 @@ import { Mascot } from "@/components/piggy";
 export function IntroScreen() {
   const [how, setHow] = useState(false);
   return (
-    <div className="relative min-h-dvh bg-canvas">
+    <div className="grid min-h-dvh bg-canvas">
       {/* nền giả lập màn app chủ phía sau */}
-      <div aria-hidden className="flex flex-col gap-3 p-4">
+      <div aria-hidden className="col-start-1 row-start-1 flex flex-col gap-3 p-4">
         <div className="-mx-4 -mt-4 flex items-center gap-2.5 border-b border-host-block bg-white px-4 pt-[52px] pb-3 md:pt-4">
           <span className="size-9 rounded-full bg-host-block" />
           <span className="h-3.5 w-36 rounded-full bg-host-block" />
@@ -26,9 +26,9 @@ export function IntroScreen() {
         </div>
         <span className="h-[90px] rounded-card bg-host-block" />
       </div>
-      <div aria-hidden className="absolute inset-0 bg-ink/45" />
+      <div aria-hidden className="col-start-1 row-start-1 bg-ink/45" />
 
-      <section aria-label="Giới thiệu Piggy" className="absolute inset-x-0 bottom-0 flex flex-col gap-4 rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(30px,env(safe-area-inset-bottom))]">
+      <section aria-label="Giới thiệu Piggy" className="col-start-1 row-start-1 flex flex-col gap-4 self-end rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(30px,env(safe-area-inset-bottom))]">
         <span aria-hidden className="mx-auto h-[5px] w-10 rounded-full bg-line" />
         {!how ? (
           <>

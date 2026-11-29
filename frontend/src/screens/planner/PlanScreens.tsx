@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AiBubble, UserBubble } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
@@ -69,6 +69,7 @@ function sourceLink(location: string) {
 export function LiveChatScreen({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const chat = useApi(api.chat, [sessionId]);
+  const messageInput = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [risk, setRisk] = useState(2);
   const [save, setSave] = useState(false);
@@ -83,7 +84,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
     if (!trimmed) return;
     const response = await send.submit(trimmed, clarify ? pending?.clarificationId : undefined);
     if (!response) return;
-    setText("");
+    setText((current) => current === message ? "" : current);
     setSave(false);
     setResult(response);
     chat.reload();
@@ -112,7 +113,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
       {pending && <div className="flex flex-wrap gap-2" aria-label="Trả lời nhanh">
         {pending.quickOptions.map((option) => (
           <Button key={option} variant="secondary" size="sm" className="w-auto px-3" disabled={send.pending} onClick={() => {
-            if (option === "Khác") document.getElementById("planner-message")?.focus();
+            if (/^(?:khác$|nhập\s)/i.test(option.trim())) messageInput.current?.focus();
             else void submit(option);
           }}>{option}</Button>
         ))}
@@ -136,7 +137,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
           Lưu kế hoạch nếu đủ dữ liệu
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">Tin nhắn cho Piggy
-          <textarea id="planner-message" value={text} onChange={(event) => setText(event.target.value)} className={inputClass}
+          <textarea id="planner-message" ref={messageInput} value={text} onChange={(event) => setText(event.target.value)} className={inputClass}
             placeholder="Ví dụ: Mua xe 63 triệu trong 11 tháng" rows={2} />
         </label>
         <ErrorNotice error={send.error} />

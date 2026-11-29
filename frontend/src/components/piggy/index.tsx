@@ -101,7 +101,7 @@ export function AiBubble({ children, avatar = true, className }: { children: Rea
   return (
     <div className={cn("flex items-end gap-2", className)}>
       {avatar ? <Avatar size={28} /> : <span className="w-7" />}
-      <div className="max-w-[85%] rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-[1.45]">
+      <div className="min-w-0 max-w-[85%] rounded-[18px_18px_18px_6px] bg-white px-3.5 py-3 text-[15px] leading-[1.45] wrap-anywhere">
         <span className="mb-1 block text-[11px] font-semibold text-visor-700">Trợ lý AI</span>
         {children}
       </div>
@@ -110,7 +110,7 @@ export function AiBubble({ children, avatar = true, className }: { children: Rea
 }
 
 export function UserBubble({ children }: { children: React.ReactNode }) {
-  return <div className="ml-auto max-w-[80%] rounded-[18px_18px_6px_18px] bg-ink px-3.5 py-2.5 text-[15px] leading-[1.45] text-white">{children}</div>;
+  return <div className="ml-auto min-w-0 max-w-[80%] rounded-[18px_18px_6px_18px] bg-ink px-3.5 py-2.5 text-[15px] leading-[1.45] wrap-anywhere text-white">{children}</div>;
 }
 
 /** Thanh CTA dính đáy */

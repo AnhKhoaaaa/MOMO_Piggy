@@ -94,7 +94,8 @@ export function Values({ rows }: { rows: [string, ReactNode][] }) {
     <dl className="divide-y divide-line text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="flex justify-between gap-3 py-2">
-          <dt>{label}</dt><dd className="text-right font-semibold tnum">{value}</dd>
+          <dt className="min-w-0 wrap-anywhere">{label}</dt>
+          <dd className="max-w-1/2 shrink-0 text-right font-semibold wrap-anywhere tnum">{value}</dd>
         </div>
       ))}
     </dl>

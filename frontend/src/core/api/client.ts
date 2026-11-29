@@ -68,10 +68,12 @@ export interface RequestOptions {
   body?: unknown;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-  const url = new URL(config.baseUrl.replace(/\/$/, "") + path);
+  const origin = typeof window === "undefined" ? undefined : window.location.origin;
+  const url = new URL(config.baseUrl.replace(/\/$/, "") + path, origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined) url.searchParams.set(config.caseConversion ? toSnake(k) : k, String(v));
   }
@@ -83,7 +85,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), config.timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? config.timeoutMs);
   opts.signal?.addEventListener("abort", () => ctrl.abort());
 
   try {

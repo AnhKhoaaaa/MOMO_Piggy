@@ -91,7 +91,7 @@ export function DataSourceScreen() {
                       <span className="text-[15px] font-semibold">
                         {p.name} · {p.role}
                       </span>
-                      <span className="grid grid-cols-[108px_minmax(0,1fr)] gap-x-2 text-xs leading-[1.4]">
+                      <span className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-2 text-xs leading-[1.4] wrap-anywhere">
                         <span className="text-muted">Thu nhập 3 tháng</span><span>{p.incomeLine}</span>
                         <span className="text-muted">Khoản dư nền</span><span>{p.baseSurplusLine}</span>
                         <span className="text-muted">Quỹ khẩn cấp</span><span>{p.emergencyLine}</span>

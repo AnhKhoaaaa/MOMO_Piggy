@@ -33,7 +33,7 @@ export function CoverPage() {
   const toc = ["Mascot", "Biểu cảm", "Màu sắc", "Typography", "Giọng điệu & UI chatbot", "Điểm vào trong app"];
   const hrefs = ["/brand/mascot", "/brand/expressions", "/brand/colors", "/brand/typography", "/brand/voice", "/app"];
   return (
-    <div className="grid min-h-[calc(100dvh-57px)] lg:grid-cols-[1fr_680px]">
+    <div className="grid min-h-[calc(100dvh-57px)] lg:grid-cols-[minmax(0,1fr)_clamp(460px,48vw,680px)]">
       <div className="flex flex-col gap-8 px-6 py-10 md:px-20 md:py-16">
         <Lockup />
         <div className="flex flex-col gap-4 lg:mt-20">
@@ -238,27 +238,27 @@ export function TypographyPage() {
     ["Chú thích", "AI agent · vừa xong", "text-xs font-medium text-muted", "12/16 · Medium"],
   ];
   return (
-    <div className="grid gap-10 bg-visor-50 px-6 py-10 md:px-20 md:py-16 lg:grid-cols-[1fr_640px]">
+    <div className="grid gap-10 bg-visor-50 px-6 py-10 md:px-20 md:py-16 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-5">
         <Kicker tone="visor">04 · Typography</Kicker>
-        <h1 className="text-5xl font-semibold tracking-tight">Be Vietnam Pro</h1>
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Be Vietnam Pro</h1>
         <p className="max-w-[560px] text-base leading-[1.65] text-muted">Font không chân thiết kế cho tiếng Việt: dấu thanh rõ, không chồng nhau ở cỡ nhỏ trong bong bóng chat. Nét tròn hợp với thân hình tròn trịa của Piggy, và đủ trung tính để đọc con số tài chính.</p>
         <div className="flex flex-wrap gap-2">
           {[["Regular", "font-normal"], ["Medium", "font-medium"], ["SemiBold", "font-semibold"], ["Bold", "font-bold"]].map(([l, c]) => <span key={l} className={cn("rounded-lg bg-white px-3 py-1.5 text-sm", c)}>{l}</span>)}
         </div>
-        <div className="mt-auto flex items-end gap-3">
-          <span className="text-[120px] leading-[0.9] font-semibold tracking-[-6px] md:text-[180px]">AaĐđ</span>
-          <Img src={MASCOT_SRC.front} className="mb-2 w-24 md:w-[130px]" />
+        <div className="mt-auto flex flex-wrap items-end gap-3">
+          <span className="text-[clamp(68px,13vw,150px)] leading-[0.9] font-semibold tracking-[-6px]">AaĐđ</span>
+          <Img src={MASCOT_SRC.front} className="mb-2 w-16 sm:w-24 md:w-[130px]" />
         </div>
       </div>
       <div className="flex flex-col gap-3">
         <span className="text-sm font-semibold">Thang chữ cho giao diện chatbot</span>
-        <div className="flex flex-col rounded-3xl bg-white px-7 py-2">
+        <div className="flex flex-col rounded-3xl bg-white px-4 py-2 sm:px-7">
           {scale.map(([k, sample, cls, spec], i) => (
-            <div key={k} className={cn("grid grid-cols-[100px_1fr_auto] items-center gap-3 py-4", i < scale.length - 1 && "border-b border-line")}>
+            <div key={k} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-4 sm:grid-cols-[100px_minmax(0,1fr)_auto]", i < scale.length - 1 && "border-b border-line")}>
               <span className="text-xs text-muted">{k}</span>
-              <span className={cls}>{sample}</span>
-              <span className="text-right text-xs text-muted">{spec}</span>
+              <span className={cn("col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto", cls)}>{sample}</span>
+              <span className="col-start-2 row-start-1 text-right text-xs text-muted sm:col-start-auto sm:row-start-auto">{spec}</span>
             </div>
           ))}
         </div>

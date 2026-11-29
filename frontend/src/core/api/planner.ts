@@ -144,6 +144,8 @@ export function newIdentifier() {
 }
 
 const sessionKey = "piggy.planner.session";
+// A planner turn can spend up to 90 seconds on extraction and source lookup.
+const chatTimeoutMs = 95_000;
 
 export function plannerSession() {
   const saved = localStorage.getItem(sessionKey);
@@ -174,7 +176,7 @@ export function plannerApi(sessionId: string) {
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
     chat: () => request<ChatState>("GET", base + "/chat"),
     generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number }, applyChanges: boolean) =>
-      request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges } }),
+      request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string) =>

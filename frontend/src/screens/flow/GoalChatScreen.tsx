@@ -52,8 +52,8 @@ export function GoalChatScreen() {
                   <span key={k} className="flex flex-col"><span className="text-muted">{k}</span><span className="font-semibold">{v}</span></span>
                 ))}
               </div>
-              <div className="flex gap-2">
-                <Button href="/app/goal/form" variant="secondary" size="sm" className="w-auto px-4">Sửa</Button>
+              <div className="grid gap-2 min-[361px]:grid-cols-[auto_minmax(0,1fr)]">
+                <Button href="/app/goal/form" variant="secondary" size="sm" className="px-4">Sửa</Button>
                 <Button href="/app/emergency/essentials" size="sm" onClick={() => data.draft && api.goals.create(data.draft)}>Đúng rồi, lập kế hoạch</Button>
               </div>
             </div>

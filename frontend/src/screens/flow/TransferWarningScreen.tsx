@@ -65,10 +65,10 @@ export function TransferWarningScreen() {
 
   if (!d || !a) return <div className="min-h-dvh bg-host-bg"><Loading /></div>;
   return (
-    <div className="relative min-h-dvh bg-host-bg">
-      <HostTransfer d={d} />
-      <div aria-hidden className="absolute inset-0 bg-ink/45" />
-      <section aria-label="Cảnh báo lừa đảo" className="absolute inset-x-0 bottom-0 flex flex-col gap-3 rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
+    <div className="grid min-h-dvh bg-host-bg">
+      <div className="col-start-1 row-start-1"><HostTransfer d={d} /></div>
+      <div aria-hidden className="col-start-1 row-start-1 bg-ink/45" />
+      <section aria-label="Cảnh báo lừa đảo" className="col-start-1 row-start-1 flex flex-col gap-3 self-end rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <span aria-hidden className="mx-auto h-[5px] w-10 rounded-full bg-line" />
         {view === "warn" && (
           <>

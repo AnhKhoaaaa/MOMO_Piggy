@@ -22,12 +22,14 @@ export function LiveDebitScreen({ sessionId }: SessionProps) {
   const busy = prepare.pending || execute.pending;
   const wallet = state.data?.walletBalanceVnd;
   const enough = draft != null && wallet !== undefined && wallet >= draft.totalVnd;
+  const canPrepare = active?.status === "DRAFT" && active.simulation.plannedMonthlyVnd > 0;
 
   return (
     <PlannerScreen title="Phiếu góp kỳ đầu" back="/app/plan">
       <RequestStatus loading={state.loading || stored.loading} error={state.error ?? stored.error} retry={() => { state.reload(); stored.reload(); }} />
       {!state.loading && !state.error && !active && <Notice tone="info">Hãy lưu kế hoạch trước khi tạo phiếu góp.</Notice>}
-      {active?.status === "DRAFT" && !draft && !stored.loading && !state.loading && !state.error && (
+      {active?.status === "DRAFT" && !canPrepare && <Notice tone="info">Kế hoạch hiện có mức góp 0 ₫. Xem lại kế hoạch trước khi tạo phiếu góp.</Notice>}
+      {canPrepare && !draft && !stored.loading && !state.loading && !state.error && (
         <Button disabled={busy} onClick={async () => {
           const result = await prepare.submit(active.planId);
           if (result) {
