@@ -10,7 +10,7 @@ Responsive cho cả điện thoại và desktop.
 
 - **Stack:** Next.js 16 (App Router, Turbopack, Cache Components) · React 19 · TypeScript · Tailwind CSS v4
 - **Font:** Be Vietnam Pro (đóng gói qua `@fontsource`, không cần mạng khi build)
-- **Dữ liệu:** chế độ `mock` để xem giao diện. Hợp đồng dự kiến cho chế độ `live` nằm trong [API_CONTRACT.md](API_CONTRACT.md).
+- **Dữ liệu:** `live` dùng API sandbox của Piggy. `mock` dùng dữ liệu mẫu cho đủ 28 màn thiết kế.
 
 ## Chạy thử
 
@@ -19,7 +19,7 @@ Yêu cầu Node.js ≥ 20.9 (đã thử với Node 22).
 ```bash
 cd frontend
 npm ci
-cp .env.example .env.local      # mặc định NEXT_PUBLIC_API_MODE=mock
+cp .env.example .env.local      # mặc định NEXT_PUBLIC_API_MODE=live
 npm run dev                     # http://localhost:3000
 ```
 
@@ -38,19 +38,18 @@ Các trang chính:
 
 ## Kết nối backend FastAPI
 
-Chế độ `live` cần API tương thích với hợp đồng của UI. Backend Piggy hiện dùng các route `/api/v1/planner/sessions/{session_id}/...`; client UI vẫn gọi các route trong hợp đồng đề xuất. Dùng `mock` để chạy UI trên nhánh này.
+Chạy migrations và FastAPI theo [hướng dẫn backend](../backend/README.md), rồi mở `http://localhost:3000/app`. Thiết lập provider của backend để chat xử lý những câu cần LLM.
 
 ```bash
 # .env.local
 NEXT_PUBLIC_API_MODE=live
-NEXT_PUBLIC_API_BASE_URL=https://api.example.com/api/v1
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
 ```
 
-- **Cấu hình API:** đặt tại `src/core/api/setup.ts`, gồm base URL, cách lấy token và timeout.
-- **Token:** đọc từ `localStorage["piggy.token"]`. Đổi hàm `getToken` nếu app chủ cấp token theo cách khác.
-- **CORS:** backend cần cho phép origin của web và các header `Authorization`, `Idempotency-Key`, `Content-Type`.
-- **Tên trường:** client tự đổi `camelCase ⇄ snake_case`, nên model Pydantic giữ nguyên `snake_case`.
-- **Bảng endpoint:** danh sách đầy đủ, kiểu dữ liệu và màn dùng từng endpoint nằm trong [API_CONTRACT.md](API_CONTRACT.md).
+- Client `src/core/api/planner.ts` gọi các route `/api/v1/planner/sessions/{session_id}/...`. Trình duyệt lưu mã phiên để tải lại số dư, kế hoạch và lịch sử chat từ FastAPI.
+- Luồng live hỗ trợ hồ sơ mô phỏng có đồng ý hoặc nhập tay, dòng tiền, giao dịch ví sandbox, chat, biểu mẫu mục tiêu, bản xem thử, kế hoạch và góp kỳ đầu. Phiếu góp phải qua bước xác nhận riêng.
+- Bộ câu hỏi rủi ro, hệ số N theo thiết kế, chuyển Túi Thần Tài riêng và chống lừa đảo cần API bổ sung. Dùng `NEXT_PUBLIC_API_MODE=mock` để xem các màn đó cùng [hợp đồng API đề xuất](API_CONTRACT.md).
+- Khởi động lại dev server hoặc build lại sau khi đổi `NEXT_PUBLIC_*`.
 
 **Nguyên tắc số liệu.** Mọi con số tài chính đều đến từ API và không tính ở màn hình. Trong chế độ mock, `src/core/api/mock.ts` tái hiện công thức của bản thiết kế chỉ để xem giao diện.
 

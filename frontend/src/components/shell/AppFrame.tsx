@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { plannerMode } from "@/core/api/planner";
 import { SCREENS } from "@/core/routes";
 import { cn } from "@/lib/cn";
+import { PlannerFlow, plannerNav } from "@/screens/planner/PlannerFlow";
 
 /**
  * Khung responsive cho luồng app:
@@ -11,7 +13,8 @@ import { cn } from "@/lib/cn";
  */
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const groups = [...new Set(SCREENS.map((s) => s.group))];
+  const screens = plannerMode ? SCREENS.filter((screen) => plannerNav.has(screen.path)) : SCREENS;
+  const groups = [...new Set(screens.map((s) => s.group))];
   return (
     <div className="min-h-dvh md:bg-[radial-gradient(circle_at_20%_10%,#FFE9F2_0,transparent_45%),radial-gradient(circle_at_85%_80%,#CFC8F7_0,transparent_40%)] md:py-6">
       <nav aria-label="Các màn trong luồng" className="fixed top-0 left-0 hidden h-dvh w-72 overflow-y-auto border-r border-line bg-white/80 px-4 py-5 backdrop-blur lg:block">
@@ -22,7 +25,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
           <div key={g} className="mb-4">
             <div className="mb-1 text-[11px] font-bold tracking-wide text-muted uppercase">{g === "Entry" ? "Điểm vào" : g}</div>
             <ul className="flex flex-col">
-              {SCREENS.filter((s) => s.group === g).map((s) => {
+              {screens.filter((s) => s.group === g).map((s) => {
                 const on = path === s.path;
                 return (
                   <li key={s.id}>
@@ -46,7 +49,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
         <Link href="/brand" className="mt-2 block text-[13px] font-semibold text-pink-700">→ Brand guideline</Link>
       </nav>
       <div className="relative mx-auto w-full max-w-(--app-w) overflow-clip bg-canvas md:min-h-[calc(100dvh-48px)] md:rounded-[36px] md:shadow-[0_30px_80px_rgb(27_21_60/0.18)] md:ring-8 md:ring-ink">
-        {children}
+        {plannerMode ? <PlannerFlow path={path}>{children}</PlannerFlow> : children}
       </div>
     </div>
   );

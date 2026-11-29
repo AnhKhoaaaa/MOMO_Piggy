@@ -351,6 +351,11 @@ class ChatMessage(PlannerModel):
     content: str = Field(min_length=1)
 
 
+class PlannerChatResponse(PlannerModel):
+    messages: list[ChatMessage]
+    clarification: ClarificationResponse | None = None
+
+
 class AgentMemoryContext(PlannerModel):
     active_plan: PlanMemoryContext | None = None
     recent_messages: list[ChatMessage] = Field(default_factory=list, max_length=10)
@@ -444,6 +449,7 @@ class ActivePlanState(PlannerModel):
     status: PlanStatus
     simulation: SimulationResult
     progress_ratio: Ratio | None = None
+    goals: list[SolverGoal] = Field(default_factory=list)
 
 
 class PlannerStateResponse(PlannerModel):

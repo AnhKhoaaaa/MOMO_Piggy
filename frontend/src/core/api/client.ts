@@ -89,6 +89,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   try {
     const res = await fetch(url.toString(), {
       method,
+      cache: "no-store",
       headers,
       body:
         opts.body === undefined

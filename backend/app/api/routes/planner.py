@@ -7,14 +7,16 @@ from app.database.session import get_db
 from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
+    CashflowAnalyzeResponse,
     CashflowSetupResponse,
     ExecutionDraft,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
-    PlannerStateResponse,
     PlanPreviewResponse,
+    PlannerChatResponse,
+    PlannerStateResponse,
     ReadyPlanResponse,
     SimulatedTxResponse,
     SimulateEventRequest,
@@ -22,10 +24,11 @@ from app.schemas.planner import (
     SimulateTransactionRequest,
 )
 from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
-from app.services.llm_gateway import LLMGatewayError
 from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import explain_plan_basis, solver_explanation
+from app.services.ledger_service import lock_session
+from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import parse_cashflow_csv
@@ -43,6 +46,15 @@ def analyze_cashflow(
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
     result = CashflowService(db).configure(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/cashflow/refresh", response_model=CashflowAnalyzeResponse)
+def refresh_cashflow(session_id: str, db: DatabaseSession) -> CashflowAnalyzeResponse:
+    """Recalculate from the persisted source without reseeding or changing consent."""
+    lock_session(db, session_id)
+    result = CashflowService(db).analyze(session_id)
     db.commit()
     return result
 
@@ -117,6 +129,14 @@ async def generate_plan(
 def get_planner_state(session_id: str, db: DatabaseSession) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
     return ExecutionService(db).state(session_id)
+
+
+@router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
+def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatResponse:
+    memory = PlannerMemoryStore(db).load(session_id)
+    return PlannerChatResponse(
+        messages=memory.recent_messages, clarification=memory.pending_clarification,
+    )
 
 
 @router.post(

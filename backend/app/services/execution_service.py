@@ -236,6 +236,7 @@ class ExecutionService:
                 status=active.status,
                 simulation=simulation,
                 progress_ratio=self._progress(session_id, active),
+                goals=[SolverGoal.model_validate(goal) for goal in active.goals_json],
             )
         return PlannerStateResponse(
             session_id=session_id,
