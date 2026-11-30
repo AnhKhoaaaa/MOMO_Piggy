@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AiBubble, UserBubble } from "@/components/piggy";
-import { Button } from "@/components/ui/Button";
+import { AiBubble, BottomBar, Screen, ScreenHeader, UserBubble } from "@/components/piggy";
+import { Button, TextLink } from "@/components/ui/Button";
 import { Card, Notice } from "@/components/ui/primitives";
 import {
   newIdentifier, plannerApi, type ChatState, type Goal, type PlanningResult, type Simulation, type SolveInput,
@@ -70,6 +70,8 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const chat = useApi(api.chat, [sessionId]);
   const messageInput = useRef<HTMLTextAreaElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const [text, setText] = useState("");
   const [risk, setRisk] = useState(2);
   const [save, setSave] = useState(false);
@@ -79,9 +81,15 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   }, save));
   const pending = result?.status === "NEEDS_CLARIFICATION" ? result : result ? null : chat.data?.clarification;
 
+  useEffect(() => {
+    const view = transcript.current;
+    if (view && followLatest.current) view.scrollTop = view.scrollHeight;
+  }, [chat.data, result, send.error]);
+
   async function submit(message: string, clarify = true) {
     const trimmed = message.trim();
-    if (!trimmed) return;
+    if (!trimmed || send.pending) return;
+    followLatest.current = true;
     const response = await send.submit(trimmed, clarify ? pending?.clarificationId : undefined);
     if (!response) return;
     setText((current) => current === message ? "" : current);
@@ -91,61 +99,84 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   }
 
   return (
-    <PlannerScreen title="Trò chuyện với Piggy" back="/app/cash-flow">
-      {chat.error && <RequestStatus loading={chat.loading} error={chat.error} retry={chat.reload} />}
-      {chat.data?.messages.length === 0 && <AiBubble>Bạn muốn dành bao nhiêu tiền, cho mục tiêu gì và trong bao lâu?</AiBubble>}
-      <div className="flex flex-col gap-3" aria-live="polite">
-        {chat.data?.messages.map((message, index) => message.role === "USER"
-          ? <UserBubble key={index}>{message.content}</UserBubble>
-          : <AiBubble key={index}><p className="whitespace-pre-line">{chatText(message)}</p></AiBubble>)}
-      </div>
-      {pending?.budgetRange && <Card>
-        <h2 className="font-semibold">Khoảng ngân sách tham khảo</h2>
-        {[pending.budgetRange.low, pending.budgetRange.high].map((quote) => (
-          <div key={quote.amountVnd} className="mt-2 text-sm">
-            <strong>{vnd(quote.amountVnd)}</strong> · {quote.description}
-            <p>{sourceLink(quote.source.location)
-              ? <a className="text-pink-700 underline" href={quote.source.location} target="_blank" rel="noreferrer">{quote.source.title}</a>
-              : quote.source.title} · {quote.source.checkedOn}</p>
+    <Screen className="h-dvh min-h-0 md:h-[calc(100dvh-48px)]">
+      <ScreenHeader title="Trò chuyện với Piggy" subtitle="Ví mô phỏng" back="/app/cash-flow" askHref={null} />
+      <main className="flex min-h-0 flex-1 flex-col">
+        <div ref={transcript} role="region" aria-label="Tin nhắn trò chuyện" tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-visor-400"
+          onScroll={(event) => {
+            const view = event.currentTarget;
+            followLatest.current = view.scrollHeight - view.scrollTop - view.clientHeight < 48;
+          }}>
+          <div className="flex flex-col gap-3 p-4">
+            {chat.error && <RequestStatus loading={chat.loading} error={chat.error} retry={chat.reload} />}
+            {chat.data?.messages.length === 0 && <AiBubble>Bạn muốn dành bao nhiêu tiền, cho mục tiêu gì và trong bao lâu?</AiBubble>}
+            <div className="flex flex-col gap-3" aria-live="polite">
+              {chat.data?.messages.map((message, index) => message.role === "USER"
+                ? <UserBubble key={index}>{message.content}</UserBubble>
+                : <AiBubble key={index}><p className="whitespace-pre-line">{chatText(message)}</p></AiBubble>)}
+            </div>
+            {pending?.budgetRange && <Card>
+              <h2 className="font-semibold">Khoảng ngân sách tham khảo</h2>
+              {[pending.budgetRange.low, pending.budgetRange.high].map((quote) => (
+                <div key={quote.amountVnd} className="mt-2 text-sm">
+                  <strong>{vnd(quote.amountVnd)}</strong> · {quote.description}
+                  <p>{sourceLink(quote.source.location)
+                    ? <a className="text-pink-700 underline" href={quote.source.location} target="_blank" rel="noreferrer">{quote.source.title}</a>
+                    : quote.source.title} · {quote.source.checkedOn}</p>
+                </div>
+              ))}
+            </Card>}
+            {pending && <div className="flex flex-wrap gap-2" aria-label="Trả lời nhanh">
+              {pending.quickOptions.map((option) => (
+                <Button key={option} variant="secondary" size="sm" className="w-auto px-3" disabled={send.pending} onClick={() => {
+                  if (/^(?:khác$|nhập\s)/i.test(option.trim())) messageInput.current?.focus();
+                  else void submit(option);
+                }}>{option}</Button>
+              ))}
+              <Button variant="ghost" size="sm" className="w-auto px-3" disabled={send.pending || !text.trim()} onClick={() => submit(text, false)}>Gửi câu mới</Button>
+            </div>}
+            {result?.status === "PREVIEW" && <>
+              <Notice tone="info">Bản xem thử. Để yêu cầu lưu, chọn “Lưu kế hoạch nếu đủ dữ liệu” rồi gửi yêu cầu.</Notice>
+              <PlanNumbers plan={result} />
+            </>}
+            {result?.status === "READY" && <Button href="/app/plan">Xem kế hoạch đã lưu</Button>}
+            {result?.status === "PRODUCT_QA" && <Card>
+              <h2 className="font-semibold">Nguồn tham khảo</h2>
+              {result.sources.map((source) => <p key={source.location} className="text-sm">{sourceLink(source.location)
+                ? <a className="text-pink-700 underline" href={source.location} target="_blank" rel="noreferrer">{source.title}</a>
+                : source.title} · {source.checkedOn}</p>)}
+            </Card>}
+            <ErrorNotice error={send.error} />
           </div>
-        ))}
-      </Card>}
-      {pending && <div className="flex flex-wrap gap-2" aria-label="Trả lời nhanh">
-        {pending.quickOptions.map((option) => (
-          <Button key={option} variant="secondary" size="sm" className="w-auto px-3" disabled={send.pending} onClick={() => {
-            if (/^(?:khác$|nhập\s)/i.test(option.trim())) messageInput.current?.focus();
-            else void submit(option);
-          }}>{option}</Button>
-        ))}
-        <Button variant="ghost" size="sm" className="w-auto px-3" disabled={send.pending || !text.trim()} onClick={() => submit(text, false)}>Gửi câu mới</Button>
-      </div>}
-      {result?.status === "PREVIEW" && <>
-        <Notice tone="info">Bản xem thử. Để yêu cầu lưu, chọn “Lưu kế hoạch nếu đủ dữ liệu” rồi gửi yêu cầu.</Notice>
-        <PlanNumbers plan={result} />
-      </>}
-      {result?.status === "READY" && <Button href="/app/plan">Xem kế hoạch đã lưu</Button>}
-      {result?.status === "PRODUCT_QA" && <Card>
-        <h2 className="font-semibold">Nguồn tham khảo</h2>
-        {result.sources.map((source) => <p key={source.location} className="text-sm">{sourceLink(source.location)
-          ? <a className="text-pink-700 underline" href={source.location} target="_blank" rel="noreferrer">{source.title}</a>
-          : source.title} · {source.checkedOn}</p>)}
-      </Card>}
-      <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void submit(text); }}>
-        <RiskInput value={risk} onChange={setRisk} />
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
-          Lưu kế hoạch nếu đủ dữ liệu
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold">Tin nhắn cho Piggy
-          <textarea id="planner-message" ref={messageInput} value={text} onChange={(event) => setText(event.target.value)} className={inputClass}
-            placeholder="Ví dụ: Mua xe 63 triệu trong 11 tháng" rows={2} />
-        </label>
-        <ErrorNotice error={send.error} />
-        <Button type="submit" disabled={send.pending || chat.loading || !text.trim()}>{send.pending ? "Piggy đang xử lý…" : "Gửi tin nhắn"}</Button>
-      </form>
-      <Button href="/app/goal/form" variant="secondary">Nhập mục tiêu bằng biểu mẫu</Button>
-      <Button href="/app/data-source" variant="ghost">Chọn nguồn thu chi</Button>
-    </PlannerScreen>
+        </div>
+        <BottomBar>
+          <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void submit(text); }}>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] items-end gap-2">
+              <RiskInput value={risk} onChange={setRisk} />
+              <label className="flex items-start gap-2 py-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
+                Lưu kế hoạch nếu đủ dữ liệu
+              </label>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+              <label className="flex min-w-0">
+                <span className="sr-only">Tin nhắn cho Piggy</span>
+                <textarea id="planner-message" ref={messageInput} value={text} onChange={(event) => setText(event.target.value)}
+                  className={inputClass + " resize-none"} placeholder="Nhắn cho Piggy…" rows={2} />
+              </label>
+              <Button type="submit" size="sm" className="px-3" disabled={send.pending || chat.loading || !text.trim()}>
+                {send.pending ? "Đang gửi…" : "Gửi tin nhắn"}
+              </Button>
+            </div>
+          </form>
+          <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+            <TextLink href="/app/goal/form">Nhập bằng biểu mẫu</TextLink>
+            <TextLink href="/app/data-source">Chọn nguồn thu chi</TextLink>
+          </div>
+        </BottomBar>
+      </main>
+    </Screen>
   );
 }
 
