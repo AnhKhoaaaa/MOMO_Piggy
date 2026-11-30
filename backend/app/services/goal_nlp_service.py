@@ -482,8 +482,7 @@ class GoalNLPService:
                 unit = ("một khách đi tour" if "tour" in public_query[0].casefold() else
                         "một laptop mới" if "laptop" in public_query[0] else "học phí toàn khóa cho một học viên")
                 provider = getattr(getattr(self.gateway, "settings", None), "llm_provider", None)
-                api_key = getattr(getattr(self.gateway, "settings", None), "openai_api_key", None)
-                if estimate is None and isinstance(provider, str) and (provider != "openai" or api_key is None):
+                if estimate is None and isinstance(provider, str):
                     fallback = static_fallback_range(unknown.title, datetime.now(timezone(timedelta(hours=7))).date())
                     if fallback is not None:
                         estimate, unit = fallback
@@ -494,9 +493,14 @@ class GoalNLPService:
 
             if estimate is not None and unit is not None:
                 a, b = estimate.low, estimate.high
+                basis_text = (
+                    "theo bảng giá tham khảo nội bộ của Piggy"
+                    if a.source.location == "Piggy Static Reference Table"
+                    else "theo hai ví dụ công bố"
+                )
                 question = (
                     f"Để tham khảo cho «{unknown.title}», Piggy đề xuất khoảng "
-                    f"{_vnd(a.amount_vnd)} đến {_vnd(b.amount_vnd)} cho {unit}, theo hai ví dụ công bố.\n"
+                    f"{_vnd(a.amount_vnd)} đến {_vnd(b.amount_vnd)} cho {unit}, {basis_text}.\n"
                     f"[1] {_vnd(a.amount_vnd)} — {a.description}.\n"
                     f"[2] {_vnd(b.amount_vnd)} — {b.description}.\n"
                     "Giá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?"

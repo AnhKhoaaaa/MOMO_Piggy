@@ -71,7 +71,14 @@ def test_br07_br11_three_phase_waterfall_roadmap_edge_cases(db) -> None:
     assert fractional.phase1_months == 8
     assert fractional.transition_month_ef_vnd == 1_800_000
     assert fractional.transition_month_goal_vnd == 300_000
-    assert len(fractional.phases) == 2
+    assert {p.phase for p in fractional.phases} == {1, 2}
+    for m in range(1, 13):
+        monthly_sum = sum(
+            p.monthly_contribution_vnd
+            for p in fractional.phases
+            if p.start_month <= m <= p.end_month
+        )
+        assert monthly_sum == 2_100_000
 
     # 2. T1 >= T_goal edge case: horizon 6 < T1 (8)
     too_short = build_roadmap(

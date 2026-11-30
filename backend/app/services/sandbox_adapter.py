@@ -14,14 +14,14 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database.base import new_id
-from app.models import Account, DemoSession, Transaction, User
+from app.models import Account, ConsentRecord, DemoSession, Transaction, User
 from app.schemas.planner import (
     CashflowTransactionOverride,
     ProductId,
     SimulateTransactionRequest,
 )
 from app.services.errors import DomainValidationError
-from app.services.ledger_service import LedgerService, require_vnd
+from app.services.ledger_service import LedgerService, lock_session, require_vnd
 
 PLANNING_TZ = timezone(timedelta(hours=7))
 
@@ -294,3 +294,43 @@ class SandboxAdapter:
             idempotency_key=key,
             memo=request.memo,
         )
+
+
+def get_planning_config(db: Session, session_id: str) -> dict:
+    """Read session-scoped planning configuration stored on ConsentRecord(PLANNING)."""
+    row = db.scalar(
+        select(ConsentRecord)
+        .where(
+            ConsentRecord.demo_session_id == session_id,
+            ConsentRecord.purpose == "PLANNING",
+        )
+        .execution_options(populate_existing=True)
+    )
+    return dict(row.configuration_json or {}) if row else {}
+
+
+def update_planning_config(db: Session, session_id: str, **updates) -> dict:
+    """Upsert session-scoped planning settings on ConsentRecord(PLANNING)."""
+    SandboxAdapter(db).ensure_session(session_id)
+    lock_session(db, session_id)
+    row = db.scalar(
+        select(ConsentRecord)
+        .where(
+            ConsentRecord.demo_session_id == session_id,
+            ConsentRecord.purpose == "PLANNING",
+        )
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        row = ConsentRecord(
+            demo_session_id=session_id,
+            purpose="PLANNING",
+            granted=False,
+            configuration_json={},
+        )
+        db.add(row)
+    cfg = dict(row.configuration_json or {})
+    cfg.update(updates)
+    row.configuration_json = cfg
+    db.flush()
+    return cfg

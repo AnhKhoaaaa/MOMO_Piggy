@@ -1,7 +1,6 @@
 """Tests for Wave 1 Product Handoff business rules (BR-01..BR-20)."""
 
 from datetime import date
-from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import pytest
@@ -81,11 +80,11 @@ def test_br20_expanded_product_qa_and_unverified_rejection() -> None:
 
     vibf = prospectus_answer("Phí bán VIBF và ngày tiền về ra sao?")
     assert vibf is not None and vibf.status == "PRODUCT_QA"
-    assert "0,1%" in vibf.ai_explanation and "T+3" in vibf.ai_explanation
+    assert "0,1%" in vibf.ai_explanation and "T+4" in vibf.ai_explanation and "Gắn Kết" in vibf.ai_explanation
 
     vesaf = prospectus_answer("Bán VESAF bao lâu nhận tiền?")
     assert vesaf is not None and vesaf.status == "PRODUCT_QA"
-    assert "T+3" in vesaf.ai_explanation
+    assert "T+2" in vesaf.ai_explanation and "Tăng trưởng Chiến lược" in vesaf.ai_explanation
 
     mixed = prospectus_answer("Phí bán VIBF và DCIP có giống nhau không?")
     assert mixed is not None and mixed.status == "PRODUCT_QA_UNAVAILABLE"

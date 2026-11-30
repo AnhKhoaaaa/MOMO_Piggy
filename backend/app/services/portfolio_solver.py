@@ -26,6 +26,7 @@ from app.schemas.planner import (
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import require_vnd
 from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.suitability_service import capacity_cap_for_horizon
 
 MAX_MONTHS = 1200
 HORIZON_BANDS = ((1, 11), (12, 35), (36, 60), (61, MAX_MONTHS))
@@ -115,12 +116,17 @@ class PortfolioSolver:
             else band.risk_4_5
         )
         if safety_locked:
-            weights = {
+            filtered = {
                 p: w
                 for p, w in weights.items()
                 if self.policy.products[p].group
                 in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
             }
+            total = sum(filtered.values())
+            if total > 0:
+                weights = {p: w / total for p, w in filtered.items()}
+            else:
+                weights = {}
         return dict(weights) or (
             {ProductId.TIET_KIEM_6M: 1.0}
             if months >= 12
@@ -143,12 +149,17 @@ class PortfolioSolver:
             / total
         )
 
+    def _goal_risk(self, goal: SolverGoal, risk: int) -> int:
+        return 1 if goal.goal_type == "EMERGENCY" else min(
+            risk, capacity_cap_for_horizon(goal.horizon_months)
+        )
+
     def _goal_weights(
         self, goal: SolverGoal, risk: int, locked: bool
     ) -> dict[ProductId, float]:
         if goal.goal_type == "EMERGENCY":
             return {ProductId.TUI_THAN_TAI: 1.0}
-        return self._weights(goal.horizon_months, risk, locked)
+        return self._weights(goal.horizon_months, self._goal_risk(goal, risk), locked)
 
     def _goal_schedules(
         self, goals: list[SolverGoal], risk: int, locked: bool
@@ -381,10 +392,15 @@ class PortfolioSolver:
         if selected is None:
             raise ValueError("Unknown goal")
         monthly = contributions[goal_id] + extra
+        locked = simulation.risk_cap_reason is not None
+        base_risk = (
+            min(risk_level, self.policy.emergency_fund.insufficient_risk_cap)
+            if locked
+            else risk_level
+        )
         for months in range(1, selected.horizon_months + 1):
             proposed = selected.model_copy(update={"horizon_months": months})
-            weights = self._weights(months, simulation.effective_risk_level,
-                                    simulation.risk_cap_reason is not None)
+            weights = self._goal_weights(proposed, base_risk, locked)
             required = self._required(proposed, weights)
             if required > monthly:
                 continue
@@ -447,17 +463,15 @@ class PortfolioSolver:
         budget = cashflow.safe_surplus_vnd
         if budget_override_vnd is not None:
             budget = min(budget, require_vnd(budget_override_vnd))
-        ef_target = (
-            self.policy.cashflow.emergency_fund_months * cashflow.expense_fixed_vnd
-        )
+        ef_target = cashflow.emergency_fund.target_vnd
         ef_current = cashflow.emergency_fund.current_vnd
         locked = ef_current < ef_target
-        effective_risk = (
+        base_risk = (
             min(risk_level, self.policy.emergency_fund.insufficient_risk_cap)
             if locked
             else risk_level
         )
-        goal_schedules = self._goal_schedules(goals, effective_risk, locked)
+        goal_schedules = self._goal_schedules(goals, base_risk, locked)
         goal_required = sum(state.required for state in goal_schedules)
         emergency_due = 0
         if (
@@ -493,7 +507,7 @@ class PortfolioSolver:
                 budget,
                 total_required,
                 emergency_due,
-                effective_risk,
+                base_risk,
                 locked,
             )
             if status == "OVER_BUDGET"
@@ -512,7 +526,7 @@ class PortfolioSolver:
             for p, value in sorted(allocations.items())
         ]
         simulation = SimulationResult(
-            effective_risk_level=effective_risk,
+            effective_risk_level=max(self._goal_risk(goal, base_risk) for goal in goals),
             risk_cap_reason="EMERGENCY_FUND_INSUFFICIENT" if locked else None,
             total_monthly_required_vnd=total_required,
             safe_surplus_vnd=cashflow.safe_surplus_vnd,

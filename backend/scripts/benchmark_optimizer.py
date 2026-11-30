@@ -66,7 +66,7 @@ def main() -> None:
         req = OptimizePlanRequest(
             goal=SolverGoal(goal_id="g", title="Goal", target_amount_vnd=target, horizon_months=months),
             risk_level=risk,
-            include_glide_path=False,
+            include_glide_path=(months > 12),
         )
         t0 = perf_counter()
         res = optimize_goal_plan(cf, req)

@@ -1,10 +1,13 @@
 """BR-05 & BR-06 CFP Emergency Fund multiplier (3.0-12.0m), risk tier, and idle-wallet transfer."""
 
+from fractions import Fraction
 from typing import Literal
 
 from pydantic import Field, StrictInt
+from sqlalchemy.orm import Session
 
 from app.schemas.planner import PlannerModel, PositiveVnd, Vnd
+from app.services.sandbox_adapter import update_planning_config
 
 IncomeStructure = Literal["dual", "single", "variable"]
 JobSearchBuffer = Literal[0, 1, 2, 3]
@@ -37,6 +40,7 @@ class EmergencyFundAssessRequest(PlannerModel):
     income_structure: IncomeStructure | list[IncomeStructure] | None = None
     job_search_buffer: JobSearchBuffer | list[JobSearchBuffer] | None = None
     obligations: ObligationsLevel | list[ObligationsLevel] | None = None
+    session_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class EmergencyFundAssessResponse(PlannerModel):
@@ -72,6 +76,16 @@ def _map_tier(multiplier: float) -> tuple[RiskTierKey, str, str]:
     return _RISK_TIERS[-1][1:]
 
 
+def save_session_ef_assessment(
+    db: Session, session_id: str, assessment: EmergencyFundAssessResponse
+) -> None:
+    """Persist the assessed target and the multiplier that produced it."""
+    update_planning_config(
+        db, session_id, ef_target_months=assessment.target_multiplier,
+        ef_assessed_target_vnd=assessment.target_vnd,
+    )
+
+
 def assess_emergency_fund(
     payload: EmergencyFundAssessRequest,
 ) -> EmergencyFundAssessResponse:
@@ -84,7 +98,7 @@ def assess_emergency_fund(
     multiplier = round(min(12.0, max(3.0, raw_score)), 1)
     tier_key, tier_label, kpi_msg = _map_tier(multiplier)
 
-    target_vnd = int(round(payload.essential_monthly_vnd * multiplier))
+    target_vnd = round(payload.essential_monthly_vnd * Fraction(str(multiplier)))
     gap_vnd = max(0, target_vnd - payload.current_liquid_vnd)
     suggested_transfer = min(payload.wallet_idle_vnd, gap_vnd)
 

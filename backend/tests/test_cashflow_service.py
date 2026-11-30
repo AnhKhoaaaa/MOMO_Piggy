@@ -109,7 +109,7 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
 @pytest.mark.parametrize(
     ("incomes", "stable", "volatile"),
     [
-        ((7_000_000, 8_000_000, 9_000_000), 8_000_000, False),  # exactly 25%
+        ((7_000_000, 8_000_000, 9_000_000), 8_000_000, True),  # BR-01: exactly 25% triggers volatility_flag
         ((6_999_999, 8_000_000, 9_000_001), 8_000_000, True),
         ((0, 0, 0), 0, False),
         ((10_000_000, 0, 10_000_000), 10_000_000, True),

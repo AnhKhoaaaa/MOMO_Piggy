@@ -61,6 +61,14 @@ def _rounding_unit(amount_vnd: int, default_unit: int) -> int:
     return 50_000 if 0 < amount_vnd < 3_000_000 else default_unit
 
 
+def _emergency_target_vnd(config: dict, fixed_expenses: int, default_months: int) -> int:
+    target = config.get("ef_assessed_target_vnd")
+    if target is not None:
+        return target
+    months = config.get("ef_target_months") or default_months
+    return round(fixed_expenses * Fraction(str(months)))
+
+
 class CashflowService:
     def __init__(
         self,
@@ -74,9 +82,7 @@ class CashflowService:
         self.today, self.categorizer = today or planning_date(), categorizer
         self.adapter = SandboxAdapter(db)
 
-    def configure(self, session_id: str, request: CashflowAnalyzeRequest):
-        if any(row.date > self.today for row in request.override_transactions):
-            raise DomainValidationError("Cashflow history cannot contain future dates")
+    def _lock_planning_consent(self, session_id: str) -> ConsentRecord:
         self.adapter.ensure_session(session_id)
         lock_session(self.db, session_id)
         consent = self.db.scalar(
@@ -90,6 +96,22 @@ class CashflowService:
         if consent is None:
             consent = ConsentRecord(demo_session_id=session_id, purpose="PLANNING")
             self.db.add(consent)
+        return consent
+
+    def revoke_read_consent(self, session_id: str):
+        consent = self._lock_planning_consent(session_id)
+        consent.granted = False
+        self.db.flush()
+        if (consent.configuration_json or {}).get("manual") is not None:
+            return self.analyze(session_id)
+        return ManualCashflowRequired(
+            status="MANUAL_CASHFLOW_REQUIRED", session_id=session_id
+        )
+
+    def configure(self, session_id: str, request: CashflowAnalyzeRequest):
+        if any(row.date > self.today for row in request.override_transactions):
+            raise DomainValidationError("Cashflow history cannot contain future dates")
+        consent = self._lock_planning_consent(session_id)
         consent.granted = request.consent_granted
         configuration = dict(consent.configuration_json or {})
         configuration["manual"] = (
@@ -144,9 +166,18 @@ class CashflowService:
                 - shock_amount_vnd,
             )
             unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
-            target = cfg.emergency_fund_months * values.expense_fixed_vnd
+            target = _emergency_target_vnd(
+                consent.configuration_json, values.expense_fixed_vnd, cfg.emergency_fund_months
+            )
+            non_ef_ttt = int((consent.configuration_json or {}).get("non_ef_ttt_vnd", 0))
             current = (
-                self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
+                max(
+                    0,
+                    self.adapter.bucket_balances(session_id).get(
+                        ProductId.TUI_THAN_TAI, 0
+                    )
+                    - non_ef_ttt,
+                )
                 if consent.granted
                 else 0
             )
@@ -216,14 +247,20 @@ class CashflowService:
                         ],
                     )
                 )
-        monthly_income = [income[m] for m in months]
-        mean = Fraction(sum(monthly_income), len(months))
+        active_months = sorted({month_start(row.date) for row in rows}) or [months[-1]]
+        # A month still in progress can have expenses before the first paycheck.
+        income_months = active_months
+        current_month = months[-1]
+        if len(active_months) > 1 and active_months[-1] == current_month and not income[current_month]:
+            income_months = active_months[:-1]
+        monthly_income = [income[m] for m in income_months]
+        mean = Fraction(sum(monthly_income), len(income_months))
         volatility = (
             Fraction(max(monthly_income) - min(monthly_income), 1) / mean
             if mean
             else Fraction(0)
         )
-        volatile = volatility > Fraction(str(cfg.volatility_threshold))
+        volatile = volatility >= Fraction(str(cfg.volatility_threshold))
         sorted_income = sorted(monthly_income)
         # BR-01: use 3-month median as baseline income; fallback to min if < 3 months.
         stable = (
@@ -231,16 +268,21 @@ class CashflowService:
             if len(sorted_income) >= 3
             else min(sorted_income)
         )
-        fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(months)))
-        variable_avg = math.ceil(Fraction(sum(variable.values()), len(months)))
+        fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(active_months)))
+        variable_avg = math.ceil(Fraction(sum(variable.values()), len(active_months)))
         safe = max(0, stable - fixed_avg - variable_avg - shock_amount_vnd)
         unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
-        target = cfg.emergency_fund_months * fixed_avg
-        current = self.adapter.bucket_balances(session_id).get(
-            ProductId.TUI_THAN_TAI, 0
+        target = _emergency_target_vnd(
+            consent.configuration_json, fixed_avg, cfg.emergency_fund_months
+        )
+        non_ef_ttt = int((consent.configuration_json or {}).get("non_ef_ttt_vnd", 0))
+        current = max(
+            0,
+            self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
+            - non_ef_ttt,
         )
         averages = {
-            category: math.ceil(Fraction(amount, len(months)))
+            category: math.ceil(Fraction(amount, len(active_months)))
             for category, amount in category_totals.items()
         }
         leaks = self._leaks(stable, averages)

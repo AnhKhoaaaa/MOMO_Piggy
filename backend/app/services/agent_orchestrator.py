@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Union
 from uuid import uuid4
 
 from pydantic import Field, StrictInt, ValidationError, create_model
+from sqlalchemy.orm import Session
 
 from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
@@ -19,6 +20,7 @@ from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
 from app.services.llm_gateway import LLMGateway, LLMSettings
+from app.services.suitability_service import get_session_suitability_cap
 from app.services.planner_contracts import (
     CashflowService, ExecutionService, PlannerMemoryStore, PlanVersionConflictError,
     PortfolioSolver,
@@ -315,6 +317,17 @@ class AgentOrchestrator:
                 "raw_text": request.raw_text, "clarification_id": request.clarification_id,
                 "preview": request.preview,
             })
+        cashflow_db = getattr(self.cashflow, "db", None)
+        suitability_cap = (
+            get_session_suitability_cap(cashflow_db, session_id)
+            if isinstance(cashflow_db, Session)
+            else None
+        )
+        capped_risk = (
+            min(effective_request.risk_level, suitability_cap)
+            if suitability_cap is not None
+            else effective_request.risk_level
+        )
         query = request.raw_text.casefold()
         refusal = _keyword_refusal(normalize_vi_financial_text(request.raw_text))
         if not refusal:
@@ -327,7 +340,7 @@ class AgentOrchestrator:
             if len(selected) == 1:
                 answer = risk_answer(self.cashflow.analyze(session_id),
                                      memory.active_plan.active_goals, selected[0],
-                                     self.solver, effective_request.risk_level)
+                                     self.solver, capped_risk)
                 return self._save_turn(session_id, request, memory, answer,
                                        tools=["analyze_cashflow_and_leaks", "estimate_and_solve_portfolio"])
         extracted = await self.nlp.analyze(effective_request, context=context)
@@ -474,7 +487,7 @@ class AgentOrchestrator:
                 else:
                     scenario = cashflow
                 simulation = self.solver.solve(
-                    scenario, goals, effective_request.risk_level,
+                    scenario, goals, capped_risk,
                     skip_ef=effective_request.skip_emergency_fund,
                     budget_override_vnd=effective_request.monthly_budget_override_vnd,
                 )
@@ -484,7 +497,7 @@ class AgentOrchestrator:
                         raise GoalReferenceError("Specify which goal should receive the spending cut")
                     estimate = self.solver.estimate_accelerated_horizon(
                         cashflow, goals, selected[0].goal_id, action.cut_leaks_vnd,
-                        effective_request.risk_level, effective_request.skip_emergency_fund,
+                        capped_risk, effective_request.skip_emergency_fund,
                         effective_request.monthly_budget_override_vnd,
                     )
                     goals = [
@@ -492,7 +505,7 @@ class AgentOrchestrator:
                         if g.goal_id == selected[0].goal_id else g for g in goals
                     ]
                     simulation = self.solver.solve(
-                        scenario, goals, effective_request.risk_level,
+                        scenario, goals, capped_risk,
                         skip_ef=effective_request.skip_emergency_fund,
                         budget_override_vnd=effective_request.monthly_budget_override_vnd,
                     )

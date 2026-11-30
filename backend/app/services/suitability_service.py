@@ -4,8 +4,10 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from pydantic import Field
+from sqlalchemy.orm import Session
 
 from app.schemas.planner import PlannerModel, PositiveMonths, RiskLevel
+from app.services.sandbox_adapter import get_planning_config, update_planning_config
 
 VIETNAM_TZ = timezone(timedelta(hours=7))
 
@@ -23,6 +25,7 @@ class SuitabilityRequest(PlannerModel):
     q2_return_volatility: Literal[1, 2, 3, 4]
     q3_experience: Literal[1, 2, 3, 4]
     horizon_months: PositiveMonths | None = None
+    session_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class SuitabilityResponse(PlannerModel):
@@ -50,12 +53,26 @@ def _score_to_level(score: int) -> RiskLevel:
     return 5
 
 
-def _capacity_cap(horizon_months: int) -> RiskLevel:
+def capacity_cap_for_horizon(horizon_months: int) -> RiskLevel:
+    """BR-12 horizon capacity cap: <12m -> 1, 12-35m -> 3, >=36m -> 5."""
     if horizon_months < 12:
         return 1
     if horizon_months < 36:
         return 3
     return 5
+
+
+def save_session_suitability_cap(
+    db: Session, session_id: str, willingness_level: int
+) -> None:
+    """Persist behavioral/hard-veto risk cap on the session so planners enforce it."""
+    update_planning_config(db, session_id, suitability_risk_cap=int(willingness_level))
+
+
+def get_session_suitability_cap(db: Session, session_id: str) -> int | None:
+    """Return stored BR-12 suitability risk cap for this session, if assessed."""
+    cap = get_planning_config(db, session_id).get("suitability_risk_cap")
+    return int(cap) if cap is not None else None
 
 
 def assess_suitability(
@@ -78,7 +95,7 @@ def assess_suitability(
         veto_reasons.append("FIRST_TIME_INVESTOR_CAP")
 
     cap = (
-        _capacity_cap(payload.horizon_months)
+        capacity_cap_for_horizon(payload.horizon_months)
         if payload.horizon_months is not None
         else None
     )

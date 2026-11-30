@@ -224,6 +224,14 @@ async def prices_on_source_pages(client: httpx.AsyncClient, estimate: BudgetRang
 
 _STATIC_RANGES: tuple[tuple[re.Pattern[str], int, str, int, str, str], ...] = (
     (
+        re.compile(r"ô tô|o to|xe hơi|xe hoi|xe 4 chỗ|xe 7 chỗ|sedan|suv"),
+        450_000_000,
+        "Xe ô tô phổ thông hạng A/B mới tại Việt Nam",
+        900_000_000,
+        "Xe ô tô gia đình hạng B/C / CUV phổ thông tại Việt Nam",
+        "một chiếc ô tô phổ thông mới",
+    ),
+    (
         re.compile(r"xe máy|xe tay ga|mua xe|\bsh\b|vision|air\s*blade|lead|exciter|winner"),
         25_000_000,
         "Xe máy số / tay ga phổ thông mới tại Việt Nam",
@@ -291,7 +299,7 @@ def static_fallback_range(title: str, checked_on: date) -> tuple[BudgetRange, st
         if pattern.search(lowered):
             source = AnswerSource(
                 title="Bảng giá tham chiếu nội bộ Piggy (minh họa khi không tra cứu trực tiếp)",
-                location="data/policy_config.yaml",
+                location="Piggy Static Reference Table",
                 checked_on=checked_on,
             )
             return (

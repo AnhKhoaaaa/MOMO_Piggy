@@ -138,7 +138,7 @@ def seed_core(db, legacy=False):
 def plan(**overrides):
     values = {
         "demo_session_id": "session-a",
-        "policy_version": "2026.11.v1",
+        "policy_version": "2026.11.v3",
         "risk_level_input": 5,
         "effective_risk_level": 2,
         "safe_surplus_vnd": 2_000_000,

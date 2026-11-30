@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import StrictBool
+from pydantic import Field, StrictBool
 
 from app.schemas.planner import PlannerModel, PositiveVnd, Vnd
 
@@ -17,6 +17,7 @@ class AuthPolicyRequest(PlannerModel):
         "FUND_PURCHASE"
     )
     is_new_device: StrictBool = False
+    session_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class AuthPolicyResponse(PlannerModel):
