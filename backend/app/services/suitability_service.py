@@ -63,10 +63,21 @@ def capacity_cap_for_horizon(horizon_months: int) -> RiskLevel:
 
 
 def save_session_suitability_cap(
-    db: Session, session_id: str, willingness_level: int
+    db: Session, session_id: str, willingness_level: int,
+    *, assessment: SuitabilityResponse | None = None,
 ) -> None:
     """Persist behavioral/hard-veto risk cap on the session so planners enforce it."""
-    update_planning_config(db, session_id, suitability_risk_cap=int(willingness_level))
+    update_planning_config(
+        db, session_id, suitability_risk_cap=willingness_level,
+        suitability_assessment=assessment.model_dump(mode="json") if assessment else None,
+    )
+
+
+def get_session_suitability_assessment(
+    db: Session, session_id: str,
+) -> SuitabilityResponse | None:
+    data = get_planning_config(db, session_id).get("suitability_assessment")
+    return SuitabilityResponse.model_validate(data) if data is not None else None
 
 
 def get_session_suitability_cap(db: Session, session_id: str) -> int | None:

@@ -7,12 +7,14 @@ from app.database.session import get_db
 from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
+    CashflowAnalyzeResponse,
     CashflowSetupResponse,
     ExecutionDraft,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
+    PlannerChatResponse,
     PlannerStateResponse,
     PlanPreviewResponse,
     ReadyPlanResponse,
@@ -36,6 +38,7 @@ from app.services.emergency_fund_service import (
 )
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import explain_plan_basis, solver_explanation
+from app.services.ledger_service import lock_session
 from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
@@ -50,6 +53,7 @@ from app.services.suitability_service import (
     SuitabilityRequest,
     SuitabilityResponse,
     assess_suitability,
+    get_session_suitability_assessment,
     get_session_suitability_cap,
     save_session_suitability_cap,
 )
@@ -81,6 +85,15 @@ def analyze_cashflow(
 def revoke_cashflow_consent(session_id: str, db: DatabaseSession) -> CashflowSetupResponse:
     """Revoke transaction reads while preserving the saved manual inputs."""
     result = CashflowService(db).revoke_read_consent(session_id)
+    db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/cashflow/refresh", response_model=CashflowAnalyzeResponse)
+def refresh_cashflow(session_id: str, db: DatabaseSession) -> CashflowAnalyzeResponse:
+    """Recalculate from the persisted source without reseeding or changing consent."""
+    lock_session(db, session_id)
+    result = CashflowService(db).analyze(session_id)
     db.commit()
     return result
 
@@ -155,6 +168,14 @@ async def generate_plan(
 def get_planner_state(session_id: str, db: DatabaseSession) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
     return ExecutionService(db).state(session_id)
+
+
+@router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
+def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatResponse:
+    memory = PlannerMemoryStore(db).load(session_id)
+    return PlannerChatResponse(
+        messages=memory.recent_messages, clarification=memory.pending_clarification,
+    )
 
 
 @router.post(
@@ -255,9 +276,16 @@ def assess_user_suitability(
     """Evaluate BR-12 3-question Suitability + hard vetoes + horizon capacity cap."""
     result = assess_suitability(payload)
     if payload.session_id:
-        save_session_suitability_cap(db, payload.session_id, result.willingness_level)
+        save_session_suitability_cap(
+            db, payload.session_id, result.willingness_level, assessment=result,
+        )
         db.commit()
     return result
+
+
+@router.get("/sessions/{session_id}/suitability", response_model=SuitabilityResponse | None)
+def get_suitability(session_id: str, db: DatabaseSession) -> SuitabilityResponse | None:
+    return get_session_suitability_assessment(db, session_id)
 
 
 @router.post("/emergency-fund/assess", response_model=EmergencyFundAssessResponse)

@@ -87,9 +87,65 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         state = api_client.get(base + "/state").json()
         assert before - state["wallet_balance_vnd"] == draft["total_vnd"]
         assert state["active_plan"]["progress_ratio"] == pytest.approx(draft["total_vnd"] / 45_000_000)
+        assert state["active_plan"]["goals"][0]["horizon_months"] == 24
         db.expire_all()
         assert db.get(FinancialPlan, original.id).goals_json == goals_v1
         assert not db.get(FinancialPlan, original.id).is_active
+    finally:
+        app.dependency_overrides.pop(get_agent, None)
+
+
+def test_web_can_reload_session_suitability(api_client):
+    base = "/api/v1/planner"
+    profile = base + "/sessions/web-assessment/suitability"
+    assert api_client.get(profile).json() is None
+    assessed = api_client.post(base + "/suitability/assess", json={
+        "session_id": "web-assessment",
+        "q1_loss_reaction": 4,
+        "q2_return_volatility": 4,
+        "q3_experience": 4,
+        "horizon_months": 24,
+    }).raise_for_status().json()
+    assert assessed["willingness_level"] == 5
+    assert assessed["final_risk_level"] == 3
+    assert api_client.get(profile).raise_for_status().json() == assessed
+    assert api_client.get(base + "/sessions/another-session/suitability").json() is None
+
+
+def test_web_can_refresh_cashflow_and_restore_pending_clarification(api_client, scripted_agent):
+    from app.database.session import get_db
+    from app.schemas.planner import PendingClarification
+
+    def override(db_session=Depends(get_db)):
+        agent = scripted_agent(db_session)
+        agent.nlp.analyze = AsyncMock(return_value=PendingClarification(
+            status="NEEDS_CLARIFICATION", clarification_id="pending-term",
+            clarification_question="Bạn muốn góp trong bao lâu?",
+            quick_options=["12 tháng"],
+            original_request={"raw_text": "Mua xe 30 triệu"},
+            extraction={"intent": "CREATE_PLAN"},
+        ))
+        return agent
+
+    base = "/api/v1/planner/sessions/web-reload"
+    app.dependency_overrides[get_agent] = override
+    try:
+        initial = api_client.post(base + "/cashflow/analyze", json={"manual_cashflow": {
+            "income_stable_vnd": 20_000_000,
+            "expense_fixed_vnd": 5_000_000,
+            "expense_var_avg_vnd": 3_000_000,
+        }}).json()
+        assert api_client.post(base + "/cashflow/refresh").json() == initial
+
+        response = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 30 triệu", "preview": True})
+        response.raise_for_status()
+        chat = api_client.get(base + "/chat").json()
+        assert chat["clarification"] == response.json()
+        assert chat["messages"][0] == {"role": "USER", "content": "Mua xe 30 triệu"}
+        assert json.loads(chat["messages"][1]["content"]) == response.json()
+
+        assert api_client.post(base + "/cashflow/analyze", json={"consent_granted": False}).json()["status"] == "MANUAL_CASHFLOW_REQUIRED"
+        assert api_client.post(base + "/cashflow/refresh").status_code == 409
     finally:
         app.dependency_overrides.pop(get_agent, None)
 
