@@ -71,7 +71,7 @@ def configure(db, rows, **kwargs):
     [
         ("minh_anh", 13_000_000, 5_500_000, 5_500_000, 2_000_000, False, 0),
         ("tuan_kiet", 26_000_000, 9_000_000, 7_000_000, 10_000_000, False, 45_000_000),
-        ("thao_vy", 12_000_000, 5_000_000, 4_000_000, 3_000_000, True, 0),
+        ("thao_vy", 15_000_000, 5_000_000, 4_000_000, 6_000_000, True, 0),
     ],
 )
 def test_three_personas_are_computed_and_seed_is_idempotent(
@@ -110,10 +110,10 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
     ("incomes", "stable", "volatile"),
     [
         ((7_000_000, 8_000_000, 9_000_000), 8_000_000, False),  # exactly 25%
-        ((6_999_999, 8_000_000, 9_000_001), 6_999_999, True),
+        ((6_999_999, 8_000_000, 9_000_001), 8_000_000, True),
         ((0, 0, 0), 0, False),
-        ((10_000_000, 0, 10_000_000), 0, True),
-        ((10_000_001, 10_000_002, 10_000_002), 10_000_001, False),
+        ((10_000_000, 0, 10_000_000), 10_000_000, True),
+        ((10_000_001, 10_000_002, 10_000_002), 10_000_002, False),
     ],
 )
 def test_income_threshold_missing_month_zero_and_integer_mean(
@@ -122,7 +122,9 @@ def test_income_threshold_missing_month_zero_and_integer_mean(
     _, result = configure(db, history(incomes))
     assert result.income_stable_vnd == stable
     assert result.volatility_flag is volatile
-    assert result.safe_surplus_vnd == max(0, (stable - 5_000_000) // 100_000 * 100_000)
+    raw_safe = max(0, stable - 5_000_000)
+    step = 50_000 if 0 < raw_safe < 3_000_000 else 100_000
+    assert result.safe_surplus_vnd == raw_safe // step * step
 
 
 def test_worst_month_shock_rounding_and_oneoff_income(db):

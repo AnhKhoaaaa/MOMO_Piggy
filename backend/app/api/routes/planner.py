@@ -30,6 +30,11 @@ from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import parse_cashflow_csv
 from app.services.sandbox_service import SandboxService
+from app.services.suitability_service import (
+    SuitabilityRequest,
+    SuitabilityResponse,
+    assess_suitability,
+)
 
 router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -202,3 +207,9 @@ def solve_structured_plan(
     return ReadyPlanResponse(
         status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()
     )
+
+
+@router.post("/suitability/assess", response_model=SuitabilityResponse)
+def assess_user_suitability(payload: SuitabilityRequest) -> SuitabilityResponse:
+    """Evaluate BR-12 3-question Suitability + hard vetoes + horizon capacity cap."""
+    return assess_suitability(payload)

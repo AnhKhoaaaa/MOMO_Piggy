@@ -56,6 +56,11 @@ def normalize(text: str) -> str:
     )
 
 
+def _rounding_unit(amount_vnd: int, default_unit: int) -> int:
+    """Use 50k steps for plans/surpluses under 3M VND and 100k steps above (BR-04)."""
+    return 50_000 if 0 < amount_vnd < 3_000_000 else default_unit
+
+
 class CashflowService:
     def __init__(
         self,
@@ -138,6 +143,7 @@ class CashflowService:
                 - persisted_shock
                 - shock_amount_vnd,
             )
+            unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
             target = cfg.emergency_fund_months * values.expense_fixed_vnd
             current = (
                 self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
@@ -218,10 +224,17 @@ class CashflowService:
             else Fraction(0)
         )
         volatile = volatility > Fraction(str(cfg.volatility_threshold))
-        stable = min(monthly_income) if volatile else math.floor(mean)
+        sorted_income = sorted(monthly_income)
+        # BR-01: use 3-month median as baseline income; fallback to min if < 3 months.
+        stable = (
+            sorted_income[len(sorted_income) // 2]
+            if len(sorted_income) >= 3
+            else min(sorted_income)
+        )
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(months)))
         safe = max(0, stable - fixed_avg - variable_avg - shock_amount_vnd)
+        unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
         target = cfg.emergency_fund_months * fixed_avg
         current = self.adapter.bucket_balances(session_id).get(
             ProductId.TUI_THAN_TAI, 0

@@ -10,7 +10,8 @@
 <div class="grid"><section class="panel"><h2>1. Hồ sơ thu chi</h2>
 <label for="session">Mã phiên hiện tại</label><input id="session" readonly><button class="secondary" id="newSession">Tạo phiên mới</button>
 <label for="persona">Hồ sơ mẫu (dữ liệu mô phỏng)</label><select id="persona"><option value="minh_anh">Minh Anh · 13 triệu/tháng</option><option value="tuan_kiet">Tuấn Kiệt · 26 triệu/tháng</option><option value="thao_vy">Thảo Vy · Freelancer</option></select>
-<label><input type="checkbox" id="consent" checked> Cho phép đọc lịch sử giao dịch mô phỏng</label>
+<label><input type="checkbox" id="consent" checked> Cho phép đọc lịch sử giao dịch mô phỏng để lập kế hoạch</label>
+<p class="legend">Quyền dữ liệu (BR-18): chỉ phân tích thu chi mô phỏng trong phiên này; không gửi chi tiết tên người nhận hay sao kê thô sang AI bên ngoài; có thể bỏ chọn để chuyển sang nhập tay bất cứ lúc nào.</p>
 <label><input type="checkbox" id="manual"> Tự nhập thu chi</label><div id="manualFields" hidden>
 <label for="income">Thu nhập ổn định ước tính (VND/tháng)</label><input id="income" type="number" min="0" step="1" value="13000000">
 <label for="fixed">Chi phí cố định (VND/tháng)</label><input id="fixed" type="number" min="0" step="1" value="5500000">
@@ -19,6 +20,15 @@
 <details><summary>Nhập sao kê CSV (4 cột)</summary><p class="legend">Định dạng: date,direction,amount_vnd,memo · INFLOW hoặc OUTFLOW. Sao kê chỉ dùng để ước tính dòng tiền, không tự cộng vào số dư khả dụng của ví.</p><label for="csv">Nội dung CSV</label><textarea id="csv" rows="4" placeholder="date,direction,amount_vnd,memo"></textarea><button id="importCsv">Phân tích CSV</button></details></section>
 <section class="panel"><h2>2. Mục tiêu và mức tiết kiệm</h2><div id="goals"></div><button class="secondary" id="addGoal">Thêm mục tiêu</button>
 <div class="row"><div><label for="risk">Mức độ chấp nhận rủi ro</label><select id="risk"><option value="1">1 · Rất thận trọng</option><option value="2" selected>2 · Thận trọng</option><option value="3">3 · Cân bằng</option><option value="4">4 · Tăng trưởng</option><option value="5">5 · Mạo hiểm</option></select></div></div>
+<details id="suitabilityBox"><summary>Đánh giá khẩu vị rủi ro 3 câu hỏi (BR-12)</summary>
+<label for="q1">1. Nếu khoản đầu tư 100tr giảm còn 85tr (-15%) trong 3 tháng, bạn làm gì?</label>
+<select id="q1"><option value="1">1đ · Rút hết ngay, không chịu mất gốc</option><option value="2" selected>2đ · Lo lắng, rút bớt sang tiết kiệm</option><option value="3">3đ · Giữ nguyên kế hoạch chờ hồi phục</option><option value="4">4đ · Bình tĩnh, cân nhắc nạp thêm</option></select>
+<label for="q2">2. Kịch bản 1 năm nào khiến bạn ngủ ngon nhất?</label>
+<select id="q2"><option value="1">1đ · Lãi 4–6%, gần như 0% giảm gốc</option><option value="2" selected>2đ · Lãi 6–8%, có thể âm -5%</option><option value="3">3đ · Lãi 8–11%, có thể âm -15%</option><option value="4">4đ · Lãi &gt;12%, chịu được -25% đến -30%</option></select>
+<label for="q3">3. Kinh nghiệm đầu tư thực tế của bạn?</label>
+<select id="q3"><option value="1" selected>1đ · Chỉ gửi tiết kiệm / ví điện tử</option><option value="2">2đ · Đã mua quỹ trái phiếu / vàng</option><option value="3">3đ · Từng mua quỹ cân bằng / ETF</option><option value="4">4đ · Đã đầu tư cổ phiếu &gt; 2 năm</option></select>
+<button type="button" class="secondary" id="assessRisk">Chấm điểm khẩu vị rủi ro</button>
+<div class="metrics" id="suitabilityInfo"></div></details>
 <label><input type="checkbox" id="skipEf"> Tạm chưa trích quỹ khẩn cấp kỳ đầu (vẫn giữ trần rủi ro an toàn)</label>
 <label for="budget">Mức dự định góp thử nghiệm: <output id="budgetValue">0 VND</output></label><input id="budget" type="range" min="0" max="0" step="10000" value="0">
 <button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><div class="metrics" id="plan"></div></section>
@@ -44,12 +54,12 @@
 const $ = id => document.getElementById(id), money = n => new Intl.NumberFormat('vi-VN').format(n) + ' VND';
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const PRODUCT_NAMES = {
-  TUI_THAN_TAI: 'Túi Thần Tài (MoMo)',
-  TIET_KIEM_NGAN: 'Tiết kiệm Online 1–3 tháng',
-  TIET_KIEM_6M: 'Tiết kiệm Online 6–12 tháng',
-  QUY_TRAI_PHIEU: 'Quỹ Trái phiếu mở',
-  QUY_CAN_BANG: 'Quỹ Cân bằng',
-  QUY_CO_PHIEU: 'Quỹ Cổ phiếu mở',
+  TUI_THAN_TAI: 'Tích lũy linh hoạt — Hợp tác kinh doanh (Túi Thần Tài / Finsight · Không BHTG)',
+  TIET_KIEM_NGAN: 'Tiền tiết kiệm gửi có kỳ hạn trực tuyến (1–3 tháng)',
+  TIET_KIEM_6M: 'Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)',
+  QUY_TRAI_PHIEU: 'Nhóm Quỹ Trái phiếu mở',
+  QUY_CAN_BANG: 'Nhóm Quỹ Cân bằng mở',
+  QUY_CO_PHIEU: 'Nhóm Quỹ Cổ phiếu mở',
 };
 const FEASIBILITY_LABELS = {
   FEASIBLE: 'Khả thi',
@@ -279,6 +289,28 @@ async function refresh() {
   updateConfirmButton();
 }
 async function solve(preview) { const seq = ++generation, list = goals(); const result = await api('/plan/solve', { goals: list, risk_level: Number($('risk').value), skip_emergency_fund: $('skipEf').checked, monthly_budget_override_vnd: Number($('budget').value), preview, expected_active_plan_id: active?.plan_id ?? null }); if (seq !== generation) return; renderPlan(result); if (!preview) { savedGoals = list; localStorage.setItem('piggy-core-goals:' + session, JSON.stringify(list)); localStorage.removeItem('piggy-core-preview:' + session); clearDraft(); await refresh(); notify('Đã lưu phiên bản kế hoạch mới.'); } }
+action('assessRisk', async () => {
+  const list = goals();
+  const minHorizon = Math.min(...list.map(g => g.horizon_months));
+  const r = await fetch('/api/v1/planner/suitability/assess', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      q1_loss_reaction: Number($('q1').value),
+      q2_return_volatility: Number($('q2').value),
+      q3_experience: Number($('q3').value),
+      horizon_months: minHorizon,
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+  for (const opt of [...($('risk').options || [])]) {
+    opt.disabled = Number(opt.value) > data.final_risk_level;
+  }
+  $('risk').value = String(data.final_risk_level);
+  const vetoes = data.veto_reasons.length ? ' · Chặn tuân thủ: ' + data.veto_reasons.join(', ') : '';
+  $('suitabilityInfo').textContent = 'Bậc rủi ro tối đa: Mức ' + data.final_risk_level + ' (' + data.label + ') · ' + data.drawdown_band_hint + vetoes + '\nChỉ có thể hạ thấp hơn, muốn nâng bậc cần làm lại 3 câu hỏi.';
+});
 action('analyze', async () => { const payload = { persona_id: $('persona').value, consent_granted: $('consent').checked }; if ($('manual').checked) payload.manual_cashflow = { income_stable_vnd: number('income'), expense_fixed_vnd: number('fixed'), expense_var_avg_vnd: number('variable') }; renderCashflow(await api('/cashflow/analyze', payload)); await refresh(); });
 action('importCsv', async () => { if (!$('consent').checked) throw Error('Nhập CSV cần đồng ý quyền đọc dữ liệu.'); const r = await fetch(prefix() + '/cashflow/import-csv?consent_granted=true', { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: $('csv').value }); const c = await r.json(); if (!r.ok) throw Error(JSON.stringify(c.detail)); renderCashflow(c); await refresh(); });
 action('newSession', async () => { resetSessionState('Đã tạo phiên dùng thử mới.'); });

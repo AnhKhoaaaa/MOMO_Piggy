@@ -222,11 +222,11 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         assert explanation.startswith("Nếu giảm chi")
         assert "dự kiến đạt sau 10 tháng, so với 12 tháng ban đầu" in explanation
         assert "4.700.000 VND/tháng cho riêng mục tiêu này" in explanation
-        assert "đề xuất góp tổng cộng 9.700.000 VND/tháng" in explanation
+        assert "đề xuất góp tổng cộng 10.000.000 VND/tháng" in explanation
         assert "«Mua xe» cần đạt 45.000.000 VND trong 10 tháng" in explanation
         assert "Piggy phân bổ 4.500.000 VND/tháng" in explanation
         assert "«Mua nhà» cần đạt 500.000.000 VND trong 72 tháng" in explanation
-        assert "Piggy phân bổ 5.200.000 VND/tháng" in explanation
+        assert "Piggy phân bổ 5.500.000 VND/tháng" in explanation
         for question in ["TCBF rút tiền mất mấy ngày và phí bán thế nào?",
                          "Nếu chứng khoán sập thì mua nhà mất tối đa bao nhiêu tiền?"]:
             answer = api_client.post(base + "/plan/generate", json={"raw_text": question})

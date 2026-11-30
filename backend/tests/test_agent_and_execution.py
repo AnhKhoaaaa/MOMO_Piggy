@@ -40,7 +40,7 @@ from app.services.sandbox_adapter import SandboxAdapter
 from app.services.sandbox_service import SandboxService
 
 
-def prepare(db, session="a", *, budget=None, months=11, initial=0):
+def prepare(db, session="a", *, budget=None, months=12, initial=0):
     cashflow = CashflowService(db).configure(
         session, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )

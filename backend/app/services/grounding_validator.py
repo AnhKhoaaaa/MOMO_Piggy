@@ -71,7 +71,7 @@ def explain_plan_basis(
                 f"{format_vnd(simulation.safe_surplus_vnd)}/tháng."
             )
         if cashflow.volatility_flag and basis.history_months:
-            section += " Do thu nhập biến động, phép tính lấy tháng có thu nhập thấp nhất trong cửa sổ này."
+            section += " Do thu nhập biến động, phép tính dùng trung vị 3 tháng gần nhất làm thu nhập chuẩn."
         sections.append(section)
 
     categories = {

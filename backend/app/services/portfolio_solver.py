@@ -61,7 +61,7 @@ def monthly_payment(
         r = annual_rate / 12
         growth = (1 + r) ** months
         gap = max(ZERO, Decimal(target) - Decimal(initial) * growth)
-        raw = gap * r / (growth - 1) if r else gap / months
+        raw = gap / months if (not r or months == 1) else gap * r / (growth - 1)
         return int((raw / unit).to_integral_value(rounding=ROUND_CEILING)) * unit
 
 
@@ -85,6 +85,11 @@ class PortfolioSolver:
     def __init__(self, policy: PlannerPolicy | None = None):
         self.policy = policy or load_policy()
 
+    def _rounding_unit(self, amount_vnd: int) -> int:
+        """BR-04: use 50k rounding below 3M VND/month and policy 100k step at/above 3M."""
+        default_unit = self.policy.cashflow.rounding_unit_vnd
+        return 50_000 if 0 < amount_vnd < 3_000_000 else default_unit
+
     def _weights(
         self, months: int, risk: int, safety_locked: bool
     ) -> dict[ProductId, float]:
@@ -100,9 +105,11 @@ class PortfolioSolver:
         )
         weights = (
             band.default
-            if months < 36
-            else band.risk_1_2
-            if risk <= 2
+            if months < 12
+            else band.risk_1
+            if risk == 1
+            else band.risk_2
+            if risk == 2
             else band.risk_3
             if risk == 3
             else band.risk_4_5
@@ -117,7 +124,7 @@ class PortfolioSolver:
         return dict(weights) or (
             {ProductId.TIET_KIEM_6M: 1.0}
             if months >= 12
-            else {ProductId.TUI_THAN_TAI: 1.0}
+            else {ProductId.TIET_KIEM_NGAN: 1.0}
         )
 
     def _rate(self, weights: dict[ProductId, int | float]) -> Decimal:
@@ -235,24 +242,33 @@ class PortfolioSolver:
         return {p: n for p, n in split.items() if n > 0}
 
     def _required(self, goal: SolverGoal, weights: dict[ProductId, float]) -> int:
-        unit = self.policy.cashflow.rounding_unit_vnd
-        candidate = monthly_payment(
+        raw = monthly_payment(
             goal.target_amount_vnd,
             goal.existing_savings_vnd,
             self._rate(weights),
             goal.horizon_months,
-            unit,
+            1,
         )
+        if raw == 0:
+            return 0
+        unit = self._rounding_unit(raw)
+        candidate = ((raw + unit - 1) // unit) * unit
         seen = set()
         for _ in range(16):
             allocated = self._split(candidate, weights)
             rate = self._rate(allocated) if allocated else self._rate(weights)
-            needed = monthly_payment(
+            raw_needed = monthly_payment(
                 goal.target_amount_vnd,
                 goal.existing_savings_vnd,
                 rate,
                 goal.horizon_months,
-                unit,
+                1,
+            )
+            needed_unit = self._rounding_unit(raw_needed)
+            needed = (
+                ((raw_needed + needed_unit - 1) // needed_unit) * needed_unit
+                if raw_needed
+                else 0
             )
             if needed == candidate:
                 return candidate
@@ -566,7 +582,7 @@ class PortfolioSolver:
             maximum = min(leak.monthly_avg_vnd, leak.suggested_cut_vnd)
             by_category[leak.category] = max(by_category.get(leak.category, 0), maximum)
         # At whole rounding units, flexible EF keeps total_required == goal_required whenever goal_required <= revised.
-        unit = self.policy.cashflow.rounding_unit_vnd
+        unit = self._rounding_unit(goal_required)
         first = (max(goal_required, budget) + unit - 1) // unit
         last = (budget + sum(by_category.values())) // unit
         candidates = range(first, last + 1)

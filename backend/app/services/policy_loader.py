@@ -55,14 +55,15 @@ class ShortHorizonAllocation(PolicySection):
 
 
 class RiskAllocation(PolicySection):
-    risk_1_2: AllocationWeights
+    risk_1: AllocationWeights
+    risk_2: AllocationWeights
     risk_3: AllocationWeights
     risk_4_5: AllocationWeights
 
 
 class AllocationMatrix(PolicySection):
     lt_12m: ShortHorizonAllocation
-    m12_to_35m: ShortHorizonAllocation
+    m12_to_35m: RiskAllocation
     m36_to_60m: RiskAllocation
     gt_60m: RiskAllocation
 
@@ -91,7 +92,13 @@ class PlannerPolicy(PolicySection):
             for risk_name, weights in band.items():
                 if not isclose(sum(weights.values()), 1.0, rel_tol=0, abs_tol=1e-9):
                     raise ValueError(f"Allocation weights must sum to 1 for {band_name}.{risk_name}")
-        for weights in (matrix.lt_12m.default, matrix.m12_to_35m.default):
+        for weights in (
+            matrix.lt_12m.default,
+            matrix.m12_to_35m.risk_1,
+            matrix.m12_to_35m.risk_2,
+            matrix.m12_to_35m.risk_3,
+            matrix.m12_to_35m.risk_4_5,
+        ):
             if weights.get(ProductId.QUY_CO_PHIEU, 0) > 0:
                 raise ValueError("Goals under 36 months cannot allocate to QUY_CO_PHIEU")
         if not isclose(sum(self.glide_path.target_safe_split.values()), 1.0, rel_tol=0, abs_tol=1e-9):
