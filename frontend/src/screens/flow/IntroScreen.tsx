@@ -1,8 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button, TextLink } from "@/components/ui/Button";
-import { SparkIcon } from "@/components/ui/icons";
-import { Mascot } from "@/components/piggy";
+import { DesignIcon, Mascot } from "@/components/piggy";
 
 /**
  * 00 · Giới thiệu trợ lý AI (US1.06)
@@ -37,11 +36,11 @@ export function IntroScreen() {
               <h1 className="text-[21px] font-semibold">Chào bạn, mình là Piggy</h1>
             </div>
             <div className="flex gap-2.5 rounded-card bg-visor-50 p-4 text-[15px] leading-[1.55]">
-              <SparkIcon size={16} className="mt-1 shrink-0 text-visor-700" />
+              <DesignIcon name="intro-spark" className="mt-1 self-start" />
               <span>Bạn đang trò chuyện với trợ lý AI trên ví mô phỏng. Mọi con số do hệ thống tính theo quy tắc cố định. Piggy không khuyến nghị mã cổ phiếu hay mã quỹ cụ thể.</span>
             </div>
             <TextLink onClick={() => setHow(true)} className="self-center">
-              Cách Piggy tính
+              Xem cách Piggy tính toán
             </TextLink>
             <Button href="/app/consent">Tôi đã hiểu</Button>
           </>
@@ -50,8 +49,7 @@ export function IntroScreen() {
             <h2 className="text-lg font-semibold">Cách Piggy tính</h2>
             <div className="flex flex-col gap-3 text-sm leading-[1.55]">
               <p><strong>Engine tính mọi con số</strong> theo bảng quy tắc có phiên bản. Trợ lý AI chỉ diễn giải lại các con số đó.</p>
-              <p><strong>AI không tự trừ tiền.</strong> Tiền chỉ di chuyển khi bạn bấm xác nhận và qua bước xác thực.</p>
-              <p><strong>Cần người thật hỗ trợ?</strong> Gọi CSKH [số tổng đài] hoặc chọn “Chat với nhân viên” trong mục Trợ giúp.</p>
+              <p><strong>Bạn quyết định khoản góp.</strong> Piggy hiển thị phiếu để bạn kiểm tra và chỉ trích từ ví mô phỏng khi bạn xác nhận.</p>
             </div>
             <Button variant="secondary" onClick={() => setHow(false)}>Đã hiểu</Button>
           </>

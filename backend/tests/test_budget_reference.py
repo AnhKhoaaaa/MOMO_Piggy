@@ -3,7 +3,13 @@ from datetime import date
 import httpx
 import pytest
 
-from app.services.budget_reference import budget_query, cited_range, prices_on_source_pages
+from app.services.budget_reference import (
+    budget_query,
+    cited_range,
+    gemini_web_range,
+    prices_on_source_pages,
+    static_fallback_range,
+)
 
 DOMAIN = "hoangviettravel.vn"
 URL = f"https://{DOMAIN}/tour-du-lich-nhat-ban/"
@@ -16,8 +22,8 @@ def web_response(second_url=URL):
     annotations = []
     offset = 0
     for line, url in zip(lines, (URL, second_url), strict=True):
-        annotations.append(dict(type="url_citation", start_index=offset + line.index("(nguồn)"),
-                                end_index=offset + len(line), title="Bảng giá tour", url=url))
+        annotations.append({"type": "url_citation", "start_index": offset + line.index("(nguồn)"),
+                                "end_index": offset + len(line), "title": "Bảng giá tour", "url": url})
         offset += len(line) + 1
     return {"status": "completed", "output": [
         {"type": "web_search_call", "status": "completed"},
@@ -66,6 +72,35 @@ def test_web_query_contains_only_public_price_terms():
     assert budget_query("Quỹ khẩn cấp", "Lương 26 triệu") is None
     assert budget_query("Đi Nhật", "Muốn đi Nhật sau 6 tháng") is None
     assert budget_query("Đi Nhật 7 ngày", "Muốn đi Nhật sau 7 ngày") is None
+
+
+def test_japan_fallback_is_only_for_matching_trip():
+    budget, unit = static_fallback_range("Đi Nhật", date(2026, 11, 30), "Đi Nhật 1 tuần")
+    assert (budget.low.amount_vnd, budget.high.amount_vnd, unit) == (32_000_000, 38_000_000, "một khách đi tour")
+    assert budget.low.source.location == URL
+    assert static_fallback_range("Đi Nhật", date(2026, 11, 30), "Đi Nhật 1 tuần tự túc") is None
+    assert static_fallback_range("Đi Nhật", date(2026, 11, 30), "Đi Nhật 5 ngày") is None
+
+
+async def test_gemini_requires_grounded_verified_prices():
+    lines = ["32000000 VND | Một laptop mới", "38000000 VND | Một laptop mới cấu hình cao hơn"]
+    text = "\n".join(lines)
+    citations = []
+    offset = 0
+    for line in lines:
+        citations.append({"type": "url_citation", "start_index": offset, "end_index": offset + len(line),
+                              "title": "Bảng giá", "url": "https://www.apple.com/vn/shop/buy-mac"})
+        offset += len(line) + 1
+    steps = [{"type": "google_search_result"}, {
+        "type": "model_output", "content": [{"type": "text", "text": text, "annotations": citations}],
+    }]
+    transport = httpx.MockTransport(lambda _: httpx.Response(
+        200, headers={"content-type": "text/html"}, text="<p>32.000.000 đ</p><p>38.000.000 đ</p>",
+    ))
+    async with httpx.AsyncClient(transport=transport) as client:
+        estimate = await gemini_web_range(client, steps, ("apple.com",), date(2026, 11, 30))
+        assert (estimate.low.amount_vnd, estimate.high.amount_vnd) == (32_000_000, 38_000_000)
+        assert await gemini_web_range(client, steps[1:], ("apple.com",), date(2026, 11, 30)) is None
 
 
 @pytest.mark.parametrize(("year", "duration", "last_price", "valid"), [

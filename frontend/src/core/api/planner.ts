@@ -1,6 +1,7 @@
 import { ApiError, request } from "./client";
 
 export const plannerMode = process.env.NEXT_PUBLIC_API_MODE !== "mock";
+export const defaultUnassessedRiskCap = 2;
 
 export const personas = [
   { id: "minh_anh", name: "Minh Anh" },
@@ -31,17 +32,58 @@ interface CashflowSource {
 
 export interface Cashflow extends ManualCashflow {
   safeSurplusVnd: number;
+  periodBudgetVnd: number | null;
+  oneOffExpenseVnd: number;
+  manualPeriodSpendingVnd?: number;
+  oneOffItems: { txId: string; amountVnd: number; date: string; memo: string; oneOff: boolean }[];
+  categoryBreakdown: {
+    month: string; observedMonthCount: number; groups: CashflowCategoryGroup[];
+    monthlyTotals?: { month: string; inflowVnd: number; recurringOutflowVnd: number; oneOffOutflowVnd: number }[];
+  } | null;
   volatilityFlag: boolean;
   emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean };
   leaks: { category: string; monthlyAvgVnd: number; suggestedCutVnd: number }[];
   uncategorizedReviewItems: { txId: string; amountVnd: number; date: string; memo: string }[];
+  schedule: { month: string; items: CashflowScheduleItem[] } | null;
+}
+
+export interface CashflowCategoryGroup {
+  direction: "INFLOW" | "OUTFLOW";
+  category: string;
+  currentMonthVnd: number;
+  monthlyAverageVnd: number;
+  transactionCount: number;
+}
+
+type ScheduleKind = "PAYDAY" | "BILL";
+
+export interface CashflowScheduleEntry {
+  kind: ScheduleKind;
+  name: string;
+  amountVnd: number;
+  dueDate: string;
+  settled: boolean;
+}
+
+export interface CashflowScheduleItem extends Omit<CashflowScheduleEntry, "dueDate" | "settled"> {
+  id: string;
+  dueDate: string | null;
+  settled: boolean | null;
+  lastObservedDate: string | null;
+  memo: string;
+  uncertain: boolean;
 }
 
 type CashflowSetup = Cashflow | { status: "MANUAL_CASHFLOW_REQUIRED" };
 
-type Tradeoff =
+type GoalAdjustment =
   | { type: "EXTEND_HORIZON"; goalId: string; newHorizonMonths: number; monthlyVnd: number }
-  | { type: "REDUCE_TARGET"; goalId: string; newTargetVnd: number; monthlyVnd: number }
+  | { type: "REDUCE_TARGET"; goalId: string; newTargetVnd: number; monthlyVnd: number };
+
+export type Tradeoff =
+  | GoalAdjustment
+  | { type: "PRIORITIZE_GOAL"; goalId: string; monthlyVnd: number }
+  | { type: "ADJUST_GOALS"; adjustments: GoalAdjustment[]; monthlyVnd: number }
   | { type: "CUT_LEAKS"; cutVnd: number; monthlyVnd: number };
 
 export interface Simulation {
@@ -51,9 +93,25 @@ export interface Simulation {
   safeSurplusVnd: number;
   budgetVnd: number;
   plannedMonthlyVnd: number;
-  feasibility: { status: "FEASIBLE" | "OVER_BUDGET" | "NO_SURPLUS"; gapVnd: number; options: Tradeoff[] };
+  feasibility: {
+    status: "FEASIBLE" | "OVER_BUDGET" | "NO_SURPLUS";
+    gapVnd: number;
+    options: Tradeoff[];
+    suggestedSpendingCuts?: { category: string; amountVnd: number }[];
+  };
   allocationsByProduct: { productId: string; name: string; monthlyVnd: number; ratio: number }[];
   projectionSeries: { month: number; principalVnd: number; expectedVnd: number; pessimisticVnd: number }[];
+  goalProjections?: { goalId: string; title: string; horizonMonths: number; expectedCompletionMonth: number | null }[];
+  trace?: PlannerTrace | null;
+  cashflowInputs?: Pick<Cashflow, "incomeStableVnd" | "expenseFixedVnd" | "expenseVarAvgVnd" | "safeSurplusVnd" | "emergencyFund" | "leaks"> | null;
+  skipEmergencyFund?: boolean;
+  monthlyBudgetOverrideVnd?: number | null;
+}
+
+export interface PlannerTrace {
+  toolsUsed: string[];
+  policyVersion?: string | null;
+  transactionIds: string[];
 }
 
 export interface Goal {
@@ -205,8 +263,19 @@ interface Bucket {
   balanceVnd: number;
 }
 
+export interface WithdrawalCapacity {
+  availableNowVnd: number;
+  remainingMonthlyVnd: number;
+  scheduleLimitVnd: number;
+  confirmedItemCount: number;
+  limitingDate: string | null;
+  baselineShortfallVnd: number;
+  bills: { name: string; dueDate: string; amountVnd: number }[];
+}
+
 export interface PlannerState {
   walletBalanceVnd: number;
+  withdrawalCapacity: WithdrawalCapacity | null;
   buckets: Bucket[];
   activePlan: {
     planId: string;
@@ -269,6 +338,7 @@ interface Receipt {
   newWalletBalanceVnd: number;
   transactions: (Transfer & { transactionId: string })[];
   updatedBuckets: Bucket[];
+  trace?: PlannerTrace | null;
 }
 
 export function newIdentifier() {
@@ -295,9 +365,11 @@ export function plannerApi(sessionId: string) {
   const base = `/planner/sessions/${encodeURIComponent(sessionId)}`;
   const plan = (id: string) => `/plan/${encodeURIComponent(id)}`;
   return {
-    state: async () => {
+    state: async (includeWithdrawalCapacity = false) => {
       try {
-        return await request<PlannerState>("GET", base + "/state");
+        return await request<PlannerState>("GET", base + "/state", {
+          query: { includeWithdrawalCapacity: includeWithdrawalCapacity || undefined },
+        });
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return null;
         throw error;
@@ -305,11 +377,32 @@ export function plannerApi(sessionId: string) {
     },
     configure: (body: CashflowSource) =>
       request<CashflowSetup>("POST", base + "/cashflow/analyze", { body }),
+    personas: () => request<{
+      personaId: string; name: string; monthlyIncomeVnd: number[];
+      fixedExpenseVnd: number; initialEmergencyFundVnd: number;
+    }[]>("GET", "/planner/personas"),
     revokeConsent: () => request<CashflowSetup>("DELETE", base + "/cashflow/consent"),
     importCsv: (csv: string) => request<CashflowSetup>("POST", base + "/cashflow/import-csv", {
       csv, query: { consentGranted: true },
     }),
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
+    categoryTransactions: ({ direction, category }: CashflowCategoryGroup, offset: number) =>
+      request<{
+        transactions: { txId: string; date: string; amountVnd: number; memo: string }[];
+        totalCount: number;
+      }>("GET", base + `/cashflow/categories/${direction}/${encodeURIComponent(category)}`, {
+        query: { offset },
+      }),
+    updateOneOff: (transactionId: string, oneOff: boolean) =>
+      request<Cashflow>("PUT", base + "/cashflow/one-off", { body: { transactionId, oneOff } }),
+    reviewCashflow: (transactionId: string, category: string) =>
+      request<Cashflow>("PUT", base + "/cashflow/review", { body: { transactionId, category } }),
+    updateSchedule: (body: {
+      month: string;
+      itemId?: string;
+      newItemId?: string;
+      entry: CashflowScheduleEntry | null;
+    }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
     generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
@@ -329,9 +422,9 @@ export function plannerApi(sessionId: string) {
       request<Optimization>("POST", base + "/plan/optimize", {
         body: { goal, ...options, includeGlidePath: true },
       }),
-    simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string) =>
-      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number }>("POST", base + "/sandbox/transactions/simulate", {
-        body: { direction, amountVnd, memo },
+    simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
+      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null }>("POST", base + "/sandbox/transactions/simulate", {
+        body: { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined },
       }),
     draft: (planId: string) => request<Draft>("POST", base + plan(planId) + "/execution-draft"),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {

@@ -119,7 +119,9 @@ async def test_shock_preview_keeps_v1_then_explicit_apply_creates_v2(setup):
     assert preview.tools_used == [
         "analyze_cashflow_and_leaks", "estimate_and_solve_portfolio", "negotiate_goal_tradeoffs",
     ]
-    agent.cashflow.analyze.assert_called_with("sess_01", shock_amount_vnd=3000000)
+    agent.cashflow.analyze.assert_called_with(
+        "sess_01", shock_amount_vnd=3000000, shock_text=request.raw_text,
+    )
     assert memory.versions["sess_01"][0].model_dump() == original
     assert len(memory.versions["sess_01"]) == 1
 
@@ -152,10 +154,10 @@ async def test_clarification_reply_retains_request_and_clears_pending(setup):
     nlp.analyze.return_value = GoalExtractionResult(intent="CREATE_PLAN",
         goals=[{"title":"Mua xe", "target_amount_vnd":45000000, "horizon_months":12}])
     decisions(gateway, "analyze_cashflow_and_leaks", "estimate_and_solve_portfolio", "finish")
-    await agent.generate("sess_01", PlanGenerateRequest(raw_text="12 tháng", clarification_id="q1"))
+    await agent.generate("sess_01", PlanGenerateRequest(raw_text="12 tháng", clarification_id="q1", risk_level=1))
     context = nlp.analyze.call_args.kwargs["context"]
     assert context["pending_clarification"]["extraction"]["goals"][0]["target_amount_vnd"] == 45000000
-    assert agent.solver.solve.call_args.args[2] == 4
+    assert agent.solver.solve.call_args.args[2] == 2
     assert memory.load("sess_01").pending_clarification is None
 
 

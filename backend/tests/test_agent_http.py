@@ -66,6 +66,11 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         }).status_code == 200
         first = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ trong 12 tháng"})
         assert first.status_code == 200, first.text
+        trace = first.json()["trace"]
+        assert "estimate_and_solve_portfolio" in trace["tools_used"]
+        assert trace["policy_version"] and trace["transaction_ids"] == []
+        history = api_client.get(base + "/chat").raise_for_status().json()
+        assert json.loads(history["messages"][-1]["content"])["trace"] == trace
         original = db.get(FinancialPlan, first.json()["plan_id"])
         goals_v1 = json.loads(json.dumps(original.goals_json))
         for apply, status, version in [(False, "PREVIEW", 1), (True, "READY", 2)]:
@@ -82,6 +87,9 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         assert refused.status_code == 422
         receipt = api_client.post(path, json={"draft_id": draft["draft_id"], "confirm": True})
         assert receipt.status_code == 200, receipt.text
+        assert receipt.json()["trace"]["transaction_ids"] == [
+            tx["transaction_id"] for tx in receipt.json()["transactions"]
+        ]
         # HTTP retries return the original receipt and must not debit twice.
         assert api_client.post(path, json={"draft_id": draft["draft_id"], "confirm": True}).json() == receipt.json()
         state = api_client.get(base + "/state").json()
@@ -236,6 +244,69 @@ def test_manual_cashflow_explanation_names_the_source(api_client):
     assert "hồ sơ mẫu" not in explanation
 
 
+def test_statement_one_off_only_affects_its_month_and_chat_reconciles(api_client, monkeypatch):
+    from datetime import UTC, date, datetime
+
+    today = date(2026, 11, 15)
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: today)
+    monkeypatch.setattr(
+        "app.services.execution_service.utc_now",
+        lambda: datetime.combine(today, datetime.min.time(), UTC),
+    )
+    base = "/api/v1/planner/sessions/one-off-period"
+    statement = ["date,direction,amount_vnd,memo"]
+    for month in ("09", "10", "11"):
+        statement.extend([
+            f"2026-{month}-01,INFLOW,10000000,Luong",
+            f"2026-{month}-02,OUTFLOW,5000000,Tien nha",
+            f"2026-{month}-03,OUTFLOW,3000000,An uong",
+        ])
+    statement.append("2026-11-04,OUTFLOW,3000000,Sua xe")
+    flow = api_client.post(
+        base + "/cashflow/import-csv?consent_granted=true",
+        content="\n".join(statement), headers={"Content-Type": "text/csv"},
+    ).raise_for_status().json()
+    assert flow["safe_surplus_vnd"] == 2_000_000
+    assert flow["period_budget_vnd"] == 0
+    assert flow["one_off_expense_vnd"] == 3_000_000
+    assert flow["expense_var_avg_vnd"] == 3_000_000
+    repair = next(item for item in flow["one_off_items"] if item["memo"] == "Sua xe")
+    assert repair["one_off"] is True
+    for one_off, budget in ((False, 1_000_000), (True, 0)):
+        updated = api_client.put(base + "/cashflow/one-off", json={
+            "transaction_id": repair["tx_id"], "one_off": one_off,
+        }).raise_for_status().json()
+        assert updated["period_budget_vnd"] == budget
+
+    plan = api_client.post(base + "/plan/solve", json={"goals": [{
+        "goal_id": "car", "title": "Mua xe", "target_amount_vnd": 45_000_000, "horizon_months": 12,
+    }]}).raise_for_status().json()
+    assert plan["planned_monthly_vnd"] == 2_000_000
+    draft = api_client.post(base + f"/plan/{plan['plan_id']}/execution-draft")
+    assert draft.status_code == 409
+    assert "only 0 VND" in draft.json()["detail"]
+
+    for text, explanation in (
+        ("Tôi vừa sửa xe 3 triệu", "chỉ tính một lần"),
+        ("Tôi vừa chi 3 triệu", "Hãy cho biết ngày và nội dung"),
+    ):
+        result = api_client.post(base + "/plan/generate", json={"raw_text": text}).raise_for_status().json()
+        assert result["status"] == "PREVIEW"
+        assert result["planned_monthly_vnd"] == plan["planned_monthly_vnd"]
+        assert result["projection_series"] == plan["projection_series"]
+        assert "Chi một lần trong kỳ là 3.000.000 VND" in result["ai_explanation"]
+        assert explanation in result["ai_explanation"]
+
+    today = date(2026, 12, 1)
+    refreshed = api_client.post(base + "/cashflow/refresh").raise_for_status().json()
+    assert refreshed["safe_surplus_vnd"] == refreshed["period_budget_vnd"] == 2_000_000
+    assert refreshed["one_off_expense_vnd"] == 0
+    prior_month = api_client.post(base + "/plan/generate", json={
+        "raw_text": "Tháng 11 tôi đã sửa xe 3 triệu",
+    }).raise_for_status().json()
+    assert "Khoản chi thuộc kỳ khác" in prior_month["ai_explanation"]
+
+
 def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_client, db):
     from app.database.session import get_db
 
@@ -267,7 +338,8 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         })
         shock.raise_for_status()
         assert shock.json()["status"] == "PREVIEW"
-        assert shock.json()["safe_surplus_vnd"] == configured["safe_surplus_vnd"] - 3_000_000
+        assert shock.json()["safe_surplus_vnd"] == configured["safe_surplus_vnd"]
+        assert "Ngân sách góp kỳ này trước khi trừ số đã góp là 7.000.000 VND" in shock.json()["ai_explanation"]
         cut = api_client.post(base + "/plan/generate?apply_changes=true", json={
             "raw_text": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
         })

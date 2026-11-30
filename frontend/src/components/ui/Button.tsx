@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerOutline" | 
 type Size = "lg" | "md" | "sm";
 
 const base =
-  "inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full font-semibold no-underline transition-colors " +
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold no-underline transition-colors " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-visor-400 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed";
 
 const variants: Record<Variant, string> = {
@@ -34,13 +34,15 @@ export interface ButtonProps {
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
+  fullWidth?: boolean;
   type?: "button" | "submit";
+  form?: string;
   "aria-label"?: string;
 }
 
 /** Nút tròn (pill) theo guideline: nút chính nền Midnight chữ trắng; khóa = nền xám chữ phụ. */
-export function Button({ children, variant = "primary", size = "lg", href, onClick, disabled, className, type = "button", ...aria }: ButtonProps) {
-  const cls = cn(base, variants[variant], sizes[size], disabled && disabledCls, className);
+export function Button({ children, variant = "primary", size = "lg", href, onClick, disabled, className, fullWidth = true, type = "button", form, ...aria }: ButtonProps) {
+  const cls = cn(base, fullWidth && "w-full", disabled ? disabledCls : variants[variant], sizes[size], className);
   if (href && !disabled)
     return (
       <Link href={href} className={cls} onClick={onClick} {...aria}>
@@ -48,7 +50,7 @@ export function Button({ children, variant = "primary", size = "lg", href, onCli
       </Link>
     );
   return (
-    <button type={type} className={cls} onClick={disabled ? undefined : onClick} aria-disabled={disabled || undefined} {...aria}>
+    <button type={type} form={form} className={cls} onClick={onClick} disabled={disabled} {...aria}>
       {children}
     </button>
   );

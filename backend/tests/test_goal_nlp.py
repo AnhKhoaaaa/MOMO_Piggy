@@ -267,10 +267,10 @@ async def test_tuition_estimate_requires_confirmation_and_preserves_horizon(gate
     assert isinstance(result, PendingClarification)
     assert result.extraction.goals[0].horizon_months == 24
     assert result.extraction.goals[0].target_amount_vnd is None
-    assert result.quick_options == ["Nhập số tiền"]
+    assert result.quick_options == ["60.000.000 VND", "180.000.000 VND", "Nhập số tiền khác"]
     assert result.clarification_question.count("?") == 1
-    assert "chưa tra được hai mức giá" in result.clarification_question
-    assert result.budget_range is None
+    assert "bảng giá tham khảo nội bộ" in result.clarification_question
+    assert result.budget_range.low.source.location == "Piggy Static Reference Table"
 
 
 async def test_confirmed_estimate_is_not_asked_again(gateway: AsyncMock) -> None:

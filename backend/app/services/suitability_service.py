@@ -10,6 +10,7 @@ from app.schemas.planner import PlannerModel, PositiveMonths, RiskLevel
 from app.services.sandbox_adapter import get_planning_config, update_planning_config
 
 VIETNAM_TZ = timezone(timedelta(hours=7))
+DEFAULT_UNASSESSED_RISK_CAP = 2
 
 RISK_LABELS: dict[int, tuple[str, str]] = {
     1: ("Rất an toàn", "Bảo toàn vốn (0% giảm gốc)"),
@@ -80,10 +81,10 @@ def get_session_suitability_assessment(
     return SuitabilityResponse.model_validate(data) if data is not None else None
 
 
-def get_session_suitability_cap(db: Session, session_id: str) -> int | None:
-    """Return stored BR-12 suitability risk cap for this session, if assessed."""
+def get_session_suitability_cap(db: Session, session_id: str) -> int:
+    """Use the stored BR-12 cap, or the cautious default before assessment."""
     cap = get_planning_config(db, session_id).get("suitability_risk_cap")
-    return int(cap) if cap is not None else None
+    return int(cap) if cap is not None else DEFAULT_UNASSESSED_RISK_CAP
 
 
 def assess_suitability(

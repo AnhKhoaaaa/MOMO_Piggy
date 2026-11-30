@@ -3,82 +3,82 @@ import { Button } from "@/components/ui/Button";
 import { Card, Notice } from "@/components/ui/primitives";
 import { plannerApi, productNames, type Goal, type Optimization, type PlanOptions, type Roadmap } from "@/core/api/planner";
 import { dec, pct, vnd } from "@/core/format";
-import { ErrorNotice, inputClass, usePlannerAction, Values } from "./shared";
+import { useApi } from "@/core/useApi";
+import { ErrorNotice, inputClass, RequestStatus, usePlannerAction, Values } from "./shared";
 
-export function PlanAnalysis({ sessionId, goals, options }: { sessionId: string; goals: Goal[]; options: PlanOptions }) {
+export function PlanAnalysis({ sessionId, goals, options, cashflowChanged }: {
+  sessionId: string; goals: Goal[]; options: PlanOptions; cashflowChanged: boolean;
+}) {
   const api = plannerApi(sessionId);
   const [goalId, setGoalId] = useState(goals[0].goalId);
-  const [result, setResult] = useState<{ type: "roadmap"; data: Roadmap } | { type: "optimization"; data: Optimization }>();
-  const roadmap = usePlannerAction(api.roadmap);
+  const [result, setResult] = useState<Optimization>();
   const optimize = usePlannerAction(api.optimize);
   const goal = goals.find((item) => item.goalId === goalId) ?? goals[0];
-  const busy = roadmap.pending || optimize.pending;
-  const [action, setAction] = useState<"roadmap" | "optimization">();
+  const roadmap = useApi(() => api.roadmap(goal, options), [sessionId, goal.goalId, options]);
 
   return (
     <section aria-label="Mô phỏng kế hoạch" className="flex flex-col gap-3">
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-semibold">Mô phỏng theo mục tiêu</h2>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold">Mục tiêu mô phỏng
-          <select className={inputClass} value={goal.goalId} disabled={busy} onChange={(event) => {
+      {cashflowChanged && <Notice tone="info">Phần mô phỏng bên dưới dùng dòng tiền hiện tại. Kế hoạch đang lưu vẫn giữ phiên bản cũ.</Notice>}
+      {goals.length > 1 && <Card>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">Lộ trình theo mục tiêu
+          <select className={inputClass} value={goal.goalId} disabled={optimize.pending} onChange={(event) => {
             setGoalId(event.target.value);
             setResult(undefined);
-            setAction(undefined);
           }}>
             {goals.map((item) => <option key={item.goalId} value={item.goalId}>{item.title}</option>)}
           </select>
         </label>
-        <Button variant="secondary" disabled={busy} onClick={async () => {
-          setResult(undefined);
-          setAction("roadmap");
-          const data = await roadmap.submit(goal, options);
-          if (data) setResult({ type: "roadmap", data });
-        }}>{roadmap.pending ? "Đang tính lộ trình…" : "Xem lộ trình 3 pha"}</Button>
-        <Button variant="secondary" disabled={busy} onClick={async () => {
-          setResult(undefined);
-          setAction("optimization");
+      </Card>}
+      <RequestStatus loading={roadmap.loading} error={roadmap.error} retry={roadmap.reload} />
+      {!roadmap.loading && !roadmap.error && roadmap.data && <RoadmapDetails data={roadmap.data} />}
+      <details className="space-y-3 rounded-card bg-white p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-visor-700">Tối ưu lãi và kiểm chứng LP</summary>
+        <Button variant="secondary" disabled={optimize.pending} onClick={async () => {
           const data = await optimize.submit(goal, options);
-          if (data) setResult({ type: "optimization", data });
-        }}>{optimize.pending ? "Đang kiểm chứng…" : "Tối ưu lãi và kiểm chứng LP"}</Button>
-        <ErrorNotice error={action === "roadmap" ? roadmap.error : action === "optimization" ? optimize.error : undefined} />
-      </Card>
-      {result?.type === "roadmap" && <RoadmapDetails data={result.data} />}
-      {result?.type === "optimization" && <OptimizationDetails data={result.data} />}
+          if (data) setResult(data);
+        }}>{optimize.pending ? "Đang kiểm chứng…" : "So sánh các chiến lược"}</Button>
+        <ErrorNotice error={optimize.error} />
+        {result && <OptimizationDetails data={result} />}
+      </details>
     </section>
   );
 }
 
 function RoadmapDetails({ data }: { data: Roadmap }) {
   return (
-    <Card className="flex flex-col gap-3" aria-live="polite">
-      <h2 className="font-semibold">Lộ trình 3 pha</h2>
+    <section className="flex flex-col gap-3" aria-live="polite">
+      <h2 className="text-sm font-semibold">Lộ trình 3 giai đoạn</h2>
       {data.isWhatIfSimulation && <Notice tone="info">[Kịch bản giả định]</Notice>}
-      <Values rows={[
-        ["Ngân sách mô phỏng", vnd(data.monthlyBudgetVnd)],
-        ["Quỹ khẩn cấp", `${vnd(data.efCurrentVnd)} / ${vnd(data.efTargetVnd)}`],
-        ["Giá trị mục tiêu cuối kỳ", vnd(data.projectedGoalValueVnd)],
-        [data.isFeasible ? "Khả thi theo mô phỏng" : "Còn thiếu tại ngày đích", data.isFeasible ? "Đạt mục tiêu" : vnd(data.shortfallVnd)],
-        ...(data.glidePathStartMonth !== null ? [["Bắt đầu hạ cánh", `Tháng ${data.glidePathStartMonth}`] as [string, string]] : []),
-      ]} />
+      <Card><Values rows={[
+          ["Ngân sách mô phỏng", vnd(data.monthlyBudgetVnd)],
+          ["Quỹ khẩn cấp", `${vnd(data.efCurrentVnd)} / ${vnd(data.efTargetVnd)}`],
+          ["Giá trị mục tiêu cuối kỳ", vnd(data.projectedGoalValueVnd)],
+          [data.isFeasible ? "Khả thi theo mô phỏng" : "Còn thiếu tại ngày đích", data.isFeasible ? "Đạt mục tiêu" : vnd(data.shortfallVnd)],
+          ...(data.glidePathStartMonth !== null ? [["Bắt đầu hạ cánh", `Tháng ${data.glidePathStartMonth}`] as [string, string]] : []),
+      ]} /></Card>
       {(data.transitionMonthEfVnd > 0 || data.transitionMonthGoalVnd > 0) && <Notice tone="info">
         Kỳ hoàn tất quỹ góp {vnd(data.transitionMonthEfVnd)} vào quỹ và {vnd(data.transitionMonthGoalVnd)} vào mục tiêu trong kỳ hạn.
       </Notice>}
       {data.phases.length > 0 && <ol className="flex flex-col gap-2">
         {data.phases.map((phase) => (
-          <li key={`${phase.phase}-${phase.startMonth}-${phase.endMonth}`} className="rounded-xl border border-line p-3 text-sm">
-            <h3 className="font-semibold">{phase.name}</h3>
-            <p>Tháng {phase.startMonth}{phase.endMonth !== phase.startMonth ? `–${phase.endMonth}` : ""} · {vnd(phase.monthlyContributionVnd)}/tháng</p>
-            <p>Lợi suất giả định {dec(phase.annualRatePct)}%/năm</p>
-            <Values rows={Object.entries(phase.allocations).map(([product, weight]) => [
-              productNames[product] ?? product, pct(weight),
-            ])} />
-            <p className="text-xs text-muted">{phase.note}</p>
+          <li key={`${phase.phase}-${phase.startMonth}-${phase.endMonth}`} className="rounded-card bg-white p-3 text-sm">
+            <div className={`flex gap-2.5 rounded-field p-2.5 ${phase.phase === 1 ? "bg-pink-50" : phase.phase === 2 ? "bg-visor-50" : "bg-visor-200/60"}`}>
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold text-white">{phase.phase}</span>
+              <div><h3 className="font-semibold">{phase.name}</h3>
+                <p className="text-xs leading-relaxed">Tháng {phase.startMonth}{phase.endMonth !== phase.startMonth ? `–${phase.endMonth}` : ""} · {vnd(phase.monthlyContributionVnd)}/tháng</p>
+                <p className="mt-1 text-xs text-muted">{phase.note}</p></div>
+            </div>
+            <details className="mt-2 px-2 text-xs">
+              <summary className="cursor-pointer font-semibold text-visor-700">Phân bổ theo giai đoạn</summary>
+              <p className="mt-2">Lợi suất giả định {dec(phase.annualRatePct)}%/năm</p>
+              <Values rows={Object.entries(phase.allocations).map(([product, weight]) => [productNames[product] ?? product, pct(weight)])} />
+            </details>
           </li>
         ))}
       </ol>}
       {data.suggestedExtendedHorizonMonths !== null && <p className="text-sm">Kỳ hạn tham khảo để xem thử: {data.suggestedExtendedHorizonMonths} tháng.</p>}
       {data.edgeCaseNotes.map((note, index) => <p className="text-xs text-muted" key={index}>{note}</p>)}
-    </Card>
+    </section>
   );
 }
 

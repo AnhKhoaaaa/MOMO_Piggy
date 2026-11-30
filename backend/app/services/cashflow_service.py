@@ -3,7 +3,6 @@
 import logging
 import math
 import re
-import unicodedata
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date
@@ -12,23 +11,44 @@ from fractions import Fraction
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import DemoSession, CashflowTransactionMeta, ConsentRecord, UserCategoryRule
+from app.models import (
+    CashflowTransactionMeta,
+    ConsentRecord,
+    DemoSession,
+    UserCategoryRule,
+)
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
     CashflowBasis,
     CashflowCategory,
+    CashflowCategoryBreakdown,
+    CashflowCategoryPage,
+    CashflowCategoryReviewUpdate,
+    CashflowCategoryTotal,
+    CashflowCategoryTransaction,
     CashflowLeak,
+    CashflowMonthTotals,
+    CashflowReportCategory,
+    CashflowScheduleUpdate,
+    Direction,
     EmergencyFundStatus,
     ManualCashflowInput,
     ManualCashflowRequired,
+    OneOffExpenseItem,
+    OneOffExpenseUpdate,
     ProductId,
     UncategorizedReviewItem,
 )
+from app.services.cashflow_schedule import build_schedule, normalize
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
+from app.services.one_off_expense import chat_expense_adjustment, is_one_off_memo
 from app.services.persona_seed import PERSONAS, seed_persona
-from app.services.planner_contracts import CashflowNotConfiguredError
+from app.services.planner_contracts import (
+    CashflowNotConfiguredError,
+    PlanVersionConflictError,
+)
 from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.sandbox_adapter import (
     ObservedTransaction,
@@ -37,7 +57,9 @@ from app.services.sandbox_adapter import (
     planning_date,
 )
 
-BatchCategorizer = Callable[[list[ObservedTransaction]], dict[str, tuple[str, float]]]
+BatchCategorizer = Callable[
+    [list[ObservedTransaction]], dict[str, tuple[str, float] | tuple[str, float, str]]
+]
 EXPENSES = {
     CashflowCategory.EXPENSE_FIXED,
     CashflowCategory.EXPENSE_DINING,
@@ -47,18 +69,28 @@ EXPENSES = {
 }
 
 
-def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
-    return " ".join(
-        re.sub(
-            r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c))
-        ).split()
-    )
-
-
 def _rounding_unit(amount_vnd: int, default_unit: int) -> int:
     """Use 50k steps for plans/surpluses under 3M VND and 100k steps above (BR-04)."""
     return 50_000 if 0 < amount_vnd < 3_000_000 else default_unit
+
+
+def _period_budget(raw_surplus: int, expense: int, default_unit: int) -> int:
+    remaining = max(0, raw_surplus - expense)
+    unit = _rounding_unit(remaining, default_unit)
+    return remaining // unit * unit
+
+
+def _report_category(
+    row: ObservedTransaction,
+    category: CashflowCategory,
+    flags: dict[str, bool],
+) -> CashflowReportCategory:
+    if (
+        row.direction == "OUTFLOW" and not row.internal
+        and flags.get(row.tx_id, is_one_off_memo(row.memo))
+    ):
+        return "ONE_OFF"
+    return category
 
 
 def _emergency_target_vnd(config: dict, fixed_expenses: int, default_months: int) -> int:
@@ -82,6 +114,39 @@ class CashflowService:
         self.today, self.categorizer = today or planning_date(), categorizer
         self.adapter = SandboxAdapter(db)
 
+    def _statement_rows(self, session_id: str, config: dict) -> list[ObservedTransaction]:
+        return self.adapter.history(
+            session_id, month_start(self.today, 1 - self.policy.cashflow.window_months),
+            self.today, config.get("import_batch"),
+        )
+
+    def category_transactions(
+        self, session_id: str, direction: Direction, category: CashflowReportCategory,
+        *, offset: int, limit: int,
+    ) -> CashflowCategoryPage:
+        lock_session(self.db, session_id)
+        consent = self.db.scalar(select(ConsentRecord).where(
+            ConsentRecord.demo_session_id == session_id,
+            ConsentRecord.purpose == "PLANNING",
+        ))
+        if consent is None or not consent.granted or consent.configuration_json.get("manual") is not None:
+            raise CashflowNotConfiguredError("Cần quyền đọc giao dịch để xem chi tiết thu chi.")
+        config = consent.configuration_json
+        rows = self._statement_rows(session_id, config)
+        categories = self._classify(session_id, rows, {}, persist=False)
+        flags = config.get("cashflow_one_off", {})
+        matching = [
+            row for row in reversed(rows)
+            if row.direction == direction and _report_category(row, categories[row.tx_id], flags) == category
+        ]
+        return CashflowCategoryPage(
+            transactions=[
+                CashflowCategoryTransaction(tx_id=row.tx_id, date=row.date, amount_vnd=row.amount_vnd, memo=row.memo)
+                for row in matching[offset:offset + limit]
+            ],
+            total_count=len(matching),
+        )
+
     def _lock_planning_consent(self, session_id: str) -> ConsentRecord:
         self.adapter.ensure_session(session_id)
         lock_session(self.db, session_id)
@@ -100,6 +165,10 @@ class CashflowService:
 
     def revoke_read_consent(self, session_id: str):
         consent = self._lock_planning_consent(session_id)
+        config = dict(consent.configuration_json or {})
+        if config.get("manual") is None:
+            config.pop("cashflow_schedule", None)
+        consent.configuration_json = config
         consent.granted = False
         self.db.flush()
         if (consent.configuration_json or {}).get("manual") is not None:
@@ -114,6 +183,7 @@ class CashflowService:
         consent = self._lock_planning_consent(session_id)
         consent.granted = request.consent_granted
         configuration = dict(consent.configuration_json or {})
+        previous_source = (configuration.get("manual") is not None, configuration.get("import_batch"))
         configuration["manual"] = (
             request.manual_cashflow.model_dump() if request.manual_cashflow else None
         )
@@ -124,6 +194,9 @@ class CashflowService:
                 )
             elif not configuration.get("import_batch"):
                 seed_persona(self.adapter, session_id, request.persona_id, self.today)
+        new_source = (request.manual_cashflow is not None, configuration.get("import_batch"))
+        if previous_source != new_source or (not consent.granted and request.manual_cashflow is None):
+            configuration.pop("cashflow_schedule", None)
         consent.configuration_json = configuration
         self.db.flush()
         if not request.consent_granted and request.manual_cashflow is None:
@@ -132,8 +205,112 @@ class CashflowService:
             )
         return self.analyze(session_id)
 
+    def update_schedule(self, session_id: str, request: CashflowScheduleUpdate):
+        lock_session(self.db, session_id)
+        consent = self._lock_planning_consent(session_id)
+        result = self.analyze(session_id)
+        current = result.schedule
+        if request.month != current.month:
+            raise PlanVersionConflictError("Tháng đã thay đổi. Hãy tải lại lịch thu chi.")
+        if request.item_id and all(item.id != request.item_id for item in current.items):
+            raise PlanVersionConflictError("Khoản thu chi đã thay đổi. Hãy tải lại danh sách.")
+        entry = request.entry
+        if entry is not None:
+            require_vnd(entry.amount_vnd, positive=True)
+            if month_start(entry.due_date) != current.month:
+                raise DomainValidationError("Ngày thu chi phải nằm trong tháng đang xác nhận.")
+        config = dict(consent.configuration_json)
+        month = current.month.isoformat()
+        saved = config.get("cashflow_schedule", {})
+        items = dict(saved["items"]) if saved.get("month") == month else {}
+        item_id = request.item_id or request.new_item_id
+        value = entry.model_dump(mode="json") if entry is not None else None
+        if request.new_item_id in items:
+            if items[item_id] != value:
+                raise PlanVersionConflictError("Khoản thu chi đã được lưu. Hãy tải lại danh sách.")
+            return result
+        if len(items) >= 100 and item_id not in items:
+            raise DomainValidationError("Lịch thu chi đã đạt giới hạn 100 mục trong tháng.")
+        items[item_id] = value
+        consent.configuration_json = {**config, "cashflow_schedule": {"month": month, "items": items}}
+        self.db.flush()
+        return self.analyze(session_id)
+
+    def update_one_off(self, session_id: str, request: OneOffExpenseUpdate) -> CashflowAnalyzeResponse:
+        lock_session(self.db, session_id)
+        consent = self._lock_planning_consent(session_id)
+        config = dict(consent.configuration_json or {})
+        if not consent.granted or config.get("manual") is not None:
+            raise CashflowNotConfiguredError("Hãy chọn nguồn sao kê để cập nhật giao dịch.")
+        rows = self.adapter.history(
+            session_id, month_start(self.today, 1 - self.policy.cashflow.window_months),
+            self.today, config.get("import_batch"),
+        )
+        if not any(
+            row.tx_id == request.transaction_id and row.direction == "OUTFLOW" and not row.internal
+            for row in rows
+        ):
+            raise PlanVersionConflictError("Giao dịch này không còn trong sao kê đang phân tích.")
+        flags = dict(config.get("cashflow_one_off", {}))
+        flags[request.transaction_id] = request.one_off
+        consent.configuration_json = {**config, "cashflow_one_off": flags}
+        self.db.flush()
+        return self.analyze(session_id)
+
+    def resolve_review_item(
+        self, session_id: str, request: CashflowCategoryReviewUpdate
+    ) -> CashflowAnalyzeResponse:
+        lock_session(self.db, session_id)
+        consent = self._lock_planning_consent(session_id)
+        config = dict(consent.configuration_json or {})
+        if not consent.granted or config.get("manual") is not None:
+            raise CashflowNotConfiguredError("Hãy chọn nguồn sao kê để xác nhận giao dịch.")
+        rows = self.adapter.history(
+            session_id, month_start(self.today, 1 - self.policy.cashflow.window_months),
+            self.today, config.get("import_batch"),
+        )
+        if not any(
+            row.tx_id == request.transaction_id and row.direction == "OUTFLOW" and not row.internal
+            for row in rows
+        ):
+            raise PlanVersionConflictError("Giao dịch này không còn trong sao kê đang phân tích.")
+        allowed_expenses = {
+            CashflowCategory.EXPENSE_FIXED,
+            CashflowCategory.EXPENSE_DINING,
+            CashflowCategory.EXPENSE_SHOPPING,
+            CashflowCategory.EXPENSE_OTHER,
+        }
+        flags = dict(config.get("cashflow_one_off", {}))
+        if request.category == "ONE_OFF":
+            resolved_category = CashflowCategory.EXPENSE_OTHER
+            flags[request.transaction_id] = True
+        elif request.category in allowed_expenses:
+            resolved_category = request.category
+            flags[request.transaction_id] = False
+        else:
+            raise DomainValidationError("Chỉ hỗ trợ xác nhận khoản chi vào nhóm chi tiêu hoặc chi một lần.")
+        consent.configuration_json = {**config, "cashflow_one_off": flags}
+        meta = self.db.scalar(
+            select(CashflowTransactionMeta).where(
+                CashflowTransactionMeta.demo_session_id == session_id,
+                CashflowTransactionMeta.transaction_id == request.transaction_id,
+            )
+        )
+        if meta is None:
+            meta = CashflowTransactionMeta(
+                demo_session_id=session_id, transaction_id=request.transaction_id
+            )
+            self.db.add(meta)
+        meta.category = resolved_category.value
+        meta.confidence = 1.0
+        meta.is_fixed = resolved_category == CashflowCategory.EXPENSE_FIXED
+        meta.user_overridden = True
+        meta.needs_review = False
+        self.db.flush()
+        return self.analyze(session_id)
+
     def analyze(
-        self, session_id: str, shock_amount_vnd: int = 0
+        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
     ) -> CashflowAnalyzeResponse:
         require_vnd(shock_amount_vnd)
         consent = self.db.scalar(
@@ -151,19 +328,23 @@ class CashflowService:
         unit = cfg.rounding_unit_vnd
         if manual is not None:
             values = ManualCashflowInput.model_validate(manual)
+            config = consent.configuration_json
+            current_adjustment = config.get("manual_adjustment_month") == month_start(self.today).isoformat()
             persisted_shock = (
-                consent.configuration_json.get("manual_shock_vnd", 0)
-                if consent.configuration_json.get("manual_adjustment_month")
-                == month_start(self.today).isoformat()
-                else 0
+                config.get("manual_shock_vnd", 0) if current_adjustment else 0
             )
+            manual_rows = [
+                ObservedTransaction(tx_id, date.fromisoformat(item["date"]), "OUTFLOW", item["amount_vnd"], item["memo"])
+                for tx_id, item in (config.get("manual_shock_items", {}) if current_adjustment else {}).items()
+            ] if shock_text and shock_amount_vnd else []
+            extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, manual_rows)
+            one_off = persisted_shock + extra
+            other_spending = config.get("manual_period_spending_vnd", 0) if current_adjustment else 0
             safe = max(
                 0,
                 values.income_stable_vnd
                 - values.expense_fixed_vnd
-                - values.expense_var_avg_vnd
-                - persisted_shock
-                - shock_amount_vnd,
+                - values.expense_var_avg_vnd,
             )
             unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
             target = _emergency_target_vnd(
@@ -185,6 +366,9 @@ class CashflowService:
                 session_id=session_id,
                 **values.model_dump(),
                 safe_surplus_vnd=safe // unit * unit,
+                period_budget_vnd=_period_budget(safe, one_off + other_spending, cfg.rounding_unit_vnd),
+                one_off_expense_vnd=one_off,
+                manual_period_spending_vnd=other_spending,
                 volatility_flag=False,
                 emergency_fund=EmergencyFundStatus(
                     target_vnd=target,
@@ -196,32 +380,57 @@ class CashflowService:
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
                     aggregate_only=True,
                 ),
+                schedule=build_schedule(self.today, consent.configuration_json),
             )
             result._basis = CashflowBasis(
                 source="số thu chi bạn nhập",
                 variable_expenses_vnd=values.expense_var_avg_vnd,
-                additional_expenses_vnd=persisted_shock + shock_amount_vnd,
+                additional_expenses_vnd=one_off,
                 rounding_unit_vnd=unit,
+                shock_note=shock_note,
             )
             return result
         if not consent.granted:
             raise CashflowNotConfiguredError("Read consent has been revoked")
-        months = [
-            month_start(self.today, offset)
-            for offset in range(1 - cfg.window_months, 1)
-        ]
-        rows = self.adapter.history(
-            session_id,
-            months[0],
-            self.today,
-            consent.configuration_json.get("import_batch"),
-        )
-        categories = self._classify(session_id, rows)
+        config = dict(consent.configuration_json)
+        rows = self._statement_rows(session_id, config)
+        model_names = dict(config.get("cashflow_model_names", {}))
+        categories = self._classify(session_id, rows, model_names)
+        if self.categorizer is not None:
+            model_names = {row.tx_id: model_names[row.tx_id] for row in rows if row.tx_id in model_names}
+            if model_names != config.get("cashflow_model_names", {}):
+                config["cashflow_model_names"] = model_names
+                consent.configuration_json = config
         income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
         category_totals, review = defaultdict(int), []
+        current_month = month_start(self.today)
+        extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, rows)
+        one_off = extra
+        flags = config.get("cashflow_one_off", {})
+        recurring_rows = []
+        expense_items = []
+        report_groups = defaultdict(list)
+        month_totals = defaultdict(lambda: [0, 0, 0])
+        observed_months = set()
         for row in rows:
             category = categories[row.tx_id]
             month = month_start(row.date)
+            reported = _report_category(row, category, flags)
+            report_groups[(row.direction, reported)].append(row)
+            observed_months.add(month)
+            if reported != CashflowCategory.INTERNAL_TRANSFER:
+                slot = 0 if row.direction == "INFLOW" else 2 if reported == "ONE_OFF" else 1
+                month_totals[month][slot] += row.amount_vnd
+            if row.direction == "OUTFLOW" and not row.internal:
+                one_time = reported == "ONE_OFF"
+                expense_items.append(OneOffExpenseItem(
+                    tx_id=row.tx_id, amount_vnd=row.amount_vnd, date=row.date, memo=row.memo, one_off=one_time,
+                ))
+                if one_time:
+                    if month == current_month:
+                        one_off += row.amount_vnd
+                    continue
+            recurring_rows.append(row)
             if category == CashflowCategory.INCOME_STABLE:
                 income[month] += row.amount_vnd
             elif (
@@ -247,10 +456,9 @@ class CashflowService:
                         ],
                     )
                 )
-        active_months = sorted({month_start(row.date) for row in rows}) or [months[-1]]
+        active_months = sorted({month_start(row.date) for row in recurring_rows}) or [current_month]
         # A month still in progress can have expenses before the first paycheck.
         income_months = active_months
-        current_month = months[-1]
         if len(active_months) > 1 and active_months[-1] == current_month and not income[current_month]:
             income_months = active_months[:-1]
         monthly_income = [income[m] for m in income_months]
@@ -270,7 +478,7 @@ class CashflowService:
         )
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(active_months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(active_months)))
-        safe = max(0, stable - fixed_avg - variable_avg - shock_amount_vnd)
+        safe = max(0, stable - fixed_avg - variable_avg)
         unit = _rounding_unit(safe, cfg.rounding_unit_vnd)
         target = _emergency_target_vnd(
             consent.configuration_json, fixed_avg, cfg.emergency_fund_months
@@ -301,6 +509,27 @@ class CashflowService:
             expense_fixed_vnd=fixed_avg,
             expense_var_avg_vnd=variable_avg,
             safe_surplus_vnd=safe // unit * unit,
+            period_budget_vnd=_period_budget(safe, one_off, cfg.rounding_unit_vnd),
+            one_off_expense_vnd=one_off,
+            one_off_items=list(reversed(expense_items[-20:])),
+            category_breakdown=CashflowCategoryBreakdown(
+                month=current_month, observed_month_count=len(observed_months),
+                monthly_totals=[
+                    CashflowMonthTotals(
+                        month=month, inflow_vnd=totals[0], recurring_outflow_vnd=totals[1], one_off_outflow_vnd=totals[2],
+                    )
+                    for month, totals in sorted(month_totals.items())
+                ],
+                groups=[
+                    CashflowCategoryTotal(
+                        direction=direction, category=category,
+                        current_month_vnd=sum(row.amount_vnd for row in group if row.date >= current_month),
+                        monthly_average_vnd=round(Fraction(sum(row.amount_vnd for row in group), len(observed_months))),
+                        transaction_count=len(group),
+                    )
+                    for (direction, category), group in sorted(report_groups.items())
+                ],
+            ),
             volatility_flag=volatile,
             emergency_fund=EmergencyFundStatus(
                 target_vnd=target, current_vnd=current, is_sufficient=current >= target
@@ -309,6 +538,7 @@ class CashflowService:
             uncategorized_review_items=sorted(
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
             )[:3],
+            schedule=build_schedule(self.today, config, recurring_rows, categories),
         )
 
         session = self.db.get(DemoSession, session_id)
@@ -319,8 +549,9 @@ class CashflowService:
             source = f"lịch sử giao dịch mô phỏng của hồ sơ mẫu {session.display_name}"
         result._basis = CashflowBasis(
             source=source, variable_expenses_vnd=variable_avg,
-            additional_expenses_vnd=shock_amount_vnd, rounding_unit_vnd=unit,
+            additional_expenses_vnd=one_off, rounding_unit_vnd=unit,
             history_months=cfg.window_months,
+            shock_note=shock_note,
         )
         return result
 
@@ -355,7 +586,8 @@ class CashflowService:
         ]
 
     def _classify(
-        self, session_id: str, rows: list[ObservedTransaction]
+        self, session_id: str, rows: list[ObservedTransaction], model_names: dict[str, str],
+        *, persist: bool = True,
     ) -> dict[str, CashflowCategory]:
         existing = {
             m.transaction_id: m
@@ -461,6 +693,7 @@ class CashflowService:
             if (
                 self.categorizer is not None
                 and category == CashflowCategory.UNCATEGORIZED
+                and row.tx_id not in model_names
                 and row.memo.strip()
                 and (
                     row.tx_id not in existing or not existing[row.tx_id].user_overridden
@@ -473,7 +706,7 @@ class CashflowService:
                 predictions = self.categorizer(unknown)
                 for row in unknown:
                     try:
-                        category, confidence = predictions[row.tx_id]
+                        category, confidence, *name = predictions[row.tx_id]
                         category = CashflowCategory(category)
                         if (
                             type(confidence) in (int, float)
@@ -482,12 +715,16 @@ class CashflowService:
                             and self._compatible(row, category)
                         ):
                             labels[row.tx_id] = (category, float(confidence))
+                            if name and isinstance(name[0], str) and name[0].strip():
+                                model_names[row.tx_id] = name[0].strip()[:100]
                     except (KeyError, TypeError, ValueError):
                         continue
             except Exception:  # noqa: BLE001 -- provider failures must keep safe labels
                 logging.getLogger(__name__).warning(
                     "Batch categorization failed; retaining safe uncategorized labels"
                 )
+        if not persist:
+            return {key: value[0] for key, value in labels.items()}
         for row in rows:
             category, confidence = labels[row.tx_id]
             meta = existing.get(row.tx_id)

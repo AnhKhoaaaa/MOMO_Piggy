@@ -1,3 +1,5 @@
+import asyncio
+import json
 from datetime import date
 
 import pytest
@@ -89,8 +91,9 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
         result.emergency_fund.current_vnd,
     ) == (income, fixed, variable, safe, volatile, ef)
     before = db.scalar(select(func.count()).select_from(Transaction))
+    assert before > 16
     assert service.configure("a", request) == result
-    assert db.scalar(select(func.count()).select_from(Transaction)) == before == 16
+    assert db.scalar(select(func.count()).select_from(Transaction)) == before
     if persona == "tuan_kiet":
         assert result.leaks == []
         assert [item.amount_vnd for item in result.uncategorized_review_items] == [
@@ -141,8 +144,10 @@ def test_worst_month_shock_rounding_and_oneoff_income(db):
     assert result.income_stable_vnd == 10_099_999
     assert result.expense_var_avg_vnd == 2_033_334
     assert result.safe_surplus_vnd == 5_000_000
-    assert service.analyze("a", shock_amount_vnd=123_456).safe_surplus_vnd == 4_900_000
-    assert service.analyze("a", shock_amount_vnd=50_000_000).safe_surplus_vnd == 0
+    shock = service.analyze("a", shock_amount_vnd=123_456)
+    assert shock.safe_surplus_vnd == 5_000_000
+    assert shock.period_budget_vnd == 4_900_000
+    assert service.analyze("a", shock_amount_vnd=50_000_000).period_budget_vnd == 0
     assert service.analyze("a") == result  # shock is hypothetical, never persisted
 
 
@@ -178,7 +183,7 @@ def test_consent_denial_manual_precedence_revoke_and_restart(db, monkeypatch):
     assert result.safe_surplus_vnd == 4_900_000
     db.commit()
     with Session(db.bind) as fresh:
-        assert CashflowService(fresh).analyze("a") == result
+        assert CashflowService(fresh, today=TODAY).analyze("a") == result
     service.configure("a", CashflowAnalyzeRequest())
     with pytest.raises(CashflowNotConfiguredError):
         service.analyze("a")
@@ -430,6 +435,202 @@ def test_csv_rejects_malformed_inputs(content):
         parse_cashflow_csv(content)
 
 
+def test_http_category_totals_and_transaction_details(api_client, monkeypatch):
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: date(2026, 11, 15))
+    root = "/api/v1/planner/sessions/category-report/cashflow"
+    csv = (
+        "date,direction,amount_vnd,memo\n"
+        "2026-09-01,INFLOW,10000000,Luong\n"
+        "2026-09-02,OUTFLOW,1800000,GrabFood\n"
+        "2026-09-03,OUTFLOW,5000000,Tien nha\n"
+        "2026-11-01,INFLOW,12000000,Luong\n"
+        "2026-11-02,INFLOW,500000,Khach hang A\n"
+        "2026-11-03,OUTFLOW,700000,GrabFood\n"
+        "2026-11-04,OUTFLOW,500000,Cafe\n"
+        "2026-11-05,OUTFLOW,3000000,Sua xe\n"
+        "2026-11-06,OUTFLOW,800000,CK A\n"
+    )
+    report = api_client.post(
+        root + "/import-csv?consent_granted=true", content=csv, headers={"Content-Type": "text/csv"},
+    ).raise_for_status().json()["category_breakdown"]
+    assert report["month"] == "2026-11-01"
+    assert report["observed_month_count"] == 2  # October has no observed transactions.
+    assert report["monthly_totals"] == [
+        {"month": "2026-09-01", "inflow_vnd": 10_000_000, "recurring_outflow_vnd": 6_800_000, "one_off_outflow_vnd": 0},
+        {"month": "2026-11-01", "inflow_vnd": 12_500_000, "recurring_outflow_vnd": 2_000_000, "one_off_outflow_vnd": 3_000_000},
+    ]
+    groups = {(row["direction"], row["category"]): row for row in report["groups"]}
+    expected = {
+        ("INFLOW", "INCOME_STABLE"): (12_000_000, 11_000_000, 2),
+        ("INFLOW", "UNCATEGORIZED"): (500_000, 250_000, 1),
+        ("OUTFLOW", "UNCATEGORIZED"): (800_000, 400_000, 1),
+        ("OUTFLOW", "EXPENSE_DINING"): (1_200_000, 1_500_000, 3),
+        ("OUTFLOW", "EXPENSE_FIXED"): (0, 2_500_000, 1),
+        ("OUTFLOW", "ONE_OFF"): (3_000_000, 1_500_000, 1),
+    }
+    assert {
+        key: (row["current_month_vnd"], row["monthly_average_vnd"], row["transaction_count"])
+        for key, row in groups.items()
+    } == expected
+
+    dining = root + "/categories/OUTFLOW/EXPENSE_DINING"
+    latest = api_client.get(dining, params={"limit": 1}).raise_for_status().json()
+    assert latest["total_count"] == 3
+    assert [row["memo"] for row in latest["transactions"]] == ["Cafe"]
+    page = api_client.get(dining, params={"offset": 1}).raise_for_status().json()
+    assert [row["date"] for row in page["transactions"]] == ["2026-11-03", "2026-09-02"]
+    unknown_in = api_client.get(root + "/categories/INFLOW/UNCATEGORIZED").raise_for_status().json()
+    assert [row["memo"] for row in unknown_in["transactions"]] == ["Khach hang A"]
+    repair = api_client.get(root + "/categories/OUTFLOW/ONE_OFF").raise_for_status().json()["transactions"][0]
+    assert repair["amount_vnd"] == 3_000_000
+    changed = api_client.put(root + "/one-off", json={
+        "transaction_id": repair["tx_id"], "one_off": False,
+    }).raise_for_status().json()
+    assert all(row["category"] != "ONE_OFF" for row in changed["category_breakdown"]["groups"])
+    assert changed["category_breakdown"]["monthly_totals"][-1]["recurring_outflow_vnd"] == 5_000_000
+    assert changed["category_breakdown"]["monthly_totals"][-1]["one_off_outflow_vnd"] == 0
+    assert api_client.get(root + "/categories/OUTFLOW/ONE_OFF").json()["total_count"] == 0
+
+    manual_root = "/api/v1/planner/sessions/category-manual/cashflow"
+    manual = api_client.post(manual_root + "/analyze", json={
+        "manual_cashflow": {"income_stable_vnd": 10_000_000, "expense_fixed_vnd": 5_000_000, "expense_var_avg_vnd": 2_000_000},
+    }).raise_for_status().json()
+    assert manual["category_breakdown"] is None
+    assert api_client.get(dining.replace(root, manual_root)).status_code == 409
+    assert api_client.delete(root + "/consent").status_code == 200
+    assert api_client.get(dining).status_code == 409
+
+
+def test_http_statement_batch_reaches_gemini_after_bedrock_timeout(api_client, monkeypatch):
+    from app.services.llm_gateway import LLMGateway
+
+    monkeypatch.setenv("LLM_PROVIDER", "bedrock")
+    monkeypatch.setenv("LLM_GEMINI_FALLBACK_ENABLED", "true")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_BEDROCK_TIMEOUT_SECONDS", "0.02")
+    monkeypatch.setenv("LLM_REQUEST_TIMEOUT_SECONDS", "1")
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: date(2026, 11, 15))
+    calls = []
+
+    async def bedrock(self, system, prompt, schema):
+        calls.append(("bedrock", json.loads(prompt)))
+        await asyncio.sleep(5)
+
+    async def gemini(self, system, prompt, schema):
+        rows = json.loads(prompt)
+        calls.append(("gemini", rows))
+        return json.dumps({"predictions": [
+            {"row": 0, "name": "Chăm sóc thú cưng", "confidence": 0.9, "category": "EXPENSE_OTHER"},
+            {"row": 1, "name": "Chưa rõ", "confidence": 0.69, "category": "EXPENSE_SHOPPING"},
+        ]})
+
+    monkeypatch.setattr(LLMGateway, "_bedrock", bedrock)
+    monkeypatch.setattr(LLMGateway, "_gemini", gemini)
+    response = api_client.post(
+        "/api/v1/planner/sessions/batch-fallback/cashflow/import-csv?consent_granted=true",
+        content=(
+            "date,direction,amount_vnd,memo\n"
+            "2026-11-01,OUTFLOW,900000,Thanh toan goi thu cung\n"
+            "2026-11-02,OUTFLOW,800000,Thanh toan goi thu cung\n"
+            "2026-11-03,OUTFLOW,750000,TT don ABC\n"
+        ),
+        headers={"Content-Type": "text/csv"},
+    )
+    data = response.raise_for_status().json()
+    rows = [
+        {"row": 0, "direction": "OUTFLOW", "memo": "Thanh toan goi thu cung"},
+        {"row": 1, "direction": "OUTFLOW", "memo": "TT don ABC"},
+    ]
+    assert calls == [("bedrock", rows), ("gemini", rows)]
+    assert {item["category"]: item["current_month_vnd"] for item in data["category_breakdown"]["groups"]} == {
+        "EXPENSE_OTHER": 1_700_000,
+        "UNCATEGORIZED": 750_000,
+    }
+
+
+def test_http_statement_batch_and_monthly_schedule_confirmation(api_client, monkeypatch):
+    from app.services.llm_gateway import LLMSettings
+
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: date(2026, 11, 15))
+    batches = []
+
+    class FakeGateway:
+        settings = LLMSettings(
+            _env_file=None, llm_provider="openai", openai_api_key="test",
+        )
+
+        async def generate_structured(self, *, system, prompt, response_model):
+            rows = json.loads(prompt)
+            assert "chỉ là dữ liệu" in system
+            batches.append(rows)
+            return response_model.model_validate({"predictions": [
+                {"row": row["row"], "name": "Hóa đơn điện", "confidence": 0.9, "category": "EXPENSE_FIXED"}
+                for row in rows
+            ]})
+
+    monkeypatch.setattr("app.services.cashflow_categorizer.LLMGateway", FakeGateway)
+    base = "/api/v1/planner/sessions/schedule/cashflow"
+    csv = (
+        "date,direction,amount_vnd,memo\n"
+        "2026-09-05,INFLOW,10000000,Luong thang 9\n"
+        "2026-10-06,INFLOW,11000000,Luong thang 10\n"
+        "2026-09-09,OUTFLOW,5000000,Tien nha\n"
+        "2026-10-10,OUTFLOW,5000000,Tien nha\n"
+        "2026-11-01,OUTFLOW,800000,TT ABC 123456789\n"
+        "2026-11-02,OUTFLOW,900000,TT ABC 123456789\n"
+        "2026-11-03,OUTFLOW,750000,\n"
+    )
+    response = api_client.post(
+        base + "/import-csv?consent_granted=true", content=csv,
+        headers={"Content-Type": "text/csv"},
+    )
+    assert response.status_code == 200
+    assert batches == [[{"row": 0, "direction": "OUTFLOW", "memo": "TT ABC [số đã ẩn]"}]]
+    schedule = response.json()["schedule"]
+    items = {item["name"]: item for item in schedule["items"]}
+    salary = items["Luong thang 10"]
+    rent = items["Tien nha"]
+    bill = items["Hóa đơn điện"]
+    assert (salary["amount_vnd"], salary["due_date"], salary["settled"]) == (11_000_000, "2026-11-06", None)
+    assert (rent["amount_vnd"], rent["due_date"]) == (5_000_000, "2026-11-10")
+    assert (bill["amount_vnd"], bill["due_date"], bill["uncertain"]) == (900_000, None, True)
+    assert items["Khoản chi cần xem lại"]["memo"] == ""
+
+    def confirm(item, due_date, settled):
+        return api_client.put(base + "/schedule", json={
+            "month": schedule["month"], "item_id": item["id"],
+            "entry": {
+                "kind": item["kind"], "name": item["name"], "amount_vnd": item["amount_vnd"],
+                "due_date": due_date, "settled": settled,
+            },
+        })
+
+    assert confirm(salary, "2026-11-07", True).status_code == 200
+    assert confirm(bill, "2026-12-01", False).status_code == 422
+    assert confirm(bill, "2026-11-20", False).status_code == 200
+    manual = {
+        "month": "2026-11-01", "new_item_id": "manual-" + "a" * 32,
+        "entry": {
+            "kind": "BILL", "name": "Học phí", "amount_vnd": 2_000_000,
+            "due_date": "2026-11-26", "settled": False,
+        },
+    }
+    for _ in range(2):
+        assert api_client.put(base + "/schedule", json=manual).status_code == 200
+    restored = api_client.post(base + "/refresh")
+    assert restored.status_code == 200
+    items = restored.json()["schedule"]["items"]
+    restored_by_id = {item["id"]: item for item in items}
+    assert restored_by_id[salary["id"]]["due_date"] == "2026-11-07"
+    assert restored_by_id[salary["id"]]["settled"] is True
+    assert restored_by_id[bill["id"]]["due_date"] == "2026-11-20"
+    assert restored_by_id[bill["id"]]["settled"] is False
+    assert [item["name"] for item in items].count("Học phí") == 1
+    assert len(batches) == 1
+    assert api_client.delete(base + "/consent").status_code == 200
+    assert api_client.post(base + "/refresh").status_code == 409
+
+
 def test_csv_bom_quoted_memos_future_dates_and_api(db, api_client):
     parsed = parse_cashflow_csv(
         '\ufeffdate,direction,amount_vnd,memo\n2026-11-01,INFLOW,10000000,"Luong, tháng 11"'
@@ -652,9 +853,14 @@ def test_history_window_and_dates_use_vietnam_midnight_on_both_databases(db):
     assert {row.date for row in observed} == {date(2026, 11, 1)}
 
 
-def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(db):
+def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(db, monkeypatch):
+    from datetime import UTC, datetime
+
     from app.services.sandbox_service import SandboxService
 
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: TODAY)
+    posted_at = datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=UTC)
+    monkeypatch.setattr("app.services.ledger_service.utc_now", lambda: posted_at)
     CashflowService(db, today=TODAY).configure(
         "shock", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
     )
@@ -701,3 +907,103 @@ def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(d
     )
     assert kw_res.uncategorized_review_items == []
     assert kw_res.expense_fixed_vnd == 200_000
+
+
+def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
+    # Tier 1b: non-keyword recurring expenses still classify as EXPENSE_FIXED even on day 1.
+    day_one = date(2026, 11, 1)
+    for persona, recurring_memo, expected_fixed in [
+        ("minh_anh", "CK ME NGUYEN THI LAN", 5_500_000),
+        ("tuan_kiet", "CK PHAM THI HONG", 9_000_000),
+        ("thao_vy", "ADOBE CREATIVE CLOUD VN", 5_000_000),
+    ]:
+        sid = f"day1-{persona}"
+        res = CashflowService(db, today=day_one).configure(
+            sid, CashflowAnalyzeRequest(persona_id=persona, consent_granted=True)
+        )
+        assert res.expense_fixed_vnd == expected_fixed
+        metas = db.scalars(
+            select(CashflowTransactionMeta).where(
+                CashflowTransactionMeta.demo_session_id == sid,
+                CashflowTransactionMeta.category == CashflowCategory.EXPENSE_FIXED.value,
+            )
+        ).all()
+        assert len(metas) >= 9
+        tx_memos = {
+            row.tx_id: row.memo
+            for row in SandboxAdapter(db).history(sid, date(2026, 9, 1), day_one)
+        }
+        assert any(tx_memos[m.transaction_id] == recurring_memo for m in metas)
+
+    # Tier 2 (LLM) + Tier 3 (user review) on Minh Anh & Thao Vy.
+    seen_memos_by_persona: dict[str, set[str]] = {}
+    for persona, expected_review_memo, expected_review_amt in [
+        ("minh_anh", "CK TRAN MINH TUAN", 850_000),
+        ("thao_vy", "CK PHAM HOANG NAM", 1_200_000),
+    ]:
+        seen: list[str] = []
+
+        def fake_llm(rows, _seen=seen):
+            out = {}
+            for row in rows:
+                _seen.append(row.memo)
+                if row.memo in {"CK TRAN MINH TUAN", "CK PHAM HOANG NAM"}:
+                    # Low confidence / uncertain -> stays UNCATEGORIZED for user review.
+                    out[row.tx_id] = (CashflowCategory.UNCATEGORIZED.value, 0.45, "Chuyen khoan ca nhan")
+                elif "CGV" in row.memo or "Uniqlo" in row.memo or "Figma" in row.memo or "Midjourney" in row.memo:
+                    out[row.tx_id] = (CashflowCategory.EXPENSE_OTHER.value, 0.92, "Chi khac")
+                else:
+                    out[row.tx_id] = (CashflowCategory.EXPENSE_DINING.value, 0.9, "Do uong")
+            return out
+
+        sid = f"llm-{persona}"
+        res = CashflowService(db, today=TODAY, categorizer=fake_llm).configure(
+            sid, CashflowAnalyzeRequest(persona_id=persona, consent_granted=True)
+        )
+        seen_memos_by_persona[persona] = set(seen)
+        assert [item.memo for item in res.uncategorized_review_items] == [expected_review_memo]
+        assert res.uncategorized_review_items[0].amount_vnd == expected_review_amt
+
+    assert {"CGV ve xem phim cuoi tuan", "Highlands 2 ly freeze", "Uniqlo mua ao thun", "Katinat o long sua", "CK TRAN MINH TUAN"} <= seen_memos_by_persona["minh_anh"]
+    assert {"Figma Pro subscription", "Midjourney goi thang", "CK PHAM HOANG NAM"} <= seen_memos_by_persona["thao_vy"]
+
+
+def test_cashflow_review_endpoint_resolves_uncategorized_item(api_client):
+    # Tier 3 HTTP confirmation: resolve minh_anh's CK TRAN MINH TUAN as ONE_OFF,
+    # and thao_vy's CK PHAM HOANG NAM as EXPENSE_FIXED, then re-analyze to confirm persistence.
+    ma_res = api_client.post(
+        "/api/v1/planner/sessions/http-ma/cashflow/analyze",
+        json={"persona_id": "minh_anh", "consent_granted": True},
+    ).json()
+    ma_review = next(
+        item for item in ma_res["uncategorized_review_items"] if item["memo"] == "CK TRAN MINH TUAN"
+    )
+    ma_resolved = api_client.put(
+        "/api/v1/planner/sessions/http-ma/cashflow/review",
+        json={"transaction_id": ma_review["tx_id"], "category": "ONE_OFF"},
+    )
+    assert ma_resolved.status_code == 200
+    ma_body = ma_resolved.json()
+    assert all(item["tx_id"] != ma_review["tx_id"] for item in ma_body["uncategorized_review_items"])
+    assert ma_body["one_off_expense_vnd"] == 850_000
+    assert ma_body["period_budget_vnd"] < ma_body["safe_surplus_vnd"]
+    ma_refreshed = api_client.post("/api/v1/planner/sessions/http-ma/cashflow/refresh").json()
+    assert all(item["tx_id"] != ma_review["tx_id"] for item in ma_refreshed["uncategorized_review_items"])
+
+    tv_res = api_client.post(
+        "/api/v1/planner/sessions/http-tv/cashflow/analyze",
+        json={"persona_id": "thao_vy", "consent_granted": True},
+    ).json()
+    tv_review = next(
+        item for item in tv_res["uncategorized_review_items"] if item["memo"] == "CK PHAM HOANG NAM"
+    )
+    tv_resolved = api_client.put(
+        "/api/v1/planner/sessions/http-tv/cashflow/review",
+        json={"transaction_id": tv_review["tx_id"], "category": "EXPENSE_FIXED"},
+    )
+    assert tv_resolved.status_code == 200
+    tv_body = tv_resolved.json()
+    assert all(item["tx_id"] != tv_review["tx_id"] for item in tv_body["uncategorized_review_items"])
+    assert tv_body["expense_fixed_vnd"] == 5_400_000
+    tv_refreshed = api_client.post("/api/v1/planner/sessions/http-tv/cashflow/refresh").json()
+    assert tv_refreshed["expense_fixed_vnd"] == 5_400_000

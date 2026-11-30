@@ -13,6 +13,14 @@ from app.database.session import create_db_engine, get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def offline_llm_defaults(monkeypatch):
+    """Keep the suite independent of live credentials in the developer's .env."""
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+
+
 @pytest.fixture
 def db_engine(tmp_path):
     engine = create_db_engine(

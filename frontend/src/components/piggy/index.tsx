@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { BackIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { Notice, Sheet } from "@/components/ui/primitives";
 import { TTT_LEGAL, TTT_RISK } from "@/core/api";
@@ -9,6 +8,17 @@ import { TTT_LEGAL, TTT_RISK } from "@/core/api";
 /* ---------- Mascot ---------- */
 import { MASCOT_SRC, type Expression } from "./assets";
 export { MASCOT_SRC, type Expression };
+
+const designIcons = {
+  back: [22, 22], check: [14, 14], "intro-spark": [16, 16],
+  "plan-arrow": [18, 18], "plan-warning": [22, 22],
+} as const;
+
+export function DesignIcon({ name, className }: { name: keyof typeof designIcons; className?: string }) {
+  const [width, height] = designIcons[name];
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`/piggy/figma/${name}.svg`} alt="" width={width} height={height} className={cn("shrink-0", className)} />;
+}
 
 /** Toàn thân theo biểu cảm. Mỗi màn chỉ dùng một biểu cảm, khớp nội dung tin nhắn (guideline 02). */
 export function Mascot({ expression = "default", size = 120, className, bob }: { expression?: Expression; size?: number; className?: string; bob?: boolean }) {
@@ -38,16 +48,16 @@ export function ScreenBody({ children, className }: { children: React.ReactNode;
 /** Header màn luồng Piggy: nút quay lại · tiêu đề + bước · nút Hỏi Piggy */
 export function ScreenHeader({ title, subtitle, back, askHref = "/app/qa" }: { title: string; subtitle?: string; back?: string; askHref?: string | null }) {
   return (
-    <header className="sticky top-0 z-20 flex shrink-0 items-center gap-1.5 border-b border-line bg-white px-3 pt-[max(12px,env(safe-area-inset-top))] pb-2.5 md:pt-3">
+    <header className="z-20 flex shrink-0 items-center gap-1.5 border-b border-line bg-white px-3 pt-[max(52px,env(safe-area-inset-top))] pb-2.5">
       {back ? (
         <Link href={back} aria-label="Quay lại" className="flex size-11 items-center justify-center text-ink">
-          <BackIcon />
+          <DesignIcon name="back" />
         </Link>
       ) : (
         <span className="w-2" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <h1 className="truncate text-[17px] font-semibold">{title}</h1>
+        <h1 className="text-[17px] leading-[1.3] font-semibold wrap-anywhere">{title}</h1>
         {subtitle && <span className="text-xs font-medium text-muted">{subtitle}</span>}
       </div>
       {askHref && (
@@ -62,15 +72,15 @@ export function ScreenHeader({ title, subtitle, back, askHref = "/app/qa" }: { t
 /** Header khung chat: avatar Piggy + nhãn "Trợ lý AI" (US3.02, mọi tin AI gắn nhãn) */
 export function ChatHeader({ back }: { back?: string }) {
   return (
-    <header className="sticky top-0 z-20 flex shrink-0 items-center gap-2.5 border-b border-line bg-white px-3 pt-[max(12px,env(safe-area-inset-top))] pb-2.5 md:pt-3">
+    <header className="z-20 flex shrink-0 items-center gap-2.5 border-b border-line bg-white px-3 pt-[max(52px,env(safe-area-inset-top))] pb-2.5">
       {back && (
         <Link href={back} aria-label="Quay lại" className="flex size-11 items-center justify-center">
-          <BackIcon />
+          <DesignIcon name="back" />
         </Link>
       )}
       <Avatar size={40} />
       <div className="flex flex-col">
-        <span className="text-[17px] font-semibold">Piggy</span>
+        <h1 className="text-[17px] font-semibold">Piggy</h1>
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
           <span className="size-[7px] rounded-full bg-success-500" />
           Trợ lý AI
@@ -88,7 +98,7 @@ export function AiBanner() {
         i
       </span>
       <span>
-        Bạn đang trò chuyện với Piggy, trợ lý AI hỗ trợ quản lý chi tiêu. Piggy không đưa ra khuyến nghị mua, bán hoặc nắm giữ chứng khoán.{" "}
+        Bạn đang trò chuyện với Piggy, trợ lý AI hỗ trợ lập kế hoạch tài chính. Piggy không đưa ra khuyến nghị mua, bán hoặc nắm giữ chứng khoán.{" "}
         <Link href="/app/intro" className="font-semibold text-pink-700">
           Tìm hiểu thêm
         </Link>
@@ -114,9 +124,10 @@ export function UserBubble({ children }: { children: React.ReactNode }) {
 }
 
 /** Thanh CTA dính đáy */
-export function BottomBar({ children, className }: { children: React.ReactNode; className?: string }) {
+export function BottomBar({ children, className, tone = "white" }: { children: React.ReactNode; className?: string; tone?: "white" | "canvas" }) {
   return (
-    <div className={cn("sticky bottom-0 z-10 flex shrink-0 flex-col gap-2 border-t border-line bg-white px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]", className)}>
+    <div className={cn("sticky bottom-0 z-10 flex shrink-0 flex-col gap-2 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]",
+      tone === "canvas" ? "bg-canvas" : "border-t border-line bg-white", className)}>
       {children}
     </div>
   );

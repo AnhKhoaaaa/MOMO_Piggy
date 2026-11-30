@@ -58,13 +58,23 @@ def explain_plan_basis(
             f"chi cố định {format_vnd(cashflow.expense_fixed_vnd)}",
             f"{variable_label} {format_vnd(basis.variable_expenses_vnd)}",
         ]
-        if basis.additional_expenses_vnd:
-            cashflow_parts.append(f"chi phát sinh tính thêm {format_vnd(basis.additional_expenses_vnd)}")
         section = (
             f"Nguồn thu chi là {source}. Phép tính dùng " + ", ".join(cashflow_parts) + ". "
             f"Sau khi trừ các khoản chi và làm tròn xuống theo bước {format_vnd(basis.rounding_unit_vnd)}, "
             f"khoản dư an toàn là {format_vnd(cashflow.safe_surplus_vnd)}/tháng."
         )
+        if basis.additional_expenses_vnd and cashflow.period_budget_vnd is not None:
+            section += (
+                f" Chi một lần trong kỳ là {format_vnd(basis.additional_expenses_vnd)}. "
+                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
+            )
+        if cashflow.manual_period_spending_vnd and cashflow.period_budget_vnd is not None:
+            section += (
+                f" Chi khác đã ghi trên ví mô phỏng trong kỳ là {format_vnd(cashflow.manual_period_spending_vnd)}. "
+                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
+            )
+        if basis.shock_note:
+            section += f" {basis.shock_note}"
         if simulation.safe_surplus_vnd != cashflow.safe_surplus_vnd:
             section += (
                 f" Trong bản xem thử, khoản dư an toàn được điều chỉnh thành "
@@ -86,7 +96,21 @@ def explain_plan_basis(
     # Manual input provides only a combined variable expense, with no category history.
     leaks = {leak.category: leak for leak in cashflow.leaks} if cashflow._basis and cashflow._basis.history_months else {}
     cut = next((option for option in simulation.feasibility.options if isinstance(option, CutLeaksOption)), None)
-    if cut and all(item.category in leaks and item.category in categories for item in cut.cuts):
+    if simulation.feasibility.status == "NO_SURPLUS" and cashflow.safe_surplus_vnd == 0:
+        suggestions = simulation.feasibility.suggested_spending_cuts
+        if suggestions:
+            amounts = [
+                f"{format_vnd(item.amount_vnd)}/tháng ở "
+                + (categories.get(item.category, "chi biến đổi") if leaks else "tổng chi biến đổi")
+                for item in suggestions
+            ]
+            sections.append(
+                "Hãy rà soát chi biến đổi trước khi lập mức góp. Có thể xem xét giảm "
+                + ", ".join(amounts) + " và tính lại khoản dư."
+            )
+        else:
+            sections.append("Hãy rà soát các khoản chi biến đổi có thể giảm rồi tính lại khoản dư.")
+    elif cut and all(item.category in leaks and item.category in categories for item in cut.cuts):
         parts = [
             f"nhóm {categories[item.category]} trung bình {format_vnd(leaks[item.category].monthly_avg_vnd)}/tháng"
             for item in cut.cuts

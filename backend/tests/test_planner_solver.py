@@ -243,28 +243,43 @@ def assert_options_resolve(
             )
             if override is not None:
                 adjusted_override = option.monthly_vnd
+        elif option.type == "PRIORITIZE_GOAL":
+            adjusted = [
+                item.model_copy(update={"priority": "HIGH" if item.goal_id == option.goal_id else "LOW"})
+                if item.goal_type != "EMERGENCY" else item for item in goals
+            ]
         else:
+            changes = option.adjustments if option.type == "ADJUST_GOALS" else [option]
+            by_id = {change.goal_id: change for change in changes}
             adjusted = []
             for item in goals:
-                if item.goal_id == option.goal_id:
-                    if option.type == "EXTEND_HORIZON":
-                        assert option.new_horizon_months > item.horizon_months
+                if (change := by_id.get(item.goal_id)) is not None:
+                    if change.type == "EXTEND_HORIZON":
+                        assert change.new_horizon_months > item.horizon_months
                         item = item.model_copy(
-                            update={"horizon_months": option.new_horizon_months}
+                            update={"horizon_months": change.new_horizon_months}
                         )
                     else:
-                        assert 0 < option.new_target_vnd < item.target_amount_vnd
+                        assert 0 < change.new_target_vnd < item.target_amount_vnd
                         item = item.model_copy(
-                            update={"target_amount_vnd": option.new_target_vnd}
+                            update={"target_amount_vnd": change.new_target_vnd}
                         )
                 adjusted.append(item)
             assert adjusted != goals
         solved, details = solver.solve_with_details(
             adjusted_profile, adjusted, risk, skip_ef, adjusted_override
         )
+        if option.type == "PRIORITIZE_GOAL":
+            assert solved.feasibility.status == "OVER_BUDGET"
+            assert details[option.goal_id] == option.monthly_vnd
+            assert solved.planned_monthly_vnd <= solved.budget_vnd
+            continue
         assert solved.feasibility.status == "FEASIBLE", option
         if option.type == "CUT_LEAKS":
             assert solved.budget_vnd == option.monthly_vnd
+        elif option.type == "ADJUST_GOALS":
+            assert solved.planned_monthly_vnd == option.monthly_vnd
+            assert all(item.expected_completion_month <= item.horizon_months for item in solved.goal_projections)
         else:
             assert details[option.goal_id] == option.monthly_vnd
     return result.feasibility.options
@@ -341,7 +356,22 @@ def test_tradeoff_changes_one_goal_without_breaking_other_goals_and_rounding():
     assert {o.goal_id for o in options if o.type == "REDUCE_TARGET"} == {"a", "b"}
     assert all(o.monthly_vnd % 50_000 == 0 for o in options)
     impossible = assert_options_resolve(solver, cashflow(budget=100_000), goals, 3)
-    assert impossible == []  # changing one goal alone cannot fix the shortfall
+    assert impossible
+    assert {o.type for o in impossible} <= {"PRIORITIZE_GOAL", "ADJUST_GOALS"}
+
+
+def test_multigoal_shortfall_offers_priority_and_verified_joint_adjustment():
+    solver = PortfolioSolver()
+    profile = cashflow(budget=1_000_000)
+    goals = [
+        goal(target=24_000_000, months=12, goal_id="laptop"),
+        goal(target=24_000_000, months=12, goal_id="tuition"),
+    ]
+    options = assert_options_resolve(solver, profile, goals, 2, skip_ef=True)
+    assert {o.goal_id for o in options if o.type == "PRIORITIZE_GOAL"} == {"laptop", "tuition"}
+    joint = next(o for o in options if o.type == "ADJUST_GOALS")
+    assert {change.goal_id for change in joint.adjustments} == {"laptop", "tuition"}
+    assert all(change.type == "EXTEND_HORIZON" for change in joint.adjustments)
 
 
 def test_no_out_of_range_extension_or_unfundable_subunit_target():

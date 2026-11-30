@@ -38,7 +38,9 @@ class CashflowService(Protocol):
         self, session_id: str, request: CashflowAnalyzeRequest
     ) -> CashflowSetupResponse: ...
 
-    def analyze(self, session_id: str, shock_amount_vnd: int = 0) -> CashflowAnalyzeResponse:
+    def analyze(
+        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
+    ) -> CashflowAnalyzeResponse:
         """Raise CashflowNotConfiguredError if the session has no usable source."""
         ...
 

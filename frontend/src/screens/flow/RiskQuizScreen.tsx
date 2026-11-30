@@ -22,10 +22,11 @@ export function RiskQuizScreen() {
   }} />;
 }
 
-export function RiskQuiz({ questions: qs, onFinish, pending, children }: {
+export function RiskQuiz({ questions: qs, onFinish, pending, skipAction, children }: {
   questions: RiskQuestion[] | undefined;
   onFinish: (answers: number[]) => void;
   pending?: boolean;
+  skipAction?: ReactNode;
   children?: ReactNode;
 }) {
   const [q, setQ] = useState(0);
@@ -72,6 +73,7 @@ export function RiskQuiz({ questions: qs, onFinish, pending, children }: {
           <Button disabled={cur === null || pending} onClick={finish}>{pending ? "Đang đánh giá…" : "Xem kết quả"}</Button>
         )}
         {q > 0 && <Button variant="ghost" size="sm" disabled={pending} onClick={() => setQ(q - 1)}>Quay lại</Button>}
+        {skipAction}
       </BottomBar>
     </Screen>
   );

@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Screen, ScreenBody, ScreenHeader } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/primitives";
+import { defaultUnassessedRiskCap, type PlannerTrace } from "@/core/api/planner";
 import { vnd } from "@/core/format";
 import { useMutation } from "@/core/useApi";
 
@@ -11,15 +12,30 @@ export interface SessionProps {
 
 export const inputClass = "w-full rounded-[14px] border border-line bg-white p-3 text-sm";
 
-export function PlannerScreen({ title, back = "/app", children }: {
+export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {
+  if (!trace) return null;
+  return <details className="rounded-card border border-line bg-white p-3 text-xs">
+    <summary className="cursor-pointer text-sm font-semibold">Xem cách Piggy tính</summary>
+    <dl className="mt-2 space-y-1">
+      {trace.toolsUsed.length > 0 && <div><dt className="font-semibold">Công cụ đã gọi</dt><dd className="break-all">{trace.toolsUsed.join(", ")}</dd></div>}
+      {trace.policyVersion && <div><dt className="font-semibold">Phiên bản chính sách</dt><dd>{trace.policyVersion}</dd></div>}
+      {trace.transactionIds.length > 0 && <div><dt className="font-semibold">Mã giao dịch</dt><dd className="break-all">{trace.transactionIds.join(", ")}</dd></div>}
+    </dl>
+  </details>;
+}
+
+export function PlannerScreen({ title, subtitle, back = "/app", footer, children }: {
   title: string;
+  subtitle?: string;
   back?: string | null;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Screen>
-      <ScreenHeader title={title} subtitle="Ví mô phỏng" back={back ?? undefined} askHref={null} />
+      <ScreenHeader title={title} subtitle={subtitle} back={back ?? undefined} />
       <ScreenBody>{children}</ScreenBody>
+      {footer}
     </Screen>
   );
 }
@@ -109,15 +125,18 @@ export function RiskInput({ value, onChange, cap }: {
   cap?: number;
 }) {
   const levels = ["Rất thận trọng", "Thận trọng", "Cân bằng", "Tăng trưởng", "Chấp nhận biến động cao"];
+  const limit = cap ?? defaultUnassessedRiskCap;
   return (
     <label className="flex flex-col gap-1.5 text-sm font-semibold">
       Mức rủi ro yêu cầu
       <select value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputClass}>
         {levels.map((label, index) => (
-          <option key={label} value={index + 1} disabled={cap != null && index + 1 > cap}>{index + 1} · {label}</option>
+          <option key={label} value={index + 1} disabled={index + 1 > limit}>{index + 1} · {label}</option>
         ))}
       </select>
-      {cap != null && <span className="text-xs font-normal text-muted">Trần theo kết quả đánh giá: mức {cap}.</span>}
+      <span className="text-xs font-normal text-muted">{cap == null
+        ? `Chưa khảo sát. Piggy áp dụng tối đa mức ${limit} · Thận trọng.`
+        : `Trần theo kết quả đánh giá: mức ${cap}.`}</span>
     </label>
   );
 }

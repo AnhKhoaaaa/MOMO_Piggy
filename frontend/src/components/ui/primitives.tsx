@@ -103,7 +103,7 @@ export function PillTabs<T extends string | number>({ tabs, value, onChange, lab
 }
 
 /* ---------- Ô lựa chọn (OptionTile) ---------- */
-export function OptionTile({ selected, onClick, label, sub, className }: { selected: boolean; onClick: () => void; label: string; sub?: string; className?: string }) {
+export function OptionTile({ selected, onClick, label, sub, className, outline }: { selected: boolean; onClick: () => void; label: string; sub?: string; className?: string; outline?: boolean }) {
   return (
     <button
       type="button"
@@ -111,12 +111,13 @@ export function OptionTile({ selected, onClick, label, sub, className }: { selec
       onClick={onClick}
       className={cn(
         "flex min-h-12 flex-1 flex-col items-center justify-center rounded-btn px-2 py-2 text-center text-xs font-semibold",
-        selected ? "bg-ink text-white" : "border border-line bg-white text-ink",
+        outline ? cn("border bg-white text-ink", selected ? "border-ink ring-1 ring-inset ring-ink" : "border-line")
+          : selected ? "bg-ink text-white" : "border border-line bg-white text-ink",
         className,
       )}
     >
       {label}
-      {sub && <span className={cn("mt-0.5 text-[11px] font-medium", selected ? "text-[#D9D5EA]" : "text-muted")}>{sub}</span>}
+      {sub && <span className={cn("mt-0.5 text-[11px] font-medium", selected && !outline ? "text-[#D9D5EA]" : "text-muted")}>{sub}</span>}
     </button>
   );
 }

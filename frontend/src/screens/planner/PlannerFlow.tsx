@@ -3,33 +3,30 @@
 import { useRouter } from "next/navigation";
 import { plannerSession, resetPlannerSession } from "@/core/api/planner";
 import { useApi } from "@/core/useApi";
-import { LiveEmergencyFundScreen, LiveRiskQuiz, LiveRiskResult } from "./AssessmentScreens";
-import { LiveCashflowScreen, PlannerHome, SourceScreen } from "./CashflowScreens";
-import { LiveDebitScreen } from "./DebitScreen";
-import { LiveChatScreen, LiveGoalForm, LivePlanScreen } from "./PlanScreens";
+import { LiveEmergencyFundScreen, LiveEssentialsScreen, LiveRiskQuiz, LiveRiskResult } from "./AssessmentScreens";
+import { LiveCashflowDetail, LiveCashflowScreen, LiveConsentScreen, PlannerHome, SourceScreen } from "./CashflowScreens";
+import { LiveDebitScreen, LiveDebitShortage } from "./DebitScreen";
+import { LiveChatScreen, LiveGoalForm, LivePlanScreen, LiveShortfallScreen } from "./PlanScreens";
 import { PlannerScreen, RequestStatus } from "./shared";
 
 const screens = {
-  "/app/consent": SourceScreen,
+  "/app/consent": LiveConsentScreen,
   "/app/data-source": SourceScreen,
   "/app/cash-flow": LiveCashflowScreen,
-  "/app/cash-flow/detail": LiveCashflowScreen,
+  "/app/cash-flow/detail": LiveCashflowDetail,
   "/app/emergency/fund": LiveEmergencyFundScreen,
+  "/app/emergency/essentials": LiveEssentialsScreen,
   "/app/risk/quiz": LiveRiskQuiz,
   "/app/risk/result": LiveRiskResult,
   "/app/goal/chat": LiveChatScreen,
   "/app/goal/form": LiveGoalForm,
   "/app/plan": LivePlanScreen,
-  "/app/plan/shortfall": LivePlanScreen,
+  "/app/plan/shortfall": LiveShortfallScreen,
   "/app/plan/preview": LivePlanScreen,
   "/app/debit": LiveDebitScreen,
+  "/app/debit/shortage": LiveDebitShortage,
   "/app/qa": LiveChatScreen,
 };
-
-export const plannerNav = new Set([
-  "/app", "/app/intro", "/app/data-source", "/app/cash-flow", "/app/goal/chat", "/app/goal/form", "/app/plan", "/app/debit",
-  "/app/emergency/fund", "/app/risk/quiz", "/app/risk/result",
-]);
 
 export type PlannerPath = keyof typeof screens | "/app";
 

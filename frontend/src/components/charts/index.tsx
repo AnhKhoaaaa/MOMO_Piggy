@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { FundSegment, MonthFlow, ProjectionPoint } from "@/core/types";
 import { dec } from "@/core/format";
+import type { Simulation } from "@/core/api/planner";
 import { cn } from "@/lib/cn";
 
 /* ---------- Thu/chi 3 tháng (US2.02) ---------- */
@@ -44,6 +45,36 @@ export function Legend({ items }: { items: { label: string; className: string; d
       ))}
     </span>
   );
+}
+
+export function SimulationChart({ points, selectedMonth }: {
+  points: Simulation["projectionSeries"];
+  selectedMonth: number;
+}) {
+  const months = points.at(-1)?.month ?? 0;
+  const width = 340;
+  const height = 140;
+  const max = Math.max(1, ...points.map((p) => Math.max(p.principalVnd, p.expectedVnd, p.pessimisticVnd)));
+  const monthX = (month: number) => 4 + (width - 8) * month / Math.max(1, months);
+  const valueY = (value: number) => height - 6 - (height - 12) * value / max;
+  const series = [
+    { key: "principalVnd", label: "Gốc", color: "#6856ba", style: "bg-[#6856ba]" },
+    { key: "expectedVnd", label: "Kỳ vọng", color: "#b71967", style: "bg-[#b71967]" },
+    { key: "pessimisticVnd", label: "Bất lợi", color: "#655878", style: "bg-[#655878]", dashed: true },
+  ] as const;
+  return <div className="space-y-2">
+    <Legend items={series.map((line) => ({ label: line.label, className: line.style, dashed: "dashed" in line }))} />
+    <svg role="img" aria-label="Biểu đồ tổng gốc, giá trị kỳ vọng và kịch bản bất lợi theo tháng"
+      viewBox={`0 0 ${width} ${height}`} className="w-full">
+      {[0, 0.5, 1].map((ratio) => <line key={ratio} x1={4} x2={width - 4} y1={valueY(max * ratio)}
+        y2={valueY(max * ratio)} stroke="#ddd8e8" />)}
+      <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={6} y2={height - 6} stroke="#ccc3db" />
+      {series.map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
+        strokeDasharray={"dashed" in line ? "5 4" : undefined}
+        points={points.map((p) => `${monthX(p.month)},${valueY(p[line.key])}`).join(" ")} />)}
+    </svg>
+    <div className="flex justify-between text-xs text-muted"><span>Ban đầu</span><span>Tháng {months}</span></div>
+  </div>;
 }
 
 /* ---------- Gốc & lãi theo giai đoạn (US6.06) ---------- */

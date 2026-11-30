@@ -1,6 +1,7 @@
 """Core execution integration and adversarial state tests; no live LLM is required."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from shutil import which
 from subprocess import run
@@ -38,12 +39,14 @@ from app.services.planner_contracts import (
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.sandbox_adapter import SandboxAdapter
 from app.services.sandbox_service import SandboxService
+from app.services.suitability_service import save_session_suitability_cap
 
 
 def prepare(db, session="a", *, budget=None, months=12, initial=0):
     cashflow = CashflowService(db).configure(
         session, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
+    save_session_suitability_cap(db, session, 3)
     goals = [
         SolverGoal(
             goal_id="g",
@@ -347,13 +350,14 @@ def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_s
     result = SandboxService(db).simulate_transaction(
         "a",
         SimulateTransactionRequest(
-            direction="OUTFLOW", amount_vnd=15_000_000, memo="concert"
+            direction="OUTFLOW", amount_vnd=15_000_000, memo="concert", one_off=True
         ),
     )
     db.commit()
     assert result.new_wallet_balance_vnd == 5_000_000
-    assert result.updated_cashflow.safe_surplus_vnd == 5_000_000
-    assert CashflowService(db).analyze("a").safe_surplus_vnd == 5_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == 10_000_000
+    assert result.updated_cashflow.period_budget_vnd == 0
+    assert CashflowService(db).analyze("a").period_budget_vnd == 0
     with pytest.raises(PlanVersionConflictError, match="Cashflow"):
         ExecutionService(db).execute(
             "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
@@ -392,11 +396,23 @@ def test_manual_source_simulation_persists_oneoff_shock_without_reading_history(
         "a", SimulateTransactionRequest(direction="OUTFLOW", amount_vnd=3_000_000)
     )
     db.commit()
-    assert result.updated_cashflow.safe_surplus_vnd == 2_000_000
-    assert service.analyze("a").safe_surplus_vnd == 2_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == 5_000_000
+    assert result.updated_cashflow.period_budget_vnd == 2_000_000
+    assert service.analyze("a").period_budget_vnd == 2_000_000
+    ordinary = SandboxService(db).simulate_transaction("a", SimulateTransactionRequest(
+        direction="OUTFLOW", amount_vnd=1_000_000, memo="Hóa đơn điện", one_off=False,
+    )).updated_cashflow
+    db.commit()
+    assert ordinary.safe_surplus_vnd == 5_000_000
+    assert ordinary.one_off_expense_vnd == 3_000_000
+    assert ordinary.manual_period_spending_vnd == 1_000_000
+    assert ordinary.period_budget_vnd == 1_000_000
+    repeated = service.analyze("a", shock_amount_vnd=1_000_000, shock_text="Vừa chi 1 triệu hóa đơn điện")
+    assert repeated.period_budget_vnd == 1_000_000
+    assert "chỉ tính một lần" in repeated._basis.shock_note
     next_month = service.today.replace(year=service.today.year + 1, month=1, day=1)
     assert (
-        CashflowService(db, today=next_month).analyze("a").safe_surplus_vnd == 5_000_000
+        CashflowService(db, today=next_month).analyze("a").period_budget_vnd == 5_000_000
     )
 
 
@@ -587,10 +603,199 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
     assert shock.status_code == 200
     assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 9_000_000
     assert shock.json()["agent_alert"] == (
-        "Tiền nhàn rỗi an toàn hiện là 9,000,000 VND/tháng. "
-        "Tính lại kế hoạch để xem phương án phù hợp."
+        "Ngân sách góp kỳ này là 9,000,000 VND. "
+        "Khoản dư dự kiến dài hạn là 9,000,000 VND/tháng."
     )
     assert api_client.get("/test-ui").status_code == 200
+
+
+def test_http_remaining_monthly_budget_across_plan_versions(api_client, monkeypatch):
+    # One minute before the next month in Vietnam, still the same UTC day.
+    now = datetime(2026, 11, 30, 16, 59, tzinfo=UTC)
+    monkeypatch.setattr("app.services.execution_service.utc_now", lambda: now)
+    base = "/api/v1/planner/sessions/monthly-budget"
+    assert (
+        api_client.post(
+            base + "/cashflow/analyze",
+            json={"consent_granted": True, "persona_id": "tuan_kiet"},
+        ).status_code
+        == 200
+    )
+
+    def set_cashflow(variable_expense):
+        response = api_client.post(
+            base + "/cashflow/analyze",
+            json={
+                "consent_granted": True,
+                "manual_cashflow": {
+                    "income_stable_vnd": 10_000_000,
+                    "expense_fixed_vnd": 5_000_000,
+                    "expense_var_avg_vnd": variable_expense,
+                },
+            },
+        )
+        assert response.status_code == 200
+
+    set_cashflow(3_000_000)
+    active_plan_id = None
+
+    def save_plan(monthly_budget):
+        nonlocal active_plan_id
+        response = api_client.post(
+            base + "/plan/solve",
+            json={
+                "expected_active_plan_id": active_plan_id,
+                "monthly_budget_override_vnd": monthly_budget,
+                "goals": [
+                    {
+                        "goal_id": "g",
+                        "title": "Mục tiêu",
+                        "target_amount_vnd": 63_000_000,
+                        "horizon_months": 12,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["planned_monthly_vnd"] == monthly_budget
+        active_plan_id = response.json()["plan_id"]
+        return f"{base}/plan/{active_plan_id}"
+
+    first_plan = save_plan(1_000_000)
+    draft = api_client.post(first_plan + "/execution-draft")
+    assert draft.status_code == 200
+    first_confirmation = {"draft_id": draft.json()["draft_id"], "confirm": True}
+    first_receipt = api_client.post(first_plan + "/execute", json=first_confirmation)
+    assert first_receipt.status_code == 200
+
+    too_large = save_plan(2_000_000)
+    assert api_client.post(too_large + "/execution-draft").status_code == 409
+
+    exact = save_plan(1_000_000)
+    draft = api_client.post(exact + "/execution-draft")
+    assert draft.status_code == 200
+    confirmation = {"draft_id": draft.json()["draft_id"], "confirm": True}
+    set_cashflow(3_500_000)
+    response = api_client.post(exact + "/execute", json=confirmation)
+    assert response.status_code == 409
+    state = api_client.get(base + "/state").json()
+    assert state["wallet_balance_vnd"] == 19_000_000
+    assert state["active_plan"]["status"] == "DRAFT"
+
+    set_cashflow(3_000_000)
+    receipt = api_client.post(exact + "/execute", json=confirmation)
+    assert receipt.status_code == 200
+    assert receipt.json()["new_wallet_balance_vnd"] == 18_000_000
+
+    next_plan = save_plan(2_000_000)
+    assert api_client.post(next_plan + "/execution-draft").status_code == 409
+    retry = api_client.post(first_plan + "/execute", json=first_confirmation)
+    assert retry.status_code == 200
+    assert retry.json() == first_receipt.json()
+    assert api_client.get(base + "/state").json()["wallet_balance_vnd"] == 18_000_000
+
+    now = datetime(2026, 11, 30, 17, 0, tzinfo=UTC)
+    draft = api_client.post(next_plan + "/execution-draft")
+    assert draft.status_code == 200
+    receipt = api_client.post(
+        next_plan + "/execute",
+        json={"draft_id": draft.json()["draft_id"], "confirm": True},
+    )
+    assert receipt.status_code == 200
+    assert receipt.json()["new_wallet_balance_vnd"] == 16_000_000
+
+
+def test_http_confirmed_calendar_limits_drafts_and_rechecks_confirmation(api_client, db, monkeypatch):
+    from datetime import date
+
+    now = datetime(2026, 11, 15, 5, tzinfo=UTC)
+    monkeypatch.setattr("app.services.execution_service.utc_now", lambda: now)
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: date(2026, 11, 15))
+    session_id = "calendar-guard"
+    base = f"/api/v1/planner/sessions/{session_id}"
+    assert api_client.post(base + "/cashflow/analyze", json={
+        "consent_granted": True, "persona_id": "tuan_kiet",
+    }).status_code == 200
+    assert api_client.post(base + "/cashflow/analyze", json={
+        "consent_granted": False,
+        "manual_cashflow": {
+            "income_stable_vnd": 10_000_000,
+            "expense_fixed_vnd": 5_000_000,
+            "expense_var_avg_vnd": 3_000_000,
+        },
+    }).status_code == 200
+    SandboxAdapter(db).account(session_id).available_balance_vnd = 4_000_000
+    db.commit()
+    plan = api_client.post(base + "/plan/solve", json={"goals": [{
+        "goal_id": "g", "title": "Mục tiêu", "target_amount_vnd": 63_000_000,
+        "horizon_months": 12,
+    }]})
+    assert plan.status_code == 200
+    assert plan.json()["planned_monthly_vnd"] == 2_000_000
+    plan_url = base + "/plan/" + plan.json()["plan_id"]
+    rent_id = "manual-" + "a" * 32
+    salary_id = "manual-" + "b" * 32
+
+    def set_schedule(item_id, *, new=False, kind, name, amount, due_date, settled=False):
+        response = api_client.put(base + "/cashflow/schedule", json={
+            "month": "2026-11-01",
+            "new_item_id" if new else "item_id": item_id,
+            "entry": {
+                "kind": kind, "name": name, "amount_vnd": amount,
+                "due_date": due_date, "settled": settled,
+            },
+        })
+        assert response.status_code == 200
+
+    def get_capacity():
+        response = api_client.get(base + "/state", params={"include_withdrawal_capacity": True})
+        assert response.status_code == 200
+        return response.json()["withdrawal_capacity"]
+
+    assert get_capacity()["available_now_vnd"] == 2_000_000
+    draft = api_client.post(plan_url + "/execution-draft")
+    assert draft.status_code == 200
+    confirmation = {"draft_id": draft.json()["draft_id"], "confirm": True}
+    set_schedule(rent_id, new=True, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-17")
+    set_schedule(salary_id, new=True, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-20")
+
+    capacity = get_capacity()
+    assert capacity["available_now_vnd"] == 0
+    assert capacity["remaining_monthly_vnd"] == 2_000_000
+    assert capacity["baseline_shortfall_vnd"] == 1_000_000
+    assert capacity["limiting_date"] == "2026-11-17"
+    assert capacity["bills"] == [{"name": "Tiền nhà", "due_date": "2026-11-17", "amount_vnd": 5_000_000}]
+    for response in (
+        api_client.post(plan_url + "/execution-draft"),
+        api_client.post(plan_url + "/execute", json=confirmation),
+    ):
+        assert response.status_code == 409
+        assert response.json()["code"] == "WITHDRAWAL_SCHEDULE"
+        assert all(text in response.json()["detail"] for text in ("17/11/2026", "3000000", "Tiền nhà"))
+    assert api_client.get(base + "/state").json()["wallet_balance_vnd"] == 4_000_000
+    assert db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+    assert db.scalar(select(func.count()).select_from(ExecutionDraftRecord)) == 1
+    db.rollback()
+
+    set_schedule(salary_id, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-17")
+    assert get_capacity()["available_now_vnd"] == 0  # Bills first on a shared date.
+    set_schedule(salary_id, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-16")
+    assert get_capacity()["available_now_vnd"] == 2_000_000
+    set_schedule(salary_id, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-16", settled=True)
+    assert get_capacity()["available_now_vnd"] == 0  # Received income is already reflected in the wallet.
+    set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-13")
+    assert get_capacity()["limiting_date"] == "2026-11-15"  # Reserve an overdue unpaid bill now.
+    set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-13", settled=True)
+    assert get_capacity()["available_now_vnd"] == 2_000_000
+    receipt = api_client.post(plan_url + "/execute", json=confirmation)
+    assert receipt.status_code == 200
+    assert receipt.json()["new_wallet_balance_vnd"] == 2_000_000
+
+    set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-17")
+    retry = api_client.post(plan_url + "/execute", json=confirmation)
+    assert retry.status_code == 200
+    assert retry.json() == receipt.json()
+    assert api_client.get(base + "/state").json()["wallet_balance_vnd"] == 2_000_000
 
 
 def test_ui_restores_only_the_pending_draft_for_the_active_plan():
@@ -643,6 +848,7 @@ def test_contract_only_plan_restores_exact_multigoal_progress_from_saved_snapsho
     profile = CashflowService(db).configure(
         "a", CashflowAnalyzeRequest(consent_granted=True, persona_id=persona)
     )
+    save_session_suitability_cap(db, "a", 5)
     goals = [
         SolverGoal(
             goal_id="bike",

@@ -119,7 +119,7 @@ _HYPOTHETICAL_SPENDING = re.compile(
     r"\b(?:nếu|giả sử|giả định)\b.{0,120}\b(?:tiêu thêm|chi thêm|chi tiêu|chi phí)\b",
     re.IGNORECASE,
 )
-_ACTUAL_SPENDING = re.compile(r"\b(?:đã|vừa|lỡ)\b.{0,50}\b(?:chi|tiêu)\b", re.IGNORECASE)
+_ACTUAL_SPENDING = re.compile(r"\b(?:đã|vừa|lỡ)\b.{0,50}\b(?:chi|tiêu|sửa xe)\b", re.IGNORECASE)
 
 _GUARANTEE = re.compile(
     r"\b(?:cam ket|bao dam|dam bao)\b.{0,72}\b(?:loi nhuan|sinh loi|lai|bao toan von|khong lo)\b"
@@ -471,23 +471,20 @@ class GoalNLPService:
         # Only research the budget currently being asked about, after scope/intent checks.
         unknown = next((g for g in extraction.goals if g.target_amount_vnd is None), None)
         asks_for_reference = re.search(r"tra (?:giúp|giá|cứu)|ước (?:lượng|tính)|khoảng ngân sách", text, re.I)
-        if (unknown and (not recurring or asks_for_reference)
-                and "Bạn dự kiến tổng ngân sách cho mục tiêu" in question):
+        if unknown and "Bạn dự kiến tổng ngân sách cho mục tiêu" in question:
             original = pending["original_request"]["raw_text"] if pending else request.raw_text
-            public_query = budget_query(unknown.title, original + " " + request.raw_text)
+            conversation = original + " " + request.raw_text
+            public_query = budget_query(unknown.title, conversation)
             unit = None
             if public_query:
                 attempted = True
                 estimate = await self.gateway.search_budget_range(*public_query)
                 unit = ("một khách đi tour" if "tour" in public_query[0].casefold() else
-                        "một laptop mới" if "laptop" in public_query[0] else "học phí toàn khóa cho một học viên")
-                provider = getattr(getattr(self.gateway, "settings", None), "llm_provider", None)
-                if estimate is None and isinstance(provider, str):
-                    fallback = static_fallback_range(unknown.title, datetime.now(timezone(timedelta(hours=7))).date())
-                    if fallback is not None:
-                        estimate, unit = fallback
-            else:
-                fallback = static_fallback_range(unknown.title, datetime.now(timezone(timedelta(hours=7))).date())
+                        "một laptop mới" if "laptop" in public_query[0] else
+                        "học phí toàn khóa cho một học viên" if "học phí" in public_query[0].casefold() else
+                        "một sản phẩm")
+            if estimate is None and (public_query or not recurring or asks_for_reference):
+                fallback = static_fallback_range(unknown.title, datetime.now(timezone(timedelta(hours=7))).date(), conversation)
                 if fallback is not None:
                     estimate, unit = fallback
 
@@ -498,7 +495,8 @@ class GoalNLPService:
                     if a.source.location == "Piggy Static Reference Table"
                     else "theo hai ví dụ công bố"
                 )
-                question = (
+                contribution_note = f"Mình hiểu mức góp là {recurring_contribution}. " if recurring_contribution else ""
+                question = contribution_note + (
                     f"Để tham khảo cho «{unknown.title}», Piggy đề xuất khoảng "
                     f"{_vnd(a.amount_vnd)} đến {_vnd(b.amount_vnd)} cho {unit}, {basis_text}.\n"
                     f"[1] {_vnd(a.amount_vnd)} — {a.description}.\n"

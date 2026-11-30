@@ -33,6 +33,115 @@ PERSONAS = {
     ),
 }
 
+# (day_offset_from_month_start, direction, amount_vnd, memo)
+_COMMON_MONTHLY_ITEMS: dict[str, list[tuple[int, str, int, str]]] = {
+    "minh_anh": [
+        (0, "INFLOW", 13_000_000, "CK CONG TY TNHH ABC LUONG THANG"),
+        (2, "OUTFLOW", 3_800_000, "Gui tien nha co Hoa"),
+        (2, "OUTFLOW", 1_000_000, "CK ME NGUYEN THI LAN"),
+        (3, "OUTFLOW", 700_000, "TT hoa don dien nuoc internet"),
+        (6, "OUTFLOW", 1_350_000, "TT don hang SP29384 Shopee"),
+        (13, "OUTFLOW", 1_050_000, "TT TikTok Shop my pham"),
+        (8, "OUTFLOW", 650_000, "Grab*Food 22h30"),
+        (11, "OUTFLOW", 550_000, "CK NGUYEN VAN A tien com trua"),
+        (17, "OUTFLOW", 600_000, "Tra sua Gong Cha chieu T6"),
+    ],
+    "tuan_kiet": [
+        (0, "INFLOW", 26_000_000, "PAYROLL TECHCORP VN LUONG THANG"),
+        (2, "OUTFLOW", 6_500_000, "CK thue nha Vinhomes Grand Park"),
+        (2, "OUTFLOW", 1_000_000, "CK PHAM THI HONG"),
+        (3, "OUTFLOW", 1_200_000, "TT tien dien nuoc va wifi FPT"),
+        (4, "OUTFLOW", 300_000, "Phi gui xe ham thang"),
+        (7, "OUTFLOW", 1_000_000, "TT don Lazada phu kien cong nghe"),
+        (9, "OUTFLOW", 1_200_000, "GrabFood an toi van phong"),
+        (14, "OUTFLOW", 800_000, "An uong cuoi tuan nha hang"),
+    ],
+    "thao_vy": [
+        (2, "OUTFLOW", 3_500_000, "CK tien phong tro quan 3"),
+        (2, "OUTFLOW", 900_000, "ADOBE CREATIVE CLOUD VN"),
+        (3, "OUTFLOW", 600_000, "TT tien dien nuoc wifi"),
+        (8, "OUTFLOW", 1_000_000, "Shopee mua do trang tri goc lam viec"),
+        (10, "OUTFLOW", 550_000, "Ca phe lam viec The Coffee House"),
+        (15, "OUTFLOW", 450_000, "Com trua van phong"),
+    ],
+}
+
+# Month-specific transactions: ambiguous memos (Tier 2 LLM) and review items (Tier 3)
+_MONTHLY_SPECIAL_ITEMS: dict[str, dict[int, list[tuple[int, str, int, str]]]] = {
+    "minh_anh": {
+        -2: [
+            (10, "OUTFLOW", 600_000, "WinMart mua do dung ca nhan"),
+            (15, "OUTFLOW", 350_000, "CGV ve xem phim cuoi tuan"),
+            (20, "OUTFLOW", 350_000, "Highlands 2 ly freeze"),
+        ],
+        -1: [
+            (10, "OUTFLOW", 550_000, "Bach Hoa Xanh thuc pham"),
+            (15, "OUTFLOW", 400_000, "Uniqlo mua ao thun"),
+            (20, "OUTFLOW", 350_000, "Katinat o long sua"),
+        ],
+        0: [
+            (10, "OUTFLOW", 450_000, "WinMart do dung gia dinh"),
+            (14, "OUTFLOW", 850_000, "CK TRAN MINH TUAN"),
+        ],
+    },
+    "tuan_kiet": {
+        -2: [
+            (11, "OUTFLOW", 2_200_000, "Coopmart sieu thi cuoi tuan"),
+            (16, "OUTFLOW", 900_000, "Xanh SM di chuyen cong tac"),
+            (18, "OUTFLOW", 450_000, "Fahasa mua sach ky thuat"),
+            (21, "OUTFLOW", 450_000, "Decathlon do tap gym"),
+        ],
+        -1: [
+            (11, "OUTFLOW", 2_300_000, "WinMart mua do dung gia dinh"),
+            (16, "OUTFLOW", 850_000, "Be di chuyen san bay"),
+            (18, "OUTFLOW", 450_000, "CGV Gold Class cuoi tuan"),
+            (21, "OUTFLOW", 400_000, "Apple Bill iCloud Spotify"),
+        ],
+        0: [
+            (11, "OUTFLOW", 4_000_000, ""),
+        ],
+    },
+    "thao_vy": {
+        -2: [
+            (1, "INFLOW", 7_000_000, "TT du an UI/UX luong freelance dot 1"),
+            (17, "INFLOW", 5_000_000, "Thanh toan salary design Brand A"),
+            (12, "OUTFLOW", 1_200_000, "WinMart mua do an tai nha"),
+            (18, "OUTFLOW", 400_000, "Figma Pro subscription"),
+            (21, "OUTFLOW", 400_000, "Grab di gap khach hang"),
+        ],
+        -1: [
+            (2, "INFLOW", 16_000_000, "CK khach hang salary du an app"),
+            (18, "INFLOW", 12_000_000, "Luong thiet ke landing page Q4"),
+            (12, "OUTFLOW", 1_150_000, "Bach Hoa Xanh thuc pham"),
+            (18, "OUTFLOW", 450_000, "Midjourney goi thang"),
+            (21, "OUTFLOW", 400_000, "Xanh SM di chup anh"),
+        ],
+        0: [
+            (1, "INFLOW", 15_000_000, "TT hop dong thiet ke luong thang"),
+            (12, "OUTFLOW", 800_000, "Coopmart do dung ca nhan"),
+            (16, "OUTFLOW", 1_200_000, "CK PHAM HOANG NAM"),
+        ],
+    },
+}
+
+
+def _build_persona_rows(persona_id: str, today: date) -> list[CashflowTransactionOverride]:
+    rows: list[CashflowTransactionOverride] = []
+    common = _COMMON_MONTHLY_ITEMS[persona_id]
+    special_by_month = _MONTHLY_SPECIAL_ITEMS[persona_id]
+    for offset in range(-2, 1):
+        first = month_start(today, offset)
+        for day_offset, direction, amount, memo in common + special_by_month[offset]:
+            rows.append(
+                CashflowTransactionOverride(
+                    date=min(first + timedelta(days=day_offset), today),
+                    direction=direction,
+                    amount_vnd=amount,
+                    memo=memo,
+                )
+            )
+    return rows
+
 
 def seed_persona(
     adapter: SandboxAdapter, session_id: str, persona_id: str, today: date
@@ -47,45 +156,9 @@ def seed_persona(
             raise DomainValidationError("Use a new session to switch personas")
         # Existing custom activity belongs to the session and must not be reseeded.
         return
-    name, incomes, fixed, variable, emergency = PERSONAS[persona_id]
+    name, _, _, _, emergency = PERSONAS[persona_id]
     session.display_name, session.seed_scenario = name, persona_id
-    rows = []
-    for offset, income in zip(range(-2, 1), incomes, strict=True):
-        first = month_start(today, offset)
-        rows.append(
-            CashflowTransactionOverride(
-                date=first,
-                direction="INFLOW",
-                amount_vnd=income,
-                memo="Luong thang / salary",
-            )
-        )
-        rows.append(
-            CashflowTransactionOverride(
-                date=min(first + timedelta(days=2), today),
-                direction="OUTFLOW",
-                amount_vnd=fixed,
-                memo="Gui tien nha co Hoa",
-            )
-        )
-        for amount, memo in zip(
-            variable,
-            [
-                "TT don SP29384 Shopee",
-                "Grab Food tra sua",
-                "" if persona_id == "tuan_kiet" and offset == 0 else "Sieu thi do dung",
-            ],
-            strict=True,
-        ):
-            rows.append(
-                CashflowTransactionOverride(
-                    date=min(first + timedelta(days=10), today),
-                    direction="OUTFLOW",
-                    amount_vnd=amount,
-                    memo=memo,
-                )
-            )
-    adapter.import_history(session_id, rows, source="SEED")
+    adapter.import_history(session_id, _build_persona_rows(persona_id, today), source="SEED")
     wallet, bank = (
         adapter.account(session_id),
         adapter.account(session_id, "SIMULATED_BANK"),

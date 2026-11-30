@@ -3,12 +3,12 @@ export type Expression = "default" | "happy" | "thinking" | "rewarded" | "alert"
 
 export const MASCOT_SRC: Record<Expression | "face" | "front" | "turnaround", string> = {
   default: "/piggy/exp_default.png",
-  happy: "/piggy/exp_happy.png",
-  thinking: "/piggy/exp_thinking.png",
+  happy: "/piggy/figma/happy.png",
+  thinking: "/piggy/figma/thinking.png",
   rewarded: "/piggy/exp_rewarded.png",
-  alert: "/piggy/exp_alert.png",
+  alert: "/piggy/figma/alert.png",
   sleep: "/piggy/exp_sleep.png",
-  face: "/piggy/face.png",
+  face: "/piggy/figma/avatar.png",
   front: "/piggy/front.png",
   turnaround: "/piggy/turnaround.png",
 };

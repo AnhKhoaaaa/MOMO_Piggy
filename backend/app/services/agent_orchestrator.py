@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
     GoalExtractionResult, PendingClarification, PlanGenerateRequest,
-    PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlanPreviewResponse,
+    PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlannerTrace, PlanPreviewResponse,
     ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
@@ -21,7 +21,8 @@ from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
 from app.services.llm_gateway import LLMGateway, LLMSettings
-from app.services.suitability_service import get_session_suitability_cap
+from app.services.policy_loader import load_policy
+from app.services.suitability_service import DEFAULT_UNASSESSED_RISK_CAP, get_session_suitability_cap
 from app.services.planner_contracts import (
     CashflowService, ExecutionService, PlannerMemoryStore, PlanVersionConflictError,
     PortfolioSolver,
@@ -322,13 +323,9 @@ class AgentOrchestrator:
         suitability_cap = (
             get_session_suitability_cap(cashflow_db, session_id)
             if isinstance(cashflow_db, Session)
-            else None
+            else DEFAULT_UNASSESSED_RISK_CAP
         )
-        capped_risk = (
-            min(effective_request.risk_level, suitability_cap)
-            if suitability_cap is not None
-            else effective_request.risk_level
-        )
+        capped_risk = min(effective_request.risk_level, suitability_cap)
         query = request.raw_text.casefold()
         refusal = _keyword_refusal(normalize_vi_financial_text(request.raw_text))
         if not refusal and isinstance(cashflow_db, Session):
@@ -463,8 +460,13 @@ class AgentOrchestrator:
             tools.append(name)
 
             if isinstance(action, AnalyzeCashflow):
-                cashflow = self.cashflow.analyze(session_id, shock_amount_vnd=extracted.shock_expense_vnd)
-                observation = cashflow.model_dump(mode="json")
+                cashflow = self.cashflow.analyze(
+                    session_id, shock_amount_vnd=extracted.shock_expense_vnd,
+                    shock_text=request.raw_text if extracted.shock_expense_vnd else "",
+                )
+                observation = cashflow.model_dump(
+                    mode="json", exclude={"one_off_items", "schedule", "category_breakdown"},
+                )
             elif isinstance(action, (SolvePortfolio, NegotiateTradeoffs)):
                 if cashflow is None:
                     raise AgentToolError("Analyze cashflow before solving")
@@ -533,6 +535,7 @@ class AgentOrchestrator:
                     raise AgentToolError("Draft requires an explicitly accepted saved plan")
                 if simulation.feasibility.status != "FEASIBLE" or simulation.planned_monthly_vnd == 0:
                     raise AgentToolError("Cannot prepare a draft for this simulation")
+                simulation.trace = _turn_trace(simulation.trace, tools)
                 plan = self.memory.save_plan(
                     session_id, expected_active_plan_id=active.plan_id if active else None,
                     goals=goals, simulation=simulation, change_reason=request.raw_text,
@@ -559,6 +562,7 @@ class AgentOrchestrator:
             )
         else:
             if plan is None:
+                simulation.trace = _turn_trace(simulation.trace, tools)
                 plan = self.memory.save_plan(
                     session_id, expected_active_plan_id=active.plan_id if active else None,
                     goals=goals, simulation=simulation, change_reason=request.raw_text,
@@ -583,6 +587,9 @@ class AgentOrchestrator:
         public_response = ClarificationResponse(
             **pending.model_dump(exclude={"original_request", "extraction"}),
         ) if pending else response
+        public_response.trace = _turn_trace(public_response.trace, tools or [])
+        if pending:
+            pending = pending.model_copy(update={"trace": public_response.trace})
         entry = public_response.model_dump(mode="json")
         if changed_goal_ids:
             entry["changed_goal_ids"] = changed_goal_ids
@@ -594,3 +601,7 @@ class AgentOrchestrator:
             pending_clarification=pending, conversation_summary=_summary_after_turn(memory),
         )
         return AgentTurnResult(response=public_response, tools_used=tools or [])
+
+
+def _turn_trace(trace: PlannerTrace | None, tools: list[str]) -> PlannerTrace:
+    return PlannerTrace(tools_used=tools, policy_version=trace.policy_version if trace else load_policy().version)

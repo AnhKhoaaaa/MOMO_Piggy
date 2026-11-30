@@ -4,8 +4,17 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictInt, field_validator, model_validator
-
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    StrictBool,
+    StrictInt,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 Vnd = Annotated[StrictInt, Field(ge=0)]
 NonNegativeVnd = Vnd
@@ -53,14 +62,26 @@ class ManualCashflowInput(PlannerModel):
     expense_var_avg_vnd: Vnd
 
 
-class SimulateTransactionRequest(PlannerModel):
+class PersonaReference(PlannerModel):
+    persona_id: Identifier
+    name: str
+    monthly_income_vnd: list[Vnd]
+    fixed_expense_vnd: Vnd
+    initial_emergency_fund_vnd: Vnd
+
+
+class CashflowTransactionInput(PlannerModel):
     direction: Direction
     amount_vnd: PositiveVnd
     memo: str = ""
     account_type: Literal["EWALLET", "SIMULATED_BANK", "SIMULATED_CARD"] = "EWALLET"
 
 
-class CashflowTransactionOverride(SimulateTransactionRequest):
+class SimulateTransactionRequest(CashflowTransactionInput):
+    one_off: StrictBool | None = None
+
+
+class CashflowTransactionOverride(CashflowTransactionInput):
     date: date
 
 
@@ -98,6 +119,104 @@ class UncategorizedReviewItem(PlannerModel):
     suggested_options: list[CashflowCategory | Literal["ONE_OFF"]] = Field(default_factory=list)
 
 
+class OneOffExpenseUpdate(PlannerModel):
+    transaction_id: Identifier
+    one_off: StrictBool
+
+
+class CashflowCategoryReviewUpdate(PlannerModel):
+    transaction_id: Identifier
+    category: CashflowCategory | Literal["ONE_OFF"]
+
+
+class OneOffExpenseItem(PlannerModel):
+    tx_id: Identifier
+    amount_vnd: PositiveVnd
+    date: date
+    memo: str
+    one_off: StrictBool
+
+
+CashflowReportCategory = CashflowCategory | Literal["ONE_OFF"]
+
+
+class CashflowCategoryTotal(PlannerModel):
+    direction: Direction
+    category: CashflowReportCategory
+    current_month_vnd: Vnd
+    monthly_average_vnd: Vnd
+    transaction_count: PositiveInt
+
+
+class CashflowMonthTotals(PlannerModel):
+    month: date
+    inflow_vnd: Vnd
+    recurring_outflow_vnd: Vnd
+    one_off_outflow_vnd: Vnd
+
+
+class CashflowCategoryBreakdown(PlannerModel):
+    month: date
+    observed_month_count: MonthIndex
+    groups: list[CashflowCategoryTotal] = Field(default_factory=list)
+    monthly_totals: list[CashflowMonthTotals] = Field(default_factory=list)
+
+
+class CashflowCategoryTransaction(PlannerModel):
+    tx_id: Identifier
+    date: date
+    amount_vnd: PositiveVnd
+    memo: str
+
+
+class CashflowCategoryPage(PlannerModel):
+    transactions: list[CashflowCategoryTransaction]
+    total_count: MonthIndex
+
+
+ScheduleKind = Literal["PAYDAY", "BILL"]
+
+
+class CashflowScheduleEntry(PlannerModel):
+    kind: ScheduleKind
+    name: Annotated[str, StringConstraints(min_length=1, max_length=100, strip_whitespace=True)]
+    amount_vnd: PositiveVnd
+    due_date: date
+    settled: StrictBool
+
+
+class CashflowScheduleUpdate(PlannerModel):
+    month: date
+    item_id: Identifier | None = None
+    new_item_id: Annotated[str, Field(pattern=r"^manual-[0-9a-f]{32}$")] | None = None
+    entry: CashflowScheduleEntry | None  # Null dismisses a suggestion or removes an entry.
+
+    @model_validator(mode="after")
+    def one_item(self) -> Self:
+        if (self.item_id is None) == (self.new_item_id is None):
+            raise ValueError("Supply either item_id or new_item_id")
+        if self.new_item_id and self.entry is None:
+            raise ValueError("A new item requires an entry")
+        return self
+
+
+class CashflowScheduleItem(PlannerModel):
+    id: Identifier
+    kind: ScheduleKind
+    name: str
+    amount_vnd: PositiveVnd
+    due_date: date | None = None
+    settled: StrictBool | None = None
+    last_observed_date: date | None = None
+    memo: str = ""
+    uncertain: bool = False
+
+
+class CashflowSchedule(PlannerModel):
+    month: date
+    items: list[CashflowScheduleItem] = Field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class CashflowBasis:
     """Internal inputs used to calculate safe surplus."""
@@ -107,6 +226,7 @@ class CashflowBasis:
     additional_expenses_vnd: int
     rounding_unit_vnd: int
     history_months: int | None = None
+    shock_note: str = ""
 
 
 class CashflowAnalyzeResponse(PlannerModel):
@@ -116,10 +236,33 @@ class CashflowAnalyzeResponse(PlannerModel):
     expense_fixed_vnd: Vnd
     expense_var_avg_vnd: Vnd
     safe_surplus_vnd: Vnd
+    period_budget_vnd: Vnd | None = None
+    one_off_expense_vnd: Vnd = 0
+    manual_period_spending_vnd: Vnd = 0
+    one_off_items: list[OneOffExpenseItem] = Field(default_factory=list)
+    category_breakdown: CashflowCategoryBreakdown | None = None
     volatility_flag: bool
     emergency_fund: EmergencyFundStatus
     leaks: list[CashflowLeak] = Field(default_factory=list)
     uncategorized_review_items: list[UncategorizedReviewItem] = Field(default_factory=list)
+    schedule: CashflowSchedule | None = None
+
+
+class PlanCashflowInputs(ManualCashflowInput):
+    safe_surplus_vnd: Vnd
+    emergency_fund: EmergencyFundStatus
+    leaks: list[CashflowLeak]
+
+    @classmethod
+    def from_cashflow(cls, cashflow: CashflowAnalyzeResponse) -> Self:
+        return cls(
+            income_stable_vnd=cashflow.income_stable_vnd,
+            expense_fixed_vnd=cashflow.expense_fixed_vnd,
+            expense_var_avg_vnd=cashflow.expense_var_avg_vnd,
+            safe_surplus_vnd=cashflow.safe_surplus_vnd,
+            emergency_fund=cashflow.emergency_fund,
+            leaks=cashflow.leaks,
+        )
 
 
 class ManualCashflowRequired(PlannerModel):
@@ -189,8 +332,23 @@ class CutLeaksOption(PlannerModel):
     cuts: list[LeakCut] = Field(min_length=1)
 
 
+GoalAdjustment = Annotated[ExtendHorizonOption | ReduceTargetOption, Field(discriminator="type")]
+
+
+class AdjustGoalsOption(PlannerModel):
+    type: Literal["ADJUST_GOALS"]
+    adjustments: list[GoalAdjustment] = Field(min_length=2)
+    monthly_vnd: Vnd
+
+
+class PrioritizeGoalOption(PlannerModel):
+    type: Literal["PRIORITIZE_GOAL"]
+    goal_id: Identifier
+    monthly_vnd: PositiveVnd
+
+
 TradeoffOption = Annotated[
-    ExtendHorizonOption | ReduceTargetOption | CutLeaksOption,
+    ExtendHorizonOption | ReduceTargetOption | CutLeaksOption | AdjustGoalsOption | PrioritizeGoalOption,
     Field(discriminator="type"),
 ]
 
@@ -199,6 +357,7 @@ class FeasibilityResult(PlannerModel):
     status: Literal["FEASIBLE", "OVER_BUDGET", "NO_SURPLUS"]
     gap_vnd: Vnd
     options: list[TradeoffOption] = Field(default_factory=list)
+    suggested_spending_cuts: list[LeakCut] = Field(default_factory=list)
 
 
 class ProductAllocation(PlannerModel):
@@ -216,6 +375,20 @@ class ProjectionPoint(PlannerModel):
     principal_vnd: Vnd
     expected_vnd: Vnd
     pessimistic_vnd: Vnd
+
+
+class GoalProjection(PlannerModel):
+    goal_id: Identifier
+    title: str
+    target_amount_vnd: PositiveVnd
+    horizon_months: PositiveMonths
+    expected_completion_month: MonthIndex | None
+
+
+class PlannerTrace(PlannerModel):
+    tools_used: list[str] = Field(default_factory=list)
+    policy_version: str | None = None
+    transaction_ids: list[Identifier] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -244,6 +417,11 @@ class SimulationResult(PlannerModel):
     feasibility: FeasibilityResult
     allocations_by_product: list[ProductAllocation] = Field(default_factory=list)
     projection_series: list[ProjectionPoint] = Field(default_factory=list)
+    goal_projections: list[GoalProjection] = Field(default_factory=list)
+    trace: PlannerTrace | None = None
+    cashflow_inputs: PlanCashflowInputs | None = None
+    skip_emergency_fund: StrictBool = False
+    monthly_budget_override_vnd: Vnd | None = None
 
     @model_validator(mode="after")
     def validate_monthly_amounts(self) -> Self:
@@ -311,17 +489,20 @@ class ClarificationResponse(PlannerModel):
     budget_range: BudgetRange | None = None
     clarification_question: str = Field(min_length=1)
     quick_options: list[str] = Field(default_factory=list)
+    trace: PlannerTrace | None = None
 
 
 class UnavailablePlanResponse(PlannerModel):
     status: Literal["OUT_OF_SCOPE_REJECTED", "PRODUCT_QA_UNAVAILABLE"]
     ai_explanation: str = Field(min_length=1)
+    trace: PlannerTrace | None = None
 
 
 class ProductQAResponse(PlannerModel):
     status: Literal["PRODUCT_QA"]
     ai_explanation: str = Field(min_length=1)
     sources: list[AnswerSource] = Field(min_length=1)
+    trace: PlannerTrace | None = None
 
 
 PlanGenerateResponse = Annotated[
@@ -431,6 +612,7 @@ class PlanExecuteResponse(PlannerModel):
     new_wallet_balance_vnd: Vnd
     transactions: list[ExecutedTransfer] = Field(min_length=1)
     updated_buckets: list[BucketBalance] = Field(min_length=1)
+    trace: PlannerTrace | None = None
 
 
 class SimulatedTxResult(PlannerModel):
@@ -441,6 +623,7 @@ class SimulatedTxResult(PlannerModel):
 
 class SimulatedTxResponse(SimulatedTxResult):
     agent_alert: str
+    trace: PlannerTrace | None = None
 
 
 class ActivePlanState(PlannerModel):
@@ -452,8 +635,25 @@ class ActivePlanState(PlannerModel):
     goals: list[SolverGoal] = Field(default_factory=list)
 
 
+class WithdrawalBill(PlannerModel):
+    name: str
+    due_date: date
+    amount_vnd: PositiveVnd
+
+
+class WithdrawalCapacity(PlannerModel):
+    available_now_vnd: Vnd
+    remaining_monthly_vnd: Vnd
+    schedule_limit_vnd: Vnd
+    confirmed_item_count: int
+    limiting_date: date | None = None
+    bills: list[WithdrawalBill] = Field(default_factory=list)
+    baseline_shortfall_vnd: Vnd = 0
+
+
 class PlannerStateResponse(PlannerModel):
     session_id: Identifier
     wallet_balance_vnd: Vnd
     buckets: list[BucketBalance] = Field(default_factory=list)
     active_plan: ActivePlanState | None = None
+    withdrawal_capacity: WithdrawalCapacity | None = None

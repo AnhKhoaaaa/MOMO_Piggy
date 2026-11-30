@@ -1,45 +1,57 @@
 """Persisted execution drafts and exactly-once first installments."""
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.base import new_id
+from app.database.base import new_id, utc_now
 from app.models import AuditEvent, ExecutionDraftRecord, FinancialPlan
 from app.schemas.planner import (
     ActivePlanState,
     BucketBalance,
+    CashflowAnalyzeResponse,
     DraftTransfer,
     ExecutedTransfer,
     ExecutionDraft,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlannerStateResponse,
+    PlannerTrace,
     ProductId,
     SimulationResult,
     SolverGoal,
+    WithdrawalCapacity,
 )
-from app.services.grounding_validator import ground_explanation
+from app.services.cashflow_schedule import withdrawal_capacity
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
+from app.services.grounding_validator import ground_explanation
 from app.services.ledger_service import (
     InsufficientFundsError,
     LedgerService,
     ServiceNotFoundError,
     lock_session,
 )
-from app.services.planner_contracts import PlanVersionConflictError
+from app.services.planner_contracts import (
+    CashflowNotConfiguredError,
+    PlanVersionConflictError,
+)
 from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
 from app.services.sandbox_adapter import (
     PLANNING_TZ,
     SandboxAdapter,
     get_planning_config,
+    month_start,
     planning_date,
     update_planning_config,
 )
 from app.services.suitability_service import get_session_suitability_cap
+
+
+class WithdrawalScheduleConflict(PlanVersionConflictError):
+    """The installment would leave too little money for confirmed bills."""
 
 
 class ExecutionService:
@@ -66,20 +78,36 @@ class ExecutionService:
         return plan
 
     def _validate_simulation(
-        self, session_id: str, plan: FinancialPlan
+        self, session_id: str, plan: FinancialPlan, *, now: datetime, wallet_vnd: int,
     ) -> SimulationResult:
         simulation = SimulationResult.model_validate(plan.simulation_json)
         if plan.policy_version != self.policy.version:
             raise PlanVersionConflictError("Policy changed; regenerate the plan")
         suitability_cap = get_session_suitability_cap(self.db, session_id)
-        if suitability_cap is not None and simulation.effective_risk_level > suitability_cap:
+        if simulation.effective_risk_level > suitability_cap:
             raise PlanVersionConflictError("Suitability changed; regenerate the plan")
         if simulation.planned_monthly_vnd == 0:
             raise DomainValidationError("A zero-contribution plan cannot be executed")
-        current = CashflowService(self.db).analyze(session_id)
-        if simulation.planned_monthly_vnd > current.safe_surplus_vnd:
+        today = planning_date(now)
+        current = CashflowService(self.db, today=today).analyze(session_id)
+        capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
+        amount = simulation.planned_monthly_vnd
+        if amount > capacity.remaining_monthly_vnd:
             raise PlanVersionConflictError(
-                "Cashflow changed; recompute the plan before executing"
+                f"Cashflow allows only {capacity.remaining_monthly_vnd} VND of contributions this month; "
+                "recompute the plan before executing"
+            )
+        if amount > capacity.schedule_limit_vnd and capacity.limiting_date is not None:
+            names = ", ".join(bill.name for bill in capacity.bills)
+            shortfall = capacity.baseline_shortfall_vnd + amount - capacity.schedule_limit_vnd
+            raise WithdrawalScheduleConflict(
+                f"Có thể trích tối đa {capacity.available_now_vnd} đ. "
+                f"Nếu góp {amount} đ, ngày {capacity.limiting_date:%d/%m/%Y} "
+                f"dự kiến thiếu {shortfall} đ khi trả {names}."
+            )
+        if amount > wallet_vnd:
+            raise InsufficientFundsError(
+                "Wallet does not cover the full first installment"
             )
         if len({a.product_id for a in simulation.allocations_by_product}) != len(
             simulation.allocations_by_product
@@ -105,10 +133,24 @@ class ExecutionService:
                 )
         return simulation
 
+    def _withdrawal_capacity(
+        self, session_id: str, current: CashflowAnalyzeResponse, today: date, wallet_vnd: int,
+    ) -> WithdrawalCapacity:
+        start = datetime.combine(month_start(today), time.min, PLANNING_TZ)
+        end = datetime.combine(month_start(today, 1), time.min, PLANNING_TZ)
+        contributed_vnd = self._executed_vnd_between(session_id, start, end)
+        budget = current.period_budget_vnd if current.period_budget_vnd is not None else current.safe_surplus_vnd
+        return withdrawal_capacity(
+            current.schedule, today=today, wallet_vnd=wallet_vnd,
+            remaining_monthly_vnd=max(0, budget - contributed_vnd),
+        )
+
     def create_draft(self, session_id: str, plan_id: str) -> ExecutionDraft:
         lock_session(self.db, session_id)
         plan = self._plan(session_id, plan_id)
-        simulation = self._validate_simulation(session_id, plan)
+        simulation = self._validate_simulation(
+            session_id, plan, now=utc_now(), wallet_vnd=self.adapter.wallet_balance(session_id),
+        )
         draft = ExecutionDraft(
             draft_id=new_id(),
             session_id=session_id,
@@ -154,7 +196,11 @@ class ExecutionService:
         plan = self._plan(session_id, plan_id)
         if plan.version != record.plan_version:
             raise PlanVersionConflictError("Draft refers to a stale plan version")
-        simulation = self._validate_simulation(session_id, plan)
+        now = utc_now()
+        wallet = self.adapter.account(session_id)
+        simulation = self._validate_simulation(
+            session_id, plan, now=now, wallet_vnd=wallet.available_balance_vnd,
+        )
         draft = ExecutionDraft.model_validate(record.payload_json)
         expected = [
             (a.product_id, a.monthly_vnd) for a in simulation.allocations_by_product
@@ -168,11 +214,6 @@ class ExecutionService:
             or [(t.product_id, t.amount_vnd) for t in draft.transfers] != expected
         ):
             raise PlanVersionConflictError("Draft contents differ from the saved plan")
-        wallet = self.adapter.account(session_id)
-        if wallet.available_balance_vnd < draft.total_vnd:
-            raise InsufficientFundsError(
-                "Wallet does not cover the full first installment"
-            )
         transfers = []
         for transfer in draft.transfers:
             bucket = self.adapter.account(session_id, transfer.product_id.value)
@@ -194,6 +235,10 @@ class ExecutionService:
             debited_wallet_vnd=draft.total_vnd,
             new_wallet_balance_vnd=wallet.available_balance_vnd,
             transactions=transfers,
+            trace=PlannerTrace(
+                tools_used=["execute_sandbox_installment"], policy_version=plan.policy_version,
+                transaction_ids=[transfer.transaction_id for transfer in transfers],
+            ),
             updated_buckets=[
                 BucketBalance(product_id=p, balance_vnd=value)
                 for p, value in sorted(self.adapter.bucket_balances(session_id).items())
@@ -240,6 +285,7 @@ class ExecutionService:
                 event_type="PLAN_EXECUTED",
                 entity_type="FINANCIAL_PLAN",
                 entity_id=plan_id,
+                created_at=now,
                 metadata_json={
                     "draft_id": draft.draft_id,
                     "plan_version": plan.version,
@@ -258,19 +304,24 @@ class ExecutionService:
 
     def daily_executed_vnd(self, session_id: str, *, now: datetime | None = None) -> int:
         """Sum committed first installments for the Vietnam calendar day."""
-        start = datetime.combine(planning_date(now), time.min, PLANNING_TZ).astimezone(UTC)
-        end = start + timedelta(days=1)
+        start = datetime.combine(planning_date(now), time.min, PLANNING_TZ)
+        return self._executed_vnd_between(session_id, start, start + timedelta(days=1))
+
+    def _executed_vnd_between(
+        self, session_id: str, start: datetime, end: datetime
+    ) -> int:
+        # PLAN_EXECUTED is written atomically with the ledger and receipt.
         events = self.db.scalars(
             select(AuditEvent.metadata_json).where(
                 AuditEvent.demo_session_id == session_id,
                 AuditEvent.event_type == "PLAN_EXECUTED",
-                AuditEvent.created_at >= start,
-                AuditEvent.created_at < end,
+                AuditEvent.created_at >= start.astimezone(UTC),
+                AuditEvent.created_at < end.astimezone(UTC),
             )
         )
         return sum(event["total_vnd"] for event in events)
 
-    def state(self, session_id: str) -> PlannerStateResponse:
+    def state(self, session_id: str, *, include_withdrawal_capacity: bool = False) -> PlannerStateResponse:
         # Share the writer lock so wallet, buckets, plan and progress form one view.
         lock_session(self.db, session_id)
         active = self.db.scalar(
@@ -281,6 +332,8 @@ class ExecutionService:
         state = None
         if active:
             simulation = SimulationResult.model_validate(active.simulation_json)
+            if simulation.trace is None:
+                simulation.trace = PlannerTrace(policy_version=active.policy_version)
             state = ActivePlanState(
                 plan_id=active.id,
                 version=active.version,
@@ -289,14 +342,25 @@ class ExecutionService:
                 progress_ratio=self._progress(session_id, active),
                 goals=[SolverGoal.model_validate(goal) for goal in active.goals_json],
             )
+        wallet_vnd = self.adapter.wallet_balance(session_id)
+        capacity = None
+        if include_withdrawal_capacity and state is not None and state.status == "DRAFT":
+            today = planning_date(utc_now())
+            try:
+                current = CashflowService(self.db, today=today).analyze(session_id)
+            except CashflowNotConfiguredError:
+                pass
+            else:
+                capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
         return PlannerStateResponse(
             session_id=session_id,
-            wallet_balance_vnd=self.adapter.wallet_balance(session_id),
+            wallet_balance_vnd=wallet_vnd,
             buckets=[
                 BucketBalance(product_id=p, balance_vnd=value)
                 for p, value in sorted(self.adapter.bucket_balances(session_id).items())
             ],
             active_plan=state,
+            withdrawal_capacity=capacity,
         )
 
     def _recover_goal_contributions(

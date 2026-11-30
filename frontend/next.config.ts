@@ -11,8 +11,6 @@ const nextConfig: NextConfig = {
       { source: "/brand/:path*", destination: "/app", permanent: false },
       { source: "/app/transfer/:path*", destination: "/app", permanent: false },
       { source: "/app/ttt", destination: "/app/emergency/fund", permanent: false },
-      { source: "/app/debit/shortage", destination: "/app/plan", permanent: false },
-      { source: "/app/emergency/essentials", destination: "/app/emergency/fund", permanent: false },
       { source: "/app/risk/calculating", destination: "/app/risk/result", permanent: false },
     ];
   },

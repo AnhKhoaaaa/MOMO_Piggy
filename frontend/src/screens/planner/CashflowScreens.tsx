@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mascot } from "@/components/piggy";
-import { Button } from "@/components/ui/Button";
-import { Card, Notice } from "@/components/ui/primitives";
+import { BottomBar, DesignIcon, Mascot } from "@/components/piggy";
+import { Button, TextLink } from "@/components/ui/Button";
+import { Card, Checkbox, InfoDot, KV, Notice, OptionTile, Tag } from "@/components/ui/primitives";
+import { CashflowBars, Legend } from "@/components/charts";
 import { ApiError } from "@/core/api/client";
-import { personas, plannerApi, productNames } from "@/core/api/planner";
-import { vnd } from "@/core/format";
+import { defaultUnassessedRiskCap, personas, plannerApi, productNames, type PlannerTrace } from "@/core/api/planner";
+import { num, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
+import { cn } from "@/lib/cn";
+import { useQueryParam } from "@/lib/useQueryParam";
+import { CashflowCategories } from "./CashflowCategories";
+import { CashflowSchedule } from "./CashflowSchedule";
 import {
-  ErrorNotice, inputClass, MissingCashflow, NumberField, PlannerScreen, readInteger,
+  ErrorNotice, inputClass, MissingCashflow, NumberField, PlannerScreen, PlannerTraceDetails, readInteger,
   RequestStatus, type SessionProps, usePlannerAction, Values,
 } from "./shared";
 
@@ -16,6 +21,45 @@ const categoryNames: Record<string, string> = {
   EXPENSE_FIXED: "Chi cố định", EXPENSE_DINING: "Ăn uống", EXPENSE_SHOPPING: "Mua sắm",
   EXPENSE_OTHER: "Chi khác", UNCATEGORIZED: "Chưa phân loại",
 };
+
+const sourceOptions = [
+  { value: "csv", title: "Ví mô phỏng", subtitle: "Sao kê CSV" },
+  { value: "sample", title: "Hồ sơ mẫu", subtitle: "Dữ liệu giả lập" },
+  { value: "manual", title: "Tự nhập", subtitle: "3 con số" },
+] as const;
+
+const personaRoles: Record<string, [string, string, string]> = {
+  minh_anh: ["M", "Mới đi làm", "Thu nhập đều, đang xây quỹ khẩn cấp."],
+  tuan_kiet: ["T", "Đi làm ổn định", "Có khoản dự phòng, lập kế hoạch cho mục tiêu mới."],
+  thao_vy: ["V", "Freelancer", "Thu nhập thay đổi theo tháng."],
+};
+
+export function LiveConsentScreen() {
+  const [read, setRead] = useState(false);
+  return <PlannerScreen title="Quyền riêng tư" subtitle="Bước 1 · Đồng ý dữ liệu" back="/app/intro"
+    footer={<BottomBar><Button href={read ? "/app/data-source" : "/app/data-source?mode=manual"}>Tiếp tục</Button></BottomBar>}>
+    <div className="space-y-1">
+      <h2 className="text-[21px] leading-tight font-semibold">Piggy dùng dữ liệu của bạn thế nào?</h2>
+      <p className="text-[13px] leading-relaxed text-muted">Bạn chọn nguồn dữ liệu trước khi Piggy bắt đầu phân tích.</p>
+    </div>
+    <Checkbox checked={read} onChange={setRead} className="rounded-card border border-line bg-white p-3.5">
+      <span className="block text-[15px] font-semibold">Cho phép đọc lịch sử giao dịch ví mô phỏng</span>
+      <dl className="mt-2 grid grid-cols-[92px_1fr] gap-1 text-xs leading-relaxed">
+        <dt className="text-muted">Loại dữ liệu</dt><dd>Số tiền, ngày và nội dung giao dịch trong cửa sổ phân tích</dd>
+        <dt className="text-muted">Mục đích</dt><dd>Tính thu, chi và khoản dư để lập kế hoạch</dd>
+        <dt className="text-muted">Quyền của bạn</dt><dd>Xác nhận theo nguồn và có thể thu hồi tại màn chọn nguồn</dd>
+      </dl>
+    </Checkbox>
+    <Card className="flex gap-3 border border-line">
+      <span aria-hidden className="grid size-[22px] shrink-0 place-items-center rounded-full border border-visor-700 text-xs text-visor-700">i</span>
+      <div className="space-y-2 text-[13px] leading-relaxed">
+        <h2 className="text-[15px] font-semibold">Trò chuyện với trợ lý AI</h2>
+        <p>Khi bạn gửi tin nhắn, Piggy dùng nội dung cuộc trò chuyện để hiểu mục tiêu và giải thích kết quả. Với sao kê đã được cho phép đọc, nội dung chưa rõ có thể được gửi tới AI để hỗ trợ phân loại.</p>
+      </div>
+    </Card>
+    <p className="px-3 text-[13px] leading-relaxed text-muted">Bạn có thể tiếp tục bằng ba số thu chi tự nhập. Tin nhắn trong phiên được lưu để Piggy nhớ bối cảnh.</p>
+  </PlannerScreen>;
+}
 
 export function PlannerHome({ sessionId, newSession }: SessionProps & { newSession: () => void }) {
   const state = useApi(plannerApi(sessionId).state, [sessionId]);
@@ -46,10 +90,13 @@ export function SourceScreen({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const router = useRouter();
   const state = useApi(api.state, [sessionId]);
-  const [source, setSource] = useState<"sample" | "manual" | "csv">("sample");
+  const initialMode = useQueryParam("mode");
+  const sampleData = useApi(api.personas);
+  const [picked, setSource] = useState<(typeof sourceOptions)[number]["value"]>();
+  const source = picked ?? (initialMode === "manual" ? "manual" : "sample");
   const [csv, setCsv] = useState<File>();
   const [consent, setConsent] = useState(false);
-  const [personaId, setPersonaId] = useState(personas[0].id);
+  const [personaId, setPersonaId] = useState("thao_vy");
   const [income, setIncome] = useState("");
   const [fixed, setFixed] = useState("");
   const [variable, setVariable] = useState("");
@@ -73,44 +120,59 @@ export function SourceScreen({ sessionId }: SessionProps) {
   });
 
   return (
-    <PlannerScreen title="Nguồn dữ liệu thu chi">
-      <form className="flex flex-col gap-3" onSubmit={async (event) => {
+    <PlannerScreen title="Chọn nguồn dữ liệu" back="/app/consent" footer={<BottomBar tone="canvas" className="pb-[max(30px,env(safe-area-inset-bottom))]">
+      <Button form="planner-source" type="submit" disabled={save.pending || (source !== "manual" && !consent) || (source === "csv" && !csv)}>
+        {save.pending ? "Đang xử lý…" : source === "sample" ? `Dùng hồ sơ ${personas.find((p) => p.id === personaId)?.name}` : "Phân tích dòng tiền"}
+      </Button>
+    </BottomBar>}>
+      <form id="planner-source" className="flex flex-col gap-3" onSubmit={async (event) => {
         event.preventDefault();
         if (await save.submit()) router.push("/app/cash-flow");
       }}>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 font-semibold">Bạn muốn dùng dữ liệu nào?</legend>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "sample"} onChange={() => setSource("sample")} /> Hồ sơ mô phỏng</label>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "csv"} onChange={() => setSource("csv")} /> Tải sao kê CSV</label>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "manual"} onChange={() => setSource("manual")} /> Tự nhập thu chi hàng tháng</label>
-        </fieldset>
+        <div role="group" aria-label="Nguồn dữ liệu" className="flex gap-2">
+          {sourceOptions.map(({ value, title, subtitle }) => <OptionTile key={value} outline selected={source === value}
+            onClick={() => setSource(value)} label={title} sub={subtitle} className="min-h-16 rounded-field text-[13px]" />)}
+        </div>
         {source !== "manual" ? (
           <>
-            {source === "sample" ? <label className="flex flex-col gap-1.5 text-sm font-semibold">Hồ sơ mô phỏng
-              <select value={personaId} onChange={(event) => setPersonaId(event.target.value)} className={inputClass}>
-                {personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}
-              </select>
-            </label> : <label className="flex flex-col gap-1.5 text-sm font-semibold">
+            {source === "sample" ? <div role="group" aria-label="Hồ sơ mô phỏng" className="flex flex-col gap-2.5">
+              {personas.map((persona) => {
+                const [initial, role, note] = personaRoles[persona.id];
+                const selected = personaId === persona.id;
+                const sample = sampleData.data?.find((entry) => entry.personaId === persona.id);
+                return <button key={persona.id} type="button" aria-pressed={selected} onClick={() => setPersonaId(persona.id)}
+                  className={cn("flex items-start gap-3 rounded-card border bg-white p-3.5 text-left", selected ? "border-ink ring-1 ring-inset ring-ink" : "border-line")}>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-visor-50 font-semibold">{initial}</span>
+                  <span className="min-w-0 flex-1 space-y-1"><strong className="block text-[15px]">{sample?.name ?? persona.name} · {role}</strong>
+                    {sample ? <span className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-2 text-xs leading-[1.55]">
+                      <span className="text-muted">Thu nhập mẫu</span><span>{sample.monthlyIncomeVnd.map((value) => num(value / 1_000_000)).join(" · ")} triệu</span>
+                      <span className="text-muted">Chi cố định mẫu</span><span>{vnd(sample.fixedExpenseVnd)}/tháng</span>
+                      <span className="text-muted">Quỹ có sẵn</span><span>{vnd(sample.initialEmergencyFundVnd)}</span>
+                      <span className="text-muted">Rủi ro mặc định</span><strong>Mức {defaultUnassessedRiskCap}/5</strong>
+                    </span> : <span className="block text-xs leading-relaxed text-muted">{note}</span>}
+                  </span>
+                  <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", selected ? "bg-ink" : "border-2 border-visor-200")}>
+                    {selected && <DesignIcon name="check" />}
+                  </span>
+                </button>;
+              })}
+            </div> : <label className="flex flex-col gap-1.5 rounded-card bg-white p-4 text-sm font-semibold">
               Tệp sao kê CSV
               <input className={inputClass} type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0])} />
               <span className="font-normal text-muted">Dùng các cột date,direction,amount_vnd,memo. Tệp chỉ dùng để phân tích thu chi.</span>
             </label>}
-            <label className="flex items-start gap-2 rounded-card bg-white p-3 text-sm">
-              <input type="checkbox" className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-              Cho phép Piggy đọc giao dịch từ nguồn đã chọn để phân tích thu chi và lập kế hoạch.
-            </label>
+            <Checkbox checked={consent} onChange={setConsent} className="rounded-card bg-white p-3 text-xs leading-relaxed">
+              Cho phép Piggy phân tích giao dịch từ nguồn đã chọn. Nội dung chưa rõ có thể được gửi tới AI để gợi ý phân loại.
+            </Checkbox>
           </>
         ) : (
-          <>
+          <Card className="flex flex-col gap-3">
             <NumberField label="Thu nhập ổn định (VND/tháng)" value={income} onChange={setIncome} />
             <NumberField label="Chi cố định (VND/tháng)" value={fixed} onChange={setFixed} />
             <NumberField label="Chi biến đổi (VND/tháng)" value={variable} onChange={setVariable} />
-          </>
+          </Card>
         )}
         <ErrorNotice error={save.error} />
-        <Button type="submit" disabled={save.pending || (source !== "manual" && !consent) || (source === "csv" && !csv)}>
-          {save.pending ? "Đang xử lý…" : "Phân tích dòng tiền"}
-        </Button>
       </form>
       {state.data && (
         <Button variant="secondary" disabled={save.pending} onClick={async () => {
@@ -127,56 +189,135 @@ export function SourceScreen({ sessionId }: SessionProps) {
   );
 }
 
-export function LiveCashflowScreen({ sessionId }: SessionProps) {
+export function LiveCashflowDetail(props: SessionProps) {
+  return <LiveCashflowScreen {...props} detail />;
+}
+
+export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps & { detail?: boolean }) {
   const api = plannerApi(sessionId);
   const cash = useApi(api.cashflow, [sessionId]);
   const [direction, setDirection] = useState<"INFLOW" | "OUTFLOW">("OUTFLOW");
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
+  const [oneOff, setOneOff] = useState(true);
   const [wallet, setWallet] = useState<number>();
-  const simulate = usePlannerAction(() => api.simulate(direction, readInteger(amount, "Số tiền", 1), memo.trim()));
+  const [trace, setTrace] = useState<PlannerTrace | null>();
+  const [budgetReduced, setBudgetReduced] = useState(false);
+  const simulate = usePlannerAction(() => api.simulate(direction, readInteger(amount, "Số tiền", 1), memo.trim(), oneOff));
+  const updateOneOff = usePlannerAction(api.updateOneOff);
+  const review = usePlannerAction(api.reviewCashflow);
   const missing = cash.error instanceof ApiError && [404, 409].includes(cash.error.status);
   const data = cash.data;
+  const months = (data?.categoryBreakdown?.monthlyTotals ?? []).map((month) => ({
+    id: month.month, label: `Tháng ${Number(month.month.slice(5, 7))}`,
+    income: month.inflowVnd, spend: month.recurringOutflowVnd, shock: month.oneOffOutflowVnd,
+  }));
 
   return (
-    <PlannerScreen title="Dòng tiền">
+    <PlannerScreen title={detail ? "Cách Piggy tính dòng tiền" : "Dòng tiền của bạn"}
+      back={detail ? "/app/cash-flow" : "/app/data-source"}
+      footer={data && !cash.error && <BottomBar tone="canvas" className="pb-[max(30px,env(safe-area-inset-bottom))]">
+        <Button href={detail ? "/app/cash-flow" : "/app/goal/chat"}>{detail ? "Quay lại dòng tiền" : "Tiếp tục đặt mục tiêu"}</Button>
+      </BottomBar>}>
       {missing ? <MissingCashflow /> : <RequestStatus loading={cash.loading} error={cash.error} retry={cash.reload} />}
       {data && !cash.error && (
         <>
-          <Card tone="pink">
-            <h2 className="font-semibold">Tiền nhàn rỗi an toàn mỗi tháng</h2>
-            <p className="mt-1 text-2xl font-semibold">{vnd(data.safeSurplusVnd)}</p>
-          </Card>
-          <Card>
-            <Values rows={[
-              ["Thu nhập ổn định", vnd(data.incomeStableVnd)],
-              ["Chi cố định", vnd(data.expenseFixedVnd)],
-              ["Chi biến đổi trung bình", vnd(data.expenseVarAvgVnd)],
-              ["Quỹ khẩn cấp ghi nhận", vnd(data.emergencyFund.currentVnd)],
-              ["Mục tiêu quỹ khẩn cấp", vnd(data.emergencyFund.targetVnd)],
-            ]} />
-            {data.volatilityFlag && <Notice>Thu nhập biến động. Piggy dùng mức thu nhập thận trọng để tính khoản dư.</Notice>}
-          </Card>
+          <div className={cn("grid grid-cols-2 gap-2", detail && "rounded-card bg-ink text-white")}>
+            <div className={cn("rounded-card p-3", !detail && "bg-white")}>
+              <div className="mb-2 flex items-start justify-between gap-1">
+                <h2 className="text-xs font-semibold">Khoản dư nền</h2>
+                {!detail && <InfoDot label="Khoản dư nền dùng để lập kế hoạch dài hạn" onClick={() => document.getElementById("cashflow-basis")?.scrollIntoView({block:"nearest"})} size={18} />}
+              </div>
+              <p className="text-[20px] leading-tight font-semibold tnum wrap-anywhere">{vnd(data.safeSurplusVnd)}</p>
+              {!detail && <p className="mt-1 text-[11px] leading-snug text-muted">Dùng để lập kế hoạch dài hạn.</p>}
+            </div>
+            <div className={cn("rounded-card p-3", !detail && "bg-white")}>
+              <div className="mb-2 flex items-start justify-between gap-1">
+                <h2 className="text-xs font-semibold">Khoản dư tháng này</h2>
+                {!detail && <InfoDot label="Khoản dư tháng này trước khi trừ số đã góp" onClick={() => document.getElementById("cashflow-basis")?.scrollIntoView({block:"nearest"})} size={18} />}
+              </div>
+              <p className="text-[20px] leading-tight font-semibold tnum wrap-anywhere">{data.periodBudgetVnd == null ? "—" : vnd(data.periodBudgetVnd)}</p>
+              {!detail && <p className="mt-1 text-[11px] leading-snug text-muted">Ngân sách góp trước khi trừ số đã góp.</p>}
+              {!detail && data.oneOffExpenseVnd > 0 && <Notice className="mt-2 px-2 py-1 text-[11px]">Đã trừ {vnd(data.oneOffExpenseVnd)} chi đột xuất</Notice>}
+            </div>
+            {detail && <p className="col-span-2 px-3 pb-3 text-xs text-visor-200">Khoản dư nền dùng cho kế hoạch dài hạn. Ngân sách tháng này đã tính chi đột xuất, trước khi trừ số đã góp.</p>}
+          </div>
+          {!detail && months.length > 0 && <Card className="p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Thu và chi theo tháng</h2>
+              <Legend items={[{ label: "Thu", className: "bg-visor-200" }, { label: "Chi", className: "bg-ink" }, { label: "Đột xuất", className: "bg-pink-400" }]} />
+            </div>
+            <CashflowBars months={months} />
+          </Card>}
+          {!detail && <div id="cashflow-basis">
+            <Card className="px-3.5 py-1">
+              <KV label="Thu nhập chuẩn" value={vnd(data.incomeStableVnd)} note={data.volatilityFlag ? "Tính thận trọng khi thu nhập biến động" : undefined} />
+              <KV label="Chi cố định" value={vnd(data.expenseFixedVnd)} />
+              <KV label="Chi linh hoạt" note="Trung bình trong kỳ quan sát hoặc theo số tự nhập" value={vnd(data.expenseVarAvgVnd)} />
+              <KV label="Chi đột xuất tháng này" value={vnd(data.oneOffExpenseVnd)} />
+              {!!data.manualPeriodSpendingVnd && <KV label="Chi khác đã ghi trong kỳ" value={vnd(data.manualPeriodSpendingVnd)} />}
+              <KV label="Quỹ khẩn cấp" value={vnd(data.emergencyFund.currentVnd)} note={`Mục tiêu ${vnd(data.emergencyFund.targetVnd)}`} last />
+            </Card>
+            <div className="flex flex-col items-start gap-2 pt-3">
+              <Tag tone="white" className="border border-line">Cần rà soát ({data.uncategorizedReviewItems.length})</Tag>
+              <TextLink href="/app/cash-flow/detail">Xem cách Piggy tính và chỉnh lại</TextLink>
+            </div>
+          </div>}
+          <CashflowCategories key={`${sessionId}-${data.categoryBreakdown?.month ?? "manual"}`}
+            sessionId={sessionId} breakdown={data.categoryBreakdown} detail={detail} />
           {data.leaks.length > 0 && <Card>
             <h2 className="font-semibold">Khoản chi có thể giảm mỗi tháng</h2>
             <Values rows={data.leaks.map((leak) => [categoryNames[leak.category] ?? leak.category, vnd(leak.suggestedCutVnd)])} />
           </Card>}
-          {data.uncategorizedReviewItems.length > 0 && <Card>
+          {(data.oneOffItems?.length ?? 0) > 0 && <Card>
+            <details>
+              <summary className="cursor-pointer font-semibold">Kiểm tra giao dịch chi một lần</summary>
+              <ul className="mt-2 divide-y divide-line">
+                {data.oneOffItems.map((item) => <li key={item.txId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span className="wrap-anywhere">{item.date} · {item.memo || "Thiếu nội dung"} · {vnd(item.amountVnd)}
+                    {item.oneOff && <span className="block text-muted">Chi một lần</span>}
+                  </span>
+                  <Button size="sm" variant="ghost" disabled={updateOneOff.pending} onClick={async () => {
+                    const result = await updateOneOff.submit(item.txId, !item.oneOff);
+                    if (result) cash.setData(result);
+                  }}>{item.oneOff ? "Bỏ đánh dấu" : "Đánh dấu chi một lần"}</Button>
+                </li>)}
+              </ul>
+              <ErrorNotice error={updateOneOff.error} />
+            </details>
+          </Card>}
+          {data.schedule && <CashflowSchedule key={data.schedule.month} sessionId={sessionId}
+            schedule={data.schedule} onSaved={cash.setData} />}
+          {detail && data.uncategorizedReviewItems.length > 0 && <Card>
             <h2 className="font-semibold">Giao dịch cần xem lại</h2>
             <ul className="mt-2 space-y-2 text-sm">
-              {data.uncategorizedReviewItems.map((row) => <li key={row.txId}>{row.date} · {row.memo || "Thiếu nội dung"} · {vnd(row.amountVnd)}</li>)}
+              {data.uncategorizedReviewItems.map((row) => <li className="space-y-1.5 border-b border-line py-2" key={row.txId}>
+                <p className="wrap-anywhere">{row.date} · {row.memo || "Thiếu nội dung"} · {vnd(row.amountVnd)}</p>
+                <select aria-label={`Xếp nhóm khoản chi ${row.memo || row.date}`} value="" disabled={review.pending} className={`${inputClass} w-full`}
+                  onChange={async (event) => {
+                    const result = await review.submit(row.txId, event.target.value);
+                    if (result) cash.setData(result);
+                  }}>
+                  <option value="" disabled>Chọn nhóm để xác nhận</option>
+                  <option value="EXPENSE_FIXED">Chi cố định</option><option value="EXPENSE_DINING">Ăn uống</option>
+                  <option value="EXPENSE_SHOPPING">Mua sắm</option><option value="EXPENSE_OTHER">Chi khác</option>
+                  <option value="ONE_OFF">Chi đột xuất</option>
+                </select>
+              </li>)}
             </ul>
+            <ErrorNotice error={review.error} />
           </Card>}
-          <Button href="/app/goal/chat">Tiếp tục đặt mục tiêu</Button>
-          <Button href="/app/emergency/fund" variant="secondary">Đánh giá quỹ khẩn cấp</Button>
-          <Button href="/app/data-source" variant="secondary">Đổi nguồn hoặc sửa số nhập tay</Button>
+          {!detail && <Button href="/app/emergency/essentials" variant="secondary">Đánh giá quỹ khẩn cấp</Button>}
+          <TextLink href="/app/data-source">Đổi nguồn hoặc sửa số nhập tay</TextLink>
           <Card>
             <form className="flex flex-col gap-3" onSubmit={async (event) => {
               event.preventDefault();
               const result = await simulate.submit();
               if (result) {
+                setBudgetReduced((result.updatedCashflow.periodBudgetVnd ?? 0) < (data.periodBudgetVnd ?? 0));
                 cash.setData(result.updatedCashflow);
                 setWallet(result.newWalletBalanceVnd);
+                setTrace(result.trace);
                 setAmount("");
               }
             }}>
@@ -190,11 +331,20 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
               <label className="flex flex-col gap-1.5 text-sm font-semibold">Nội dung (tùy chọn)
                 <input className={inputClass} value={memo} onChange={(event) => setMemo(event.target.value)} />
               </label>
+              {direction === "OUTFLOW" && <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={oneOff} onChange={(event) => setOneOff(event.target.checked)} />
+                Chi một lần trong kỳ này
+              </label>}
               <ErrorNotice error={simulate.error} />
               <Button variant="secondary" type="submit" disabled={simulate.pending || !amount}>
                 {simulate.pending ? "Đang ghi giao dịch…" : "Ghi giao dịch mô phỏng"}
               </Button>
-              {wallet !== undefined && <Notice tone="success" role="status">Đã ghi giao dịch. Số dư ví {vnd(wallet)}. Hãy tính lại kế hoạch nếu khoản dư thay đổi.</Notice>}
+              {wallet !== undefined && <Notice tone="success" role="status">Đã ghi giao dịch. Số dư ví {vnd(wallet)}.</Notice>}
+              {budgetReduced && <>
+                <Notice tone="info">Ngân sách góp kỳ này đã giảm. Hãy kiểm tra mức góp kỳ này trước khi tạo phiếu.</Notice>
+                <Button href="/app/plan" size="sm" variant="secondary">Kiểm tra kế hoạch</Button>
+              </>}
+              <PlannerTraceDetails trace={trace} />
             </form>
           </Card>
         </>

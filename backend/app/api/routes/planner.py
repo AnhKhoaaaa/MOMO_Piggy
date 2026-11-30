@@ -8,14 +8,22 @@ from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
+    CashflowCategoryPage,
+    CashflowCategoryReviewUpdate,
+    CashflowReportCategory,
+    CashflowScheduleUpdate,
     CashflowSetupResponse,
+    Direction,
     ExecutionDraft,
+    OneOffExpenseUpdate,
+    PersonaReference,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
     PlannerChatResponse,
     PlannerStateResponse,
+    PlannerTrace,
     PlanPreviewResponse,
     ReadyPlanResponse,
     SimulatedTxResponse,
@@ -29,6 +37,7 @@ from app.services.auth_policy_service import (
     AuthPolicyResponse,
     evaluate_auth_policy,
 )
+from app.services.cashflow_categorizer import categorize_transactions
 from app.services.cashflow_service import CashflowService
 from app.services.emergency_fund_service import (
     EmergencyFundAssessRequest,
@@ -41,6 +50,8 @@ from app.services.grounding_validator import explain_plan_basis, solver_explanat
 from app.services.ledger_service import lock_session
 from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
+from app.services.persona_seed import PERSONAS
+from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.roadmap_service import (
     RoadmapRequest,
@@ -67,6 +78,17 @@ router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
+@router.get("/personas", response_model=list[PersonaReference])
+def list_personas() -> list[PersonaReference]:
+    return [
+        PersonaReference(
+            persona_id=persona_id, name=name, monthly_income_vnd=income,
+            fixed_expense_vnd=fixed, initial_emergency_fund_vnd=emergency,
+        )
+        for persona_id, (name, income, fixed, _, emergency) in PERSONAS.items()
+    ]
+
+
 @router.post(
     "/sessions/{session_id}/cashflow/analyze", response_model=CashflowSetupResponse
 )
@@ -74,7 +96,7 @@ def analyze_cashflow(
     session_id: str, payload: CashflowAnalyzeRequest, db: DatabaseSession
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
-    result = CashflowService(db).configure(session_id, payload)
+    result = CashflowService(db, categorizer=categorize_transactions).configure(session_id, payload)
     db.commit()
     return result
 
@@ -93,9 +115,31 @@ def revoke_cashflow_consent(session_id: str, db: DatabaseSession) -> CashflowSet
 def refresh_cashflow(session_id: str, db: DatabaseSession) -> CashflowAnalyzeResponse:
     """Recalculate from the persisted source without reseeding or changing consent."""
     lock_session(db, session_id)
-    result = CashflowService(db).analyze(session_id)
+    result = CashflowService(db, categorizer=categorize_transactions).analyze(session_id)
     db.commit()
     return result
+
+
+@router.put("/sessions/{session_id}/cashflow/schedule", response_model=CashflowAnalyzeResponse)
+def update_cashflow_schedule(
+    session_id: str, payload: CashflowScheduleUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).update_schedule(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.get(
+    "/sessions/{session_id}/cashflow/categories/{direction}/{category}",
+    response_model=CashflowCategoryPage,
+)
+def get_cashflow_category_transactions(
+    session_id: str, direction: Direction, category: CashflowReportCategory, db: DatabaseSession,
+    offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> CashflowCategoryPage:
+    return CashflowService(db).category_transactions(
+        session_id, direction, category, offset=offset, limit=limit,
+    )
 
 
 @router.post(
@@ -118,6 +162,24 @@ def import_cashflow_csv(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.put("/sessions/{session_id}/cashflow/one-off", response_model=CashflowAnalyzeResponse)
+def update_cashflow_one_off(
+    session_id: str, payload: OneOffExpenseUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).update_one_off(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.put("/sessions/{session_id}/cashflow/review", response_model=CashflowAnalyzeResponse)
+def resolve_cashflow_review_item(
+    session_id: str, payload: CashflowCategoryReviewUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).resolve_review_item(session_id, payload)
+    db.commit()
+    return result
 
 
 def get_agent(db: DatabaseSession) -> AgentOrchestrator:
@@ -165,9 +227,13 @@ async def generate_plan(
 
 
 @router.get("/sessions/{session_id}/state", response_model=PlannerStateResponse)
-def get_planner_state(session_id: str, db: DatabaseSession) -> PlannerStateResponse:
+def get_planner_state(
+    session_id: str, db: DatabaseSession, include_withdrawal_capacity: bool = False,
+) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
-    return ExecutionService(db).state(session_id)
+    return ExecutionService(db).state(
+        session_id, include_withdrawal_capacity=include_withdrawal_capacity,
+    )
 
 
 @router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
@@ -224,11 +290,18 @@ def simulate_sandbox_transaction(
     session_id: str, payload: SimulateTransactionRequest, db: DatabaseSession
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
-    result = SandboxService(db).simulate_transaction(session_id, payload)
+    result = SandboxService(db, categorizer=categorize_transactions).simulate_transaction(session_id, payload)
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. Tính lại kế hoạch để xem phương án phù hợp.",
+        trace=PlannerTrace(
+            tools_used=["simulate_sandbox_transaction", "analyze_cashflow_and_leaks"],
+            policy_version=load_policy().version, transaction_ids=[result.transaction_id],
+        ),
+        agent_alert=(
+            f"Ngân sách góp kỳ này là {result.updated_cashflow.period_budget_vnd:,} VND. "
+            f"Khoản dư dự kiến dài hạn là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng."
+        ),
     )
 
 
@@ -238,12 +311,7 @@ def solve_structured_plan(
 ) -> PlanGenerateResponse:
     """Independent Core entry point; the natural-language route remains Dev B's scope."""
     cashflow = CashflowService(db).analyze(session_id)
-    suitability_cap = get_session_suitability_cap(db, session_id)
-    capped_risk = (
-        min(payload.risk_level, suitability_cap)
-        if suitability_cap is not None
-        else payload.risk_level
-    )
+    capped_risk = min(payload.risk_level, get_session_suitability_cap(db, session_id))
     simulation, contributions = PortfolioSolver().solve_with_details(
         cashflow,
         payload.goals,
