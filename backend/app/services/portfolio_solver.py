@@ -217,28 +217,44 @@ class PortfolioSolver:
         ]:
             split[p] += 1
         pool = 0
+        popped_drawdowns: list[float] = []
         for p in list(split):
             if split[p] < self.policy.products[p].min_order_vnd:
+                popped_drawdowns.append(abs(self.policy.products[p].max_drawdown_12m))
                 pool += split.pop(p)
         if pool:
-            fallback = ProductId.TUI_THAN_TAI
-            if (
-                pool + split.get(fallback, 0)
-                >= self.policy.products[fallback].min_order_vnd
-            ):
-                split[fallback] = split.get(fallback, 0) + pool
+            max_popped_dd = max(popped_drawdowns)
+            same_or_lower_risk = [
+                p
+                for p in split
+                if abs(self.policy.products[p].max_drawdown_12m) <= max_popped_dd
+            ]
+            if same_or_lower_risk:
+                best = max(
+                    same_or_lower_risk,
+                    key=lambda p: (self.policy.products[p].annual_return, p.value),
+                )
+                split[best] += pool
             else:
-                eligible = [
-                    p
-                    for p in split
-                    if self.policy.products[p].group
-                    in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
-                ]
-                if eligible:
-                    p = min(
-                        eligible, key=lambda p: self.policy.products[p].annual_return
-                    )
-                    split[p] += pool
+                fallback = ProductId.TUI_THAN_TAI
+                if (
+                    pool + split.get(fallback, 0)
+                    >= self.policy.products[fallback].min_order_vnd
+                ):
+                    split[fallback] = split.get(fallback, 0) + pool
+                else:
+                    eligible = [
+                        p
+                        for p in split
+                        if self.policy.products[p].group
+                        in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
+                    ]
+                    if eligible:
+                        p = max(
+                            eligible,
+                            key=lambda p: (self.policy.products[p].annual_return, p.value),
+                        )
+                        split[p] += pool
         return {p: n for p, n in split.items() if n > 0}
 
     def _required(self, goal: SolverGoal, weights: dict[ProductId, float]) -> int:

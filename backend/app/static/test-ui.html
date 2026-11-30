@@ -39,7 +39,7 @@
 <div class="metrics" id="suitabilityInfo"></div></details>
 <label><input type="checkbox" id="skipEf"> Tạm chưa trích quỹ khẩn cấp kỳ đầu (vẫn giữ trần rủi ro an toàn)</label>
 <label for="budget">Mức dự định góp thử nghiệm: <output id="budgetValue">0 VND</output></label><input id="budget" type="range" min="0" max="0" step="10000" value="0">
-<button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><button type="button" class="secondary" id="roadmapBtn">Xem lộ trình 3 pha (BR-07/11)</button><div class="metrics" id="plan"></div><div class="metrics" id="roadmapInfo"></div></section>
+<button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><button type="button" class="secondary" id="roadmapBtn">Xem lộ trình 3 pha (BR-07/11)</button><button type="button" class="secondary" id="optimizeBtn">Tối ưu lãi &amp; Kiểm chứng LP</button><div class="metrics" id="plan"></div><div class="metrics" id="roadmapInfo"></div><div class="metrics" id="optimizerInfo"></div></section>
 <section class="panel wide">
 <h2>Yêu cầu bằng tiếng Việt</h2>
 <label for="agentText">Mục tiêu hoặc thay đổi bạn muốn thử</label>
@@ -130,6 +130,7 @@ function resetSessionState(noteText) {
   if ($('efInfo')) $('efInfo').textContent = '';
   if ($('efBar')) $('efBar').innerHTML = '';
   if ($('roadmapInfo')) $('roadmapInfo').textContent = '';
+  if ($('optimizerInfo')) $('optimizerInfo').textContent = '';
   $('budget').max = '0'; $('budget').value = '0'; $('budgetValue').textContent = money(0);
   notify(noteText);
 }
@@ -386,6 +387,31 @@ action('roadmapBtn', async () => {
   }
   for (const note of data.edge_case_notes) lines.push('  → ' + note);
   $('roadmapInfo').textContent = lines.join('\n');
+});
+action('optimizeBtn', async () => {
+  const list = goals();
+  const data = await api('/plan/optimize', {
+    goal: list[0],
+    risk_level: Number($('risk').value),
+    skip_emergency_fund: $('skipEf').checked,
+    monthly_budget_override_vnd: Number($('budget').value) || undefined,
+    include_glide_path: true,
+  });
+  const m = data.metrics, c = data.certificate;
+  const optS = data.strategies.find(s => s.strategy === 'optimized');
+  const lines = [
+    'TỐI ƯU LÃI SUẤT KIỂM CHỨNG TOÁN HỌC (' + optS.annual_return_pct + '%/năm · Drawdown tối đa ' + optS.max_drawdown_12m_pct + '%)',
+    'Chứng chỉ kiểm chứng: ' + c.summary,
+    'Phân bổ tối ưu (' + money(data.monthly_planned_vnd) + '/tháng):',
+    ...data.optimized_allocations.map(a => '• ' + a.name + ': ' + (a.weight * 100).toFixed(0) + '% (' + money(a.monthly_vnd) + ')'),
+    '6 chỉ số Benchmark:',
+    '• Vượt trội tiền mặt: +' + money(m.wealth_uplift_vs_cash_vnd) + ' | Vượt tiết kiệm: +' + money(m.wealth_uplift_vs_savings_vnd) + ' | Vượt bảng tĩnh: +' + money(m.wealth_uplift_vs_static_vnd),
+    '• Pareto Efficiency: ' + (m.is_pareto_efficient ? '100% (0 phương án trội hơn)' : 'FAIL') + ' | LP Gap: ' + m.optimality_gap_bps.toFixed(2) + ' bps',
+    '• Calmar Ratio: ' + (m.calmar_ratio ?? 'N/A (An toàn 0% drawdown)') + ' | Hiệu suất tận dụng vốn: ' + (m.capital_utilization_ratio * 100).toFixed(1) + '%',
+    '• Tiết kiệm thời gian so với giữ tiền mặt: ' + m.months_saved_vs_cash + ' tháng | Độ phủ kịch bản xấu: ' + (m.pessimistic_coverage_ratio * 100).toFixed(1) + '%',
+    '• Giá trị ròng ước tính (sau thuế bán CCQ giả định 0,1% nếu chưa hạ cánh): ' + money(optS.net_projected_value_vnd),
+  ];
+  $('optimizerInfo').textContent = lines.join('\n');
 });
 action('confirm', async () => {
   if (!canConfirmDraft()) throw Error('Chưa có bản nháp góp tiền chờ xác nhận cho kế hoạch hiện tại.');

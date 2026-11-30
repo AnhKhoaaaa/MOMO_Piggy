@@ -50,6 +50,11 @@ from app.services.suitability_service import (
     SuitabilityResponse,
     assess_suitability,
 )
+from app.services.yield_optimizer import (
+    OptimizePlanRequest,
+    OptimizePlanResponse,
+    optimize_goal_plan,
+)
 
 router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -251,3 +256,12 @@ def generate_three_phase_roadmap(
 def evaluate_transaction_auth(payload: AuthPolicyRequest) -> AuthPolicyResponse:
     """Evaluate BR-15 NHNN TT 50/2024 & TT 77/2025 authentication tier."""
     return evaluate_auth_policy(payload)
+
+
+@router.post("/sessions/{session_id}/plan/optimize", response_model=OptimizePlanResponse)
+def optimize_session_plan(
+    session_id: str, payload: OptimizePlanRequest, db: DatabaseSession
+) -> OptimizePlanResponse:
+    """Run verifiable LP yield optimizer & 6-metric benchmark against static policy."""
+    cashflow = CashflowService(db).analyze(session_id)
+    return optimize_goal_plan(cashflow, payload)
