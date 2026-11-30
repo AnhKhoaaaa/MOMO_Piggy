@@ -102,6 +102,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
     setSave(false);
     setResult(response);
     chat.reload();
+    suitability.reload();
   }
 
   return (
@@ -117,6 +118,17 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
           <div className="flex flex-col gap-3 p-4">
             {chat.error && <RequestStatus loading={chat.loading} error={chat.error} retry={chat.reload} />}
             {chat.data?.messages.length === 0 && <AiBubble>Bạn muốn dành bao nhiêu tiền, cho mục tiêu gì và trong bao lâu?</AiBubble>}
+            <details className="rounded-card bg-white p-3 text-sm">
+              <summary className="cursor-pointer font-semibold">Công cụ lập kế hoạch</summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {["Đánh giá khẩu vị rủi ro", "Tính quỹ khẩn cấp", "Xem lộ trình 3 pha", "Tối ưu danh mục", "Kiểm tra yêu cầu xác thực"].map((tool) => (
+                  <Button key={tool} size="sm" variant="secondary" className="w-auto px-3" onClick={() => {
+                    setText(tool);
+                    messageInput.current?.focus();
+                  }}>{tool}</Button>
+                ))}
+              </div>
+            </details>
             <div className="flex flex-col gap-3" aria-live="polite">
               {chat.data?.messages.map((message, index) => message.role === "USER"
                 ? <UserBubble key={index}>{message.content}</UserBubble>
@@ -162,7 +174,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
               <RiskInput value={riskLevel} cap={cap} onChange={setRisk} />
               <label className="flex items-start gap-2 py-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
-                Lưu kế hoạch nếu đủ dữ liệu
+                Lưu kế hoạch hoặc đánh giá
               </label>
             </div>
             <RequestStatus loading={suitability.loading} error={suitability.error} retry={suitability.reload} />

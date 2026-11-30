@@ -16,6 +16,7 @@ from app.schemas.planner import (
     ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
+from app.services.core_chat_service import run_core_chat
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
@@ -330,6 +331,13 @@ class AgentOrchestrator:
         )
         query = request.raw_text.casefold()
         refusal = _keyword_refusal(normalize_vi_financial_text(request.raw_text))
+        if not refusal and isinstance(cashflow_db, Session):
+            core_reply = await run_core_chat(
+                cashflow_db, self.gateway, self.cashflow, session_id, request, memory, apply_changes,
+            )
+            if core_reply is not None:
+                answer, tools = core_reply
+                return self._save_turn(session_id, request, memory, answer, tools=tools)
         if not refusal:
             answer = prospectus_answer(request.raw_text)
             if answer is not None:
