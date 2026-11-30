@@ -22,12 +22,27 @@ from app.schemas.planner import (
     SimulateTransactionRequest,
 )
 from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
-from app.services.llm_gateway import LLMGatewayError
+from app.services.auth_policy_service import (
+    AuthPolicyRequest,
+    AuthPolicyResponse,
+    evaluate_auth_policy,
+)
 from app.services.cashflow_service import CashflowService
+from app.services.emergency_fund_service import (
+    EmergencyFundAssessRequest,
+    EmergencyFundAssessResponse,
+    assess_emergency_fund,
+)
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import explain_plan_basis, solver_explanation
+from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.roadmap_service import (
+    RoadmapRequest,
+    RoadmapResponse,
+    build_roadmap,
+)
 from app.services.sandbox_adapter import parse_cashflow_csv
 from app.services.sandbox_service import SandboxService
 from app.services.suitability_service import (
@@ -213,3 +228,26 @@ def solve_structured_plan(
 def assess_user_suitability(payload: SuitabilityRequest) -> SuitabilityResponse:
     """Evaluate BR-12 3-question Suitability + hard vetoes + horizon capacity cap."""
     return assess_suitability(payload)
+
+
+@router.post("/emergency-fund/assess", response_model=EmergencyFundAssessResponse)
+def assess_ef_multiplier(
+    payload: EmergencyFundAssessRequest,
+) -> EmergencyFundAssessResponse:
+    """Evaluate BR-05 & BR-06 CFP emergency fund multiplier and idle-wallet sweep."""
+    return assess_emergency_fund(payload)
+
+
+@router.post("/sessions/{session_id}/plan/roadmap", response_model=RoadmapResponse)
+def generate_three_phase_roadmap(
+    session_id: str, payload: RoadmapRequest, db: DatabaseSession
+) -> RoadmapResponse:
+    """Build BR-07 & BR-11 3-phase waterfall roadmap (EF fill -> growth -> glide path)."""
+    cashflow = CashflowService(db).analyze(session_id)
+    return build_roadmap(cashflow, payload)
+
+
+@router.post("/auth-policy/evaluate", response_model=AuthPolicyResponse)
+def evaluate_transaction_auth(payload: AuthPolicyRequest) -> AuthPolicyResponse:
+    """Evaluate BR-15 NHNN TT 50/2024 & TT 77/2025 authentication tier."""
+    return evaluate_auth_policy(payload)

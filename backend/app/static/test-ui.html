@@ -17,6 +17,14 @@
 <label for="fixed">Chi phí cố định (VND/tháng)</label><input id="fixed" type="number" min="0" step="1" value="5500000">
 <label for="variable">Chi tiêu sinh hoạt trung bình (VND/tháng)</label><input id="variable" type="number" min="0" step="1" value="5500000"></div>
 <button id="analyze">Phân tích thu chi</button><div class="metrics" id="cashflow"></div>
+<details id="efBox"><summary>Tính hệ số Quỹ khẩn cấp CFP® (BR-05 / BR-06)</summary>
+<label for="efEssential">Chi tiêu thiết yếu / tháng (VND)</label><input id="efEssential" type="number" min="1" step="1" value="5500000">
+<label for="efIncomeType">Cấu trúc nguồn thu</label><select id="efIncomeType"><option value="dual">2 nguồn thu độc lập (+0)</option><option value="single" selected>1 nguồn lương ổn định (+1,5T)</option><option value="variable">Freelance / Hoa hồng (+3T)</option></select>
+<label for="efJob">Độ khó tìm việc thay thế</label><select id="efJob"><option value="0">Dễ · 1–2 tháng (+0)</option><option value="1" selected>Trung bình · 3–4 tháng (+1T)</option><option value="2">Khó · 4–6 tháng (+2T)</option><option value="3">Rất khó · &gt;6 tháng (+3T)</option></select>
+<label for="efOblig">Nghĩa vụ cố định &amp; Hậu thuẫn</label><select id="efOblig"><option value="low">Độc thân, có gia đình hỗ trợ (+0)</option><option value="medium" selected>Tự lập thuê nhà / nợ nhẹ (+0,5T)</option><option value="high">Có người phụ thuộc / nợ lớn (+3T)</option></select>
+<button type="button" class="secondary" id="assessEf">Tính Quỹ khẩn cấp CFP®</button>
+<div id="efBar" style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:#ece6ef;margin:8px 0"></div>
+<div class="metrics" id="efInfo"></div></details>
 <details><summary>Nhập sao kê CSV (4 cột)</summary><p class="legend">Định dạng: date,direction,amount_vnd,memo · INFLOW hoặc OUTFLOW. Sao kê chỉ dùng để ước tính dòng tiền, không tự cộng vào số dư khả dụng của ví.</p><label for="csv">Nội dung CSV</label><textarea id="csv" rows="4" placeholder="date,direction,amount_vnd,memo"></textarea><button id="importCsv">Phân tích CSV</button></details></section>
 <section class="panel"><h2>2. Mục tiêu và mức tiết kiệm</h2><div id="goals"></div><button class="secondary" id="addGoal">Thêm mục tiêu</button>
 <div class="row"><div><label for="risk">Mức độ chấp nhận rủi ro</label><select id="risk"><option value="1">1 · Rất thận trọng</option><option value="2" selected>2 · Thận trọng</option><option value="3">3 · Cân bằng</option><option value="4">4 · Tăng trưởng</option><option value="5">5 · Mạo hiểm</option></select></div></div>
@@ -31,7 +39,7 @@
 <div class="metrics" id="suitabilityInfo"></div></details>
 <label><input type="checkbox" id="skipEf"> Tạm chưa trích quỹ khẩn cấp kỳ đầu (vẫn giữ trần rủi ro an toàn)</label>
 <label for="budget">Mức dự định góp thử nghiệm: <output id="budgetValue">0 VND</output></label><input id="budget" type="range" min="0" max="0" step="10000" value="0">
-<button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><div class="metrics" id="plan"></div></section>
+<button id="preview">Xem thử</button><button id="solve">Lưu kế hoạch</button><button type="button" class="secondary" id="roadmapBtn">Xem lộ trình 3 pha (BR-07/11)</button><div class="metrics" id="plan"></div><div class="metrics" id="roadmapInfo"></div></section>
 <section class="panel wide">
 <h2>Yêu cầu bằng tiếng Việt</h2>
 <label for="agentText">Mục tiêu hoặc thay đổi bạn muốn thử</label>
@@ -119,6 +127,9 @@ function resetSessionState(noteText) {
   $('wallet').textContent = 'Phiên mới. Hãy bấm “Phân tích thu chi” để bắt đầu.';
   $('cashflow').textContent = ''; $('plan').textContent = ''; $('trace').textContent = '';
   if ($('agentReply')) $('agentReply').textContent = '';
+  if ($('efInfo')) $('efInfo').textContent = '';
+  if ($('efBar')) $('efBar').innerHTML = '';
+  if ($('roadmapInfo')) $('roadmapInfo').textContent = '';
   $('budget').max = '0'; $('budget').value = '0'; $('budgetValue').textContent = money(0);
   notify(noteText);
 }
@@ -324,8 +335,57 @@ action('draft', async () => {
   if (active?.status !== 'DRAFT') throw Error('Hãy lưu kế hoạch trước khi tạo bản nháp góp tiền.');
   draft = await api('/plan/' + active.plan_id + '/execution-draft', {});
   localStorage.setItem('piggy-core-draft:' + session, JSON.stringify(draft));
+  let authLine = '';
+  try {
+    const authRes = await fetch('/api/v1/planner/auth-policy/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount_vnd: draft.total_vnd, destination_type: 'FUND_PURCHASE' }),
+    });
+    if (authRes.ok) {
+      const auth = await authRes.json();
+      authLine = '\nXác thực dự kiến (TT 50/2024): ' + auth.tier_label + ' (' + auth.methods.join(' + ') + ')';
+    }
+  } catch {}
   $('draftInfo').textContent = 'Phiếu chờ xác nhận (chỉ kỳ đầu): ' + money(draft.total_vnd) + '\n'
-    + draft.transfers.map(transfer => (PRODUCT_NAMES[transfer.product_id] || transfer.product_id) + ': ' + money(transfer.amount_vnd)).join('\n');
+    + draft.transfers.map(transfer => (PRODUCT_NAMES[transfer.product_id] || transfer.product_id) + ': ' + money(transfer.amount_vnd)).join('\n')
+    + authLine;
+});
+action('assessEf', async () => {
+  const r = await fetch('/api/v1/planner/emergency-fund/assess', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      essential_monthly_vnd: number('efEssential'),
+      income_structure: $('efIncomeType').value,
+      job_search_buffer: Number($('efJob').value),
+      obligations: $('efOblig').value,
+      wallet_idle_vnd: 5000000,
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+  const colors = { base_floor: '#2563eb', income_structure: '#16a34a', job_search_buffer: '#ca8a04', obligations: '#9333ea' };
+  $('efBar').innerHTML = data.segments.map(s => '<div title="' + esc(s.label + ': ' + s.months + 'T') + '" style="width:' + (s.months / 12 * 100).toFixed(1) + '%;background:' + (colors[s.key] || '#a50064') + '"></div>').join('');
+  $('efInfo').textContent = 'Hệ số khuyến nghị: ' + data.target_multiplier + ' tháng (' + data.risk_tier_label + ') → Mục tiêu ' + money(data.target_vnd)
+    + '\n' + data.kpi_message
+    + (data.suggested_wallet_transfer_vnd ? '\nGợi ý chuyển 1 lần từ phần nhàn rỗi ví (BR-06): ' + money(data.suggested_wallet_transfer_vnd) : '')
+    + (data.cash_drag_warning ? '\nCảnh báo: ' + data.cash_drag_message : '');
+});
+action('roadmapBtn', async () => {
+  const list = goals();
+  const data = await api('/plan/roadmap', {
+    goal: list[0],
+    risk_level: Number($('risk').value),
+    monthly_budget_override_vnd: undefined,
+    skip_emergency_fund: $('skipEf').checked,
+  });
+  const lines = ['Lộ trình 3 pha cho «' + list[0].title + '» · Dự kiến cuối kỳ: ' + money(data.projected_goal_value_vnd) + (data.shortfall_vnd ? ' (hụt ' + money(data.shortfall_vnd) + ')' : ' (Đạt mục tiêu)')];
+  for (const p of data.phases) {
+    lines.push('• ' + p.name + ' (Tháng ' + p.start_month + '–' + p.end_month + '): ' + money(p.monthly_contribution_vnd) + '/tháng · Lãi tham chiếu ' + p.annual_rate_pct + '%/năm');
+  }
+  for (const note of data.edge_case_notes) lines.push('  → ' + note);
+  $('roadmapInfo').textContent = lines.join('\n');
 });
 action('confirm', async () => {
   if (!canConfirmDraft()) throw Error('Chưa có bản nháp góp tiền chờ xác nhận cho kế hoạch hiện tại.');
