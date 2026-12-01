@@ -46,7 +46,7 @@ export function ScreenBody({ children, className }: { children: React.ReactNode;
 }
 
 /** Header màn luồng Piggy: nút quay lại · tiêu đề + bước · nút Hỏi Piggy */
-export function ScreenHeader({ title, subtitle, back, askHref = "/app/qa" }: { title: string; subtitle?: string; back?: string; askHref?: string | null }) {
+export function ScreenHeader({ title, subtitle, back, askHref = "/app/plan" }: { title: string; subtitle?: string; back?: string; askHref?: string | null }) {
   return (
     <header className="z-20 flex shrink-0 items-center gap-1.5 border-b border-line bg-white px-3 pt-[max(52px,env(safe-area-inset-top))] pb-2.5">
       {back ? (

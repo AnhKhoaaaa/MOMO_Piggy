@@ -1,42 +1,50 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { plannerSession, resetPlannerSession } from "@/core/api/planner";
 import { useApi } from "@/core/useApi";
-import { LiveEmergencyFundScreen, LiveEssentialsScreen, LiveRiskQuiz, LiveRiskResult } from "./AssessmentScreens";
 import { LiveCashflowDetail, LiveCashflowScreen, LiveConsentScreen, PlannerHome, SourceScreen } from "./CashflowScreens";
 import { LiveDebitScreen, LiveDebitShortage } from "./DebitScreen";
-import { LiveChatScreen, LiveGoalForm, LivePlanScreen, LiveShortfallScreen } from "./PlanScreens";
+import { LiveChatScreen, LivePlanScreen } from "./PlanScreens";
 import { PlannerScreen, RequestStatus } from "./shared";
 
-const screens = {
-  "/app/consent": LiveConsentScreen,
-  "/app/cash-flow": LiveCashflowScreen,
-  "/app/cash-flow/detail": LiveCashflowDetail,
-  "/app/emergency/fund": LiveEmergencyFundScreen,
-  "/app/emergency/essentials": LiveEssentialsScreen,
-  "/app/risk/quiz": LiveRiskQuiz,
-  "/app/risk/result": LiveRiskResult,
-  "/app/goal/chat": LiveChatScreen,
-  "/app/goal/form": LiveGoalForm,
-  "/app/plan": LivePlanScreen,
-  "/app/plan/shortfall": LiveShortfallScreen,
-  "/app/plan/preview": LivePlanScreen,
-  "/app/debit": LiveDebitScreen,
-  "/app/debit/shortage": LiveDebitShortage,
-  "/app/qa": LiveChatScreen,
-};
+function RedirectTo({ to }: { to: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(to);
+  }, [router, to]);
+  return <PlannerScreen title="Piggy"><RequestStatus loading error={undefined} retry={() => {}} /></PlannerScreen>;
+}
 
-export type PlannerPath = keyof typeof screens | "/app" | "/app/data-source";
+export type PlannerPath =
+  | "/app"
+  | "/app/consent"
+  | "/app/data-source"
+  | "/app/cash-flow"
+  | "/app/cash-flow/detail"
+  | "/app/emergency/fund"
+  | "/app/emergency/essentials"
+  | "/app/risk/quiz"
+  | "/app/risk/result"
+  | "/app/goal/chat"
+  | "/app/goal/form"
+  | "/app/plan"
+  | "/app/plan/shortfall"
+  | "/app/plan/preview"
+  | "/app/debit"
+  | "/app/debit/shortage"
+  | "/app/qa";
 
 export function PlannerFlow({ path }: { path: PlannerPath }) {
   const session = useApi(async () => plannerSession());
   const router = useRouter();
   if (!session.data) return <PlannerScreen title="Piggy"><RequestStatus loading={session.loading} error={session.error} retry={session.reload} /></PlannerScreen>;
+
   if (path === "/app") {
     return <PlannerHome key={session.data} sessionId={session.data} newSession={() => {
       session.setData(resetPlannerSession());
-      router.push("/app/data-source");
+      router.push("/app/consent");
     }} />;
   }
   if (path === "/app/data-source") {
@@ -44,6 +52,16 @@ export function PlannerFlow({ path }: { path: PlannerPath }) {
       session.setData(resetPlannerSession(id));
     }} />;
   }
-  const View = screens[path];
-  return <View key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/consent") return <LiveConsentScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/cash-flow") return <LiveCashflowScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/cash-flow/detail") return <LiveCashflowDetail key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/goal/chat") return <LiveChatScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/plan") return <LivePlanScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/debit") return <LiveDebitScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/debit/shortage") return <LiveDebitShortage key={session.data + path} sessionId={session.data} />;
+
+  if (path === "/app/emergency/fund" || path === "/app/emergency/essentials") {
+    return <RedirectTo to="/app/cash-flow" />;
+  }
+  return <RedirectTo to="/app/plan" />;
 }

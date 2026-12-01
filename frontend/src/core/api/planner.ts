@@ -1,7 +1,19 @@
 import { ApiError, request } from "./client";
 
-export const plannerMode = process.env.NEXT_PUBLIC_API_MODE !== "mock";
-export const defaultUnassessedRiskCap = 2;
+export const plannerMode = true;
+export const defaultUnassessedRiskCap = 5;
+
+export const FUND_PRODUCT_IDS = new Set([
+  "QUY_TRAI_PHIEU",
+  "QUY_CAN_BANG",
+  "QUY_CO_PHIEU",
+]);
+
+export function isFundProduct(productId: string) {
+  return FUND_PRODUCT_IDS.has(productId);
+}
+
+export const FUND_PARTNER_BADGE = "Mô phỏng · Đối tác UBCKNN cấp phép";
 
 export const personas = [
   { id: "minh_anh", name: "Minh Anh" },
@@ -13,9 +25,9 @@ export const productNames: Record<string, string> = {
   TUI_THAN_TAI: "Túi Thần Tài (Hợp tác kinh doanh Finsight · Không BHTG)",
   TIET_KIEM_NGAN: "Tiết kiệm trực tuyến 1–3 tháng",
   TIET_KIEM_6M: "Tiết kiệm 6–12 tháng",
-  QUY_TRAI_PHIEU: "Nhóm quỹ trái phiếu mở",
-  QUY_CAN_BANG: "Nhóm quỹ cân bằng mở",
-  QUY_CO_PHIEU: "Nhóm quỹ cổ phiếu mở",
+  QUY_TRAI_PHIEU: "Nhóm quỹ trái phiếu mở (Mô phỏng)",
+  QUY_CAN_BANG: "Nhóm quỹ cân bằng mở (Mô phỏng)",
+  QUY_CO_PHIEU: "Nhóm quỹ cổ phiếu mở (Mô phỏng)",
 };
 
 interface ManualCashflow {
@@ -87,6 +99,30 @@ export type Tradeoff =
   | { type: "ADJUST_GOALS"; adjustments: GoalAdjustment[]; monthlyVnd: number }
   | { type: "CUT_LEAKS"; cutVnd: number; monthlyVnd: number };
 
+export interface GoalBucketAllocation {
+  productId: string;
+  productName: string;
+  monthlyVnd: number;
+}
+
+export interface GoalAllocationBreakdown {
+  goalId: string;
+  title: string;
+  requiredMonthlyVnd: number;
+  plannedMonthlyVnd: number;
+  expectedCompletionMonth: number | null;
+  buckets: GoalBucketAllocation[];
+}
+
+export interface TradeoffExplanationItem {
+  optionIndex: number;
+  optionType: string;
+  title: string;
+  summary: string;
+  pros: string[];
+  cons: string[];
+}
+
 export interface Simulation {
   effectiveRiskLevel: number;
   riskCapReason: string | null;
@@ -100,9 +136,19 @@ export interface Simulation {
     options: Tradeoff[];
     suggestedSpendingCuts?: { category: string; amountVnd: number }[];
   };
-  allocationsByProduct: { productId: string; name: string; monthlyVnd: number; ratio: number }[];
+  allocationsByProduct: {
+    productId: string;
+    name: string;
+    monthlyVnd: number;
+    ratio: number;
+    annualReturn?: number;
+    maxDrawdown12m?: number;
+    liquidityDays?: number;
+  }[];
   projectionSeries: { month: number; principalVnd: number; expectedVnd: number; pessimisticVnd: number }[];
   goalProjections?: { goalId: string; title: string; targetAmountVnd: number; horizonMonths: number; expectedCompletionMonth: number | null }[];
+  goalAllocations?: GoalAllocationBreakdown[];
+  tradeoffExplanations?: TradeoffExplanationItem[];
   trace?: PlannerTrace | null;
   cashflowInputs?: Pick<Cashflow, "incomeStableVnd" | "expenseFixedVnd" | "expenseVarAvgVnd" | "safeSurplusVnd" | "emergencyFund" | "leaks"> | null;
   skipEmergencyFund?: boolean;
@@ -274,6 +320,50 @@ export interface WithdrawalCapacity {
   bills: { name: string; dueDate: string; amountVnd: number }[];
 }
 
+export interface GoalBucketBalance {
+  productId: string;
+  productName: string;
+  balanceVnd: number;
+}
+
+export interface GoalProgressItem {
+  goalId: string;
+  title: string;
+  targetAmountVnd: number;
+  existingSavingsVnd: number;
+  contributedVnd: number;
+  totalFundedVnd: number;
+  progressRatio: number;
+  horizonMonths: number;
+  expectedCompletionMonth: number | null;
+  plannedMonthlyVnd: number;
+  buckets: GoalBucketBalance[];
+}
+
+export interface BucketGoalShare {
+  goalId: string;
+  title: string;
+  balanceVnd: number;
+}
+
+export interface BucketGoalBreakdown {
+  productId: string;
+  name: string;
+  totalBalanceVnd: number;
+  isFundGroup: boolean;
+  partnerHandoffNote: string | null;
+  goalShares: BucketGoalShare[];
+}
+
+export interface AdvancePeriodResponse {
+  currentPeriod: number;
+  simulatedMonth: string;
+  creditedVnd: number;
+  newWalletBalanceVnd: number;
+  newPlanId: string;
+  newPlanVersion: number;
+}
+
 export interface PlannerState {
   walletBalanceVnd: number;
   withdrawalCapacity: WithdrawalCapacity | null;
@@ -283,6 +373,11 @@ export interface PlannerState {
   cashflowPersonaId: string | null;
   hasWalletActivity: boolean;
   aiCategorizationGranted: boolean;
+  currentPeriod?: number;
+  executedPeriods?: number;
+  simulatedMonth?: string | null;
+  goalProgress?: GoalProgressItem[];
+  bucketBreakdowns?: BucketGoalBreakdown[];
   activePlan: {
     planId: string;
     version: number;
@@ -314,6 +409,16 @@ export interface Clarification {
   budgetRange: { low: Quote; high: Quote } | null;
 }
 
+export interface InstallmentChange {
+  goalId: string;
+  title: string;
+  previousVnd: number;
+  proposedVnd: number;
+  isProtected?: boolean;
+  deltaVnd?: number;
+  impactNote?: string;
+}
+
 export interface InstallmentProposal {
   proposalId: string;
   planId: string;
@@ -323,7 +428,9 @@ export interface InstallmentProposal {
   previousTotalVnd: number;
   proposedTotalVnd: number;
   availableNowVnd: number;
-  changes: { goalId: string; title: string; previousVnd: number; proposedVnd: number }[];
+  shockAmountVnd?: number;
+  impactSummary?: string;
+  changes: InstallmentChange[];
 }
 
 export type PlanningResult =
@@ -458,5 +565,10 @@ export function plannerApi(sessionId: string) {
     execute: (draft: Draft) => request<Receipt>("POST", base + plan(draft.planId) + "/execute", {
       body: { draftId: draft.draftId, confirm: true },
     }),
+    advancePeriod: () => request<AdvancePeriodResponse>("POST", base + "/sandbox/advance-period"),
+    applyShockV2: (proposalId?: string) =>
+      request<PlanningResult>("POST", base + "/plan/apply-shock-v2", {
+        body: { proposalId: proposalId ?? null },
+      }),
   };
 }

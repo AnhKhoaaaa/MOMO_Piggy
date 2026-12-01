@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { CoverPage } from "@/screens/brand/BrandPages";
-
-export const metadata: Metadata = { title: "Brand guideline" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <CoverPage />;
+  redirect("/app/intro");
 }

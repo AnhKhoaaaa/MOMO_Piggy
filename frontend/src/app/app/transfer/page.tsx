@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { TransferWarningScreen } from "@/screens/flow/TransferWarningScreen";
-
-export const metadata: Metadata = { title: "Cảnh báo lừa đảo" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <TransferWarningScreen />;
+  redirect("/app");
 }

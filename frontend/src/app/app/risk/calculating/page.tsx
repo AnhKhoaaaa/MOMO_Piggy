@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { CalculatingScreen } from "@/screens/flow/CalculatingScreen";
-
-export const metadata: Metadata = { title: "Piggy đang tính toán" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <CalculatingScreen />;
+  redirect("/app/plan");
 }
