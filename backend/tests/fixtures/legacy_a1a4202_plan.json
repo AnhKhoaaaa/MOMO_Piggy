@@ -1,0 +1,426 @@
+{
+  "effective_risk_level": 2,
+  "risk_cap_reason": null,
+  "total_monthly_required_vnd": 0,
+  "safe_surplus_vnd": 7000000,
+  "budget_vnd": 0,
+  "planned_monthly_vnd": 0,
+  "feasibility": {
+    "status": "FEASIBLE",
+    "gap_vnd": 0,
+    "options": []
+  },
+  "allocations_by_product": [],
+  "projection_series": [
+    {
+      "month": 0,
+      "principal_vnd": 9400000,
+      "expected_vnd": 9400000,
+      "pessimistic_vnd": 9400000
+    },
+    {
+      "month": 1,
+      "principal_vnd": 9400000,
+      "expected_vnd": 9457231,
+      "pessimistic_vnd": 9442776
+    },
+    {
+      "month": 2,
+      "principal_vnd": 18800000,
+      "expected_vnd": 18914812,
+      "pessimistic_vnd": 18856990
+    },
+    {
+      "month": 3,
+      "principal_vnd": 28200000,
+      "expected_vnd": 28429975,
+      "pessimistic_vnd": 28299609
+    },
+    {
+      "month": 4,
+      "principal_vnd": 37600000,
+      "expected_vnd": 38003071,
+      "pessimistic_vnd": 37770713
+    },
+    {
+      "month": 5,
+      "principal_vnd": 47000000,
+      "expected_vnd": 47634454,
+      "pessimistic_vnd": 47270386
+    },
+    {
+      "month": 6,
+      "principal_vnd": 56400000,
+      "expected_vnd": 57324478,
+      "pessimistic_vnd": 56798708
+    },
+    {
+      "month": 7,
+      "principal_vnd": 65800000,
+      "expected_vnd": 67073502,
+      "pessimistic_vnd": 66355761
+    },
+    {
+      "month": 8,
+      "principal_vnd": 75200000,
+      "expected_vnd": 76881883,
+      "pessimistic_vnd": 75941627
+    },
+    {
+      "month": 9,
+      "principal_vnd": 84600000,
+      "expected_vnd": 86749986,
+      "pessimistic_vnd": 85556387
+    },
+    {
+      "month": 10,
+      "principal_vnd": 94000000,
+      "expected_vnd": 96678172,
+      "pessimistic_vnd": 95200122
+    },
+    {
+      "month": 11,
+      "principal_vnd": 103400000,
+      "expected_vnd": 106666808,
+      "pessimistic_vnd": 104872914
+    },
+    {
+      "month": 12,
+      "principal_vnd": 112800000,
+      "expected_vnd": 116716263,
+      "pessimistic_vnd": 114574844
+    },
+    {
+      "month": 13,
+      "principal_vnd": 122200000,
+      "expected_vnd": 126826908,
+      "pessimistic_vnd": 124499909
+    },
+    {
+      "month": 14,
+      "principal_vnd": 127800000,
+      "expected_vnd": 132898294,
+      "pessimistic_vnd": 130425583
+    },
+    {
+      "month": 15,
+      "principal_vnd": 133400000,
+      "expected_vnd": 139007526,
+      "pessimistic_vnd": 136388193
+    },
+    {
+      "month": 16,
+      "principal_vnd": 139000000,
+      "expected_vnd": 145154839,
+      "pessimistic_vnd": 142387970
+    },
+    {
+      "month": 17,
+      "principal_vnd": 144600000,
+      "expected_vnd": 151340470,
+      "pessimistic_vnd": 148425145
+    },
+    {
+      "month": 18,
+      "principal_vnd": 150200000,
+      "expected_vnd": 157564658,
+      "pessimistic_vnd": 154499953
+    },
+    {
+      "month": 19,
+      "principal_vnd": 155800000,
+      "expected_vnd": 163827643,
+      "pessimistic_vnd": 160612627
+    },
+    {
+      "month": 20,
+      "principal_vnd": 161400000,
+      "expected_vnd": 170129668,
+      "pessimistic_vnd": 166763403
+    },
+    {
+      "month": 21,
+      "principal_vnd": 167000000,
+      "expected_vnd": 176470975,
+      "pessimistic_vnd": 172952519
+    },
+    {
+      "month": 22,
+      "principal_vnd": 172600000,
+      "expected_vnd": 182851810,
+      "pessimistic_vnd": 179180213
+    },
+    {
+      "month": 23,
+      "principal_vnd": 178200000,
+      "expected_vnd": 189272418,
+      "pessimistic_vnd": 185446727
+    },
+    {
+      "month": 24,
+      "principal_vnd": 183800000,
+      "expected_vnd": 195733049,
+      "pessimistic_vnd": 191752303
+    },
+    {
+      "month": 25,
+      "principal_vnd": 189400000,
+      "expected_vnd": 202233950,
+      "pessimistic_vnd": 198097183
+    },
+    {
+      "month": 26,
+      "principal_vnd": 195000000,
+      "expected_vnd": 208775374,
+      "pessimistic_vnd": 204481612
+    },
+    {
+      "month": 27,
+      "principal_vnd": 200600000,
+      "expected_vnd": 215357573,
+      "pessimistic_vnd": 210905838
+    },
+    {
+      "month": 28,
+      "principal_vnd": 206200000,
+      "expected_vnd": 221980801,
+      "pessimistic_vnd": 217370109
+    },
+    {
+      "month": 29,
+      "principal_vnd": 211800000,
+      "expected_vnd": 228645314,
+      "pessimistic_vnd": 223874673
+    },
+    {
+      "month": 30,
+      "principal_vnd": 217400000,
+      "expected_vnd": 235351368,
+      "pessimistic_vnd": 230419783
+    },
+    {
+      "month": 31,
+      "principal_vnd": 223000000,
+      "expected_vnd": 242099224,
+      "pessimistic_vnd": 237005690
+    },
+    {
+      "month": 32,
+      "principal_vnd": 228600000,
+      "expected_vnd": 248889142,
+      "pessimistic_vnd": 243632649
+    },
+    {
+      "month": 33,
+      "principal_vnd": 234200000,
+      "expected_vnd": 255721383,
+      "pessimistic_vnd": 250300917
+    },
+    {
+      "month": 34,
+      "principal_vnd": 239800000,
+      "expected_vnd": 262596212,
+      "pessimistic_vnd": 257010750
+    },
+    {
+      "month": 35,
+      "principal_vnd": 245400000,
+      "expected_vnd": 269513894,
+      "pessimistic_vnd": 263762408
+    },
+    {
+      "month": 36,
+      "principal_vnd": 251000000,
+      "expected_vnd": 276474696,
+      "pessimistic_vnd": 270556151
+    },
+    {
+      "month": 37,
+      "principal_vnd": 256600000,
+      "expected_vnd": 283478888,
+      "pessimistic_vnd": 277392241
+    },
+    {
+      "month": 38,
+      "principal_vnd": 262200000,
+      "expected_vnd": 290526738,
+      "pessimistic_vnd": 284270944
+    },
+    {
+      "month": 39,
+      "principal_vnd": 267800000,
+      "expected_vnd": 297618521,
+      "pessimistic_vnd": 291192523
+    },
+    {
+      "month": 40,
+      "principal_vnd": 273400000,
+      "expected_vnd": 304754508,
+      "pessimistic_vnd": 298157247
+    },
+    {
+      "month": 41,
+      "principal_vnd": 279000000,
+      "expected_vnd": 311934977,
+      "pessimistic_vnd": 305165385
+    },
+    {
+      "month": 42,
+      "principal_vnd": 284600000,
+      "expected_vnd": 319160204,
+      "pessimistic_vnd": 312217207
+    },
+    {
+      "month": 43,
+      "principal_vnd": 290200000,
+      "expected_vnd": 326430469,
+      "pessimistic_vnd": 319312984
+    },
+    {
+      "month": 44,
+      "principal_vnd": 295800000,
+      "expected_vnd": 333746051,
+      "pessimistic_vnd": 326452993
+    },
+    {
+      "month": 45,
+      "principal_vnd": 301400000,
+      "expected_vnd": 341107234,
+      "pessimistic_vnd": 333637507
+    },
+    {
+      "month": 46,
+      "principal_vnd": 307000000,
+      "expected_vnd": 348514301,
+      "pessimistic_vnd": 340866805
+    },
+    {
+      "month": 47,
+      "principal_vnd": 312600000,
+      "expected_vnd": 355967539,
+      "pessimistic_vnd": 348141165
+    },
+    {
+      "month": 48,
+      "principal_vnd": 318200000,
+      "expected_vnd": 363467236,
+      "pessimistic_vnd": 355460869
+    },
+    {
+      "month": 49,
+      "principal_vnd": 323800000,
+      "expected_vnd": 371013681,
+      "pessimistic_vnd": 362826199
+    },
+    {
+      "month": 50,
+      "principal_vnd": 329400000,
+      "expected_vnd": 378607165,
+      "pessimistic_vnd": 370237440
+    },
+    {
+      "month": 51,
+      "principal_vnd": 335000000,
+      "expected_vnd": 386247982,
+      "pessimistic_vnd": 377694877
+    },
+    {
+      "month": 52,
+      "principal_vnd": 340600000,
+      "expected_vnd": 393936427,
+      "pessimistic_vnd": 385198799
+    },
+    {
+      "month": 53,
+      "principal_vnd": 346200000,
+      "expected_vnd": 401672796,
+      "pessimistic_vnd": 392749496
+    },
+    {
+      "month": 54,
+      "principal_vnd": 351800000,
+      "expected_vnd": 409457389,
+      "pessimistic_vnd": 400347259
+    },
+    {
+      "month": 55,
+      "principal_vnd": 357400000,
+      "expected_vnd": 417290505,
+      "pessimistic_vnd": 407992380
+    },
+    {
+      "month": 56,
+      "principal_vnd": 363000000,
+      "expected_vnd": 425172449,
+      "pessimistic_vnd": 415685157
+    },
+    {
+      "month": 57,
+      "principal_vnd": 368600000,
+      "expected_vnd": 433103523,
+      "pessimistic_vnd": 423425885
+    },
+    {
+      "month": 58,
+      "principal_vnd": 374200000,
+      "expected_vnd": 441084033,
+      "pessimistic_vnd": 431214864
+    },
+    {
+      "month": 59,
+      "principal_vnd": 379800000,
+      "expected_vnd": 449114290,
+      "pessimistic_vnd": 439052394
+    },
+    {
+      "month": 60,
+      "principal_vnd": 385400000,
+      "expected_vnd": 457194601,
+      "pessimistic_vnd": 446938778
+    }
+  ],
+  "calculation_context": {
+    "income_stable_vnd": 26000000,
+    "expense_fixed_vnd": 9000000,
+    "expense_var_avg_vnd": 7000000,
+    "emergency_target_vnd": 27000000,
+    "emergency_current_vnd": 45000000,
+    "policy_version": "2026.11.v3",
+    "calculation_date": "2026-12-01",
+    "source_kind": "HISTORY",
+    "regular_safe_surplus_vnd": 10000000,
+    "one_off_expense_vnd": 3000000,
+    "hypothetical_expense_vnd": 0,
+    "one_off_transaction_ids": [
+      "1855f3a6-084a-4099-a532-472fadd3195e"
+    ]
+  },
+  "funded_principal_by_goal": {
+    "4f539ac1363a4c55b31070278b12f148": 3800000,
+    "8ad54eb5a0134cfd8b6cba1779556fb4": 5600000
+  },
+  "funding_schedule": {
+    "current_month": "2026-12-01",
+    "subsequent_budget_vnd": 9400000,
+    "subsequent_planned_vnd": 9400000,
+    "goals": [
+      {
+        "goal_id": "4f539ac1363a4c55b31070278b12f148",
+        "current_vnd": 0,
+        "subsequent_monthly_vnd": 3800000,
+        "horizon_months": 13,
+        "target_vnd": 50000000,
+        "expected_at_deadline_vnd": 51203369
+      },
+      {
+        "goal_id": "8ad54eb5a0134cfd8b6cba1779556fb4",
+        "current_vnd": 0,
+        "subsequent_monthly_vnd": 5600000,
+        "horizon_months": 60,
+        "target_vnd": 400000000,
+        "expected_at_deadline_vnd": 405991232
+      }
+    ],
+    "assumption": "Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."
+  }
+}

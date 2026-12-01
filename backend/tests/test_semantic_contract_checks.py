@@ -41,6 +41,30 @@ def configure(client, sid, plan=True):
     return base
 
 
+@pytest.mark.parametrize("mode,expected_field", [("continue", "q3_experience"), ("new", "q1_loss_reaction")])
+def test_questionnaire_after_qa_resumes_only_on_semantic_continuation(api_client, db, verified_gateway, mode, expected_field):
+    from app.services.sandbox_adapter import get_planning_config
+    gateway, _ = verified_gateway
+    base = configure(api_client, "questionnaire-qa", False)
+    gateway.generate_structured.side_effect = [
+        SemanticDecision(action="assess_risk", arguments={"tool": "assess_risk", "q1_loss_reaction": "HOLD_PLAN"}), accepted(),
+        SemanticDecision(action="explain_planning_terms", terms=["emergency_fund"]),
+        SemanticDecision(action="assess_risk", conversation_mode=mode,
+            arguments={"tool": "assess_risk", "q2_return_volatility": "RETURN_6_8_LOSS_5"}), accepted(),
+    ]
+    first = send(api_client, base, "Nếu lỗ, tôi giữ kế hoạch.")
+    qa = send(api_client, base, "Quỹ khẩn cấp là gì?", first["clarification_id"])
+    assert qa["status"] == "PRODUCT_QA" and "dự phòng" in qa["ai_explanation"]
+    resumed = send(api_client, base, "Quay lại bảng hỏi, tôi chọn lãi 6–8%, có thể âm 5%.")
+    assert resumed["status"] == "NEEDS_CLARIFICATION"
+    stored = get_planning_config(db, "questionnaire-qa")["core_chat_pending"]
+    assert stored["field"] == expected_field
+    assert stored["input"]["q1_loss_reaction"] == (3 if mode == "continue" else None)
+    packet = json.loads(gateway.generate_structured.call_args_list[3].kwargs["prompt"])
+    assert packet["context"]["suspended_core_question"]["input"]["q1_loss_reaction"] == 3
+    assert api_client.get(base + "/suitability").json() is None
+
+
 def send(client,base,text,clarification=None):
     response=client.post(base+"/plan/generate",json={"raw_text":text,"preview":True,"clarification_id":clarification})
     assert response.status_code==200,response.text

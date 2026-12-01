@@ -168,3 +168,31 @@ Cashflow dùng ngày Việt Nam UTC+7. Timestamp ledger lưu UTC.
 Downgrade `0004` giữ tài khoản, giao dịch và audit. Bước này xóa draft, biên
 nhận, bản mô phỏng đã lưu và số góp theo mục tiêu. Sao lưu nếu cần giữ khả
 năng retry và phục hồi tiến độ cho kế hoạch cũ.
+
+## AI và trạng thái preview
+
+Khi semantic routing bật, LangGraph quản lý nhiệm vụ tạo/chỉnh preview theo phiên.
+`LLM_PREVIEW_TASK_GRAPH_ENABLED` mặc định `true`; đặt `false` để dùng lại luồng cũ.
+Task lưu trong cấu hình PLANNING cùng giao dịch SQL của lượt chat, độc lập với 10
+tin nhắn gần nhất. Không cần migration mới. Đây là lưu ở ranh giới lượt HTTP,
+không phải native checkpointer khôi phục từng node của LangGraph.
+
+AI chọn hành động và trích xuất dữ liệu theo schema Pydantic. Backend kiểm chứng
+bằng chứng, ID/phiên bản và quyền; Core tiếp tục sở hữu phép tính và ghi giao dịch.
+Hỏi kiến thức dùng danh mục nội dung có nguồn trong `planning_knowledge.py`;
+nguồn giáo dục chung không thay tài liệu sản phẩm hay quy định pháp lý địa phương.
+LangGraph không cấp quyền tự lưu hoặc chuyển tiền.
+
+Kiểm thử bằng `pytest -q`. Chạy bộ hội thoại model thật trên DB mô phỏng độc lập:
+
+```bash
+PYTHONPATH=. python scripts/audit_ai_release.py FRESH_OUTPUT/shard_0 0/3
+PYTHONPATH=. python scripts/audit_ai_release.py FRESH_OUTPUT/shard_1 1/3
+PYTHONPATH=. python scripts/audit_ai_release.py FRESH_OUTPUT/shard_2 2/3
+PYTHONPATH=. python scripts/summarize_ai_release.py FRESH_OUTPUT FRESH_EVIDENCE
+```
+
+Các lệnh gọi provider đang cấu hình và có chi phí tương ứng. Chỉ dùng thư mục mới
+để giữ nguyên kết quả cũ. Đánh giá tiền/hạn thực sự truyền vào Core, câu trả lời và
+nguồn, cùng việc kế hoạch/ví/sổ có đổi ngoài yêu cầu hay không. Xem
+[kết quả và phần còn cần Core](../docs/ai_release_2026-12-02/REPORT.md).

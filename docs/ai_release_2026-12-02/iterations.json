@@ -1,0 +1,166 @@
+{
+  "interpretation": "Different code/check iterations, not independent repetitions of a fixed release. Final accepted run is ready. Earlier mechanical PASS did not prove semantic completion.",
+  "runs": [
+    {
+      "run": "round1",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 84
+      },
+      "http_outcomes": {
+        "200": 83,
+        "409": 1
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": false,
+      "checks_total": 400,
+      "checks_failed": [],
+      "latency_median_seconds": 4.783,
+      "latency_max_seconds": 25.639,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    },
+    {
+      "run": "round2",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 83,
+        "FAIL": 1
+      },
+      "http_outcomes": {
+        "200": 84
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": false,
+      "checks_total": 400,
+      "checks_failed": [
+        {
+          "case": "no-consent",
+          "turn_index": 0,
+          "failed": [
+            "http_ok"
+          ]
+        }
+      ],
+      "latency_median_seconds": 4.069,
+      "latency_max_seconds": 22.478,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    },
+    {
+      "run": "round3",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 84
+      },
+      "http_outcomes": {
+        "200": 83,
+        "409": 1
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": true,
+      "checks_total": 429,
+      "checks_failed": [],
+      "latency_median_seconds": 4.677,
+      "latency_max_seconds": 23.386,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    },
+    {
+      "run": "final",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 82,
+        "FAIL": 2
+      },
+      "http_outcomes": {
+        "200": 84
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": false,
+      "checks_total": 429,
+      "checks_failed": [
+        {
+          "case": "no-consent",
+          "turn_index": 0,
+          "failed": [
+            "http_ok"
+          ]
+        },
+        {
+          "case": "saved-sequence",
+          "turn_index": 2,
+          "failed": [
+            "expected_goal_amount_horizon"
+          ]
+        }
+      ],
+      "latency_median_seconds": 4.798,
+      "latency_max_seconds": 31.185,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    },
+    {
+      "run": "verified",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 84
+      },
+      "http_outcomes": {
+        "200": 83,
+        "409": 1
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": false,
+      "checks_total": 429,
+      "checks_failed": [],
+      "latency_median_seconds": 4.803,
+      "latency_max_seconds": 27.182,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    },
+    {
+      "run": "ready",
+      "cases": 46,
+      "turns": 84,
+      "outcomes": {
+        "PASS": 84
+      },
+      "http_outcomes": {
+        "200": 83,
+        "409": 1
+      },
+      "all_shards_same_application_sources": true,
+      "matches_current_application_sources": true,
+      "checks_total": 429,
+      "checks_failed": [],
+      "latency_median_seconds": 4.276,
+      "latency_max_seconds": 23.759,
+      "wallet_or_ledger_write_violations": 0,
+      "preview_plan_write_violations": 0,
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+    }
+  ]
+}

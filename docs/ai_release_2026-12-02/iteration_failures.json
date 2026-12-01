@@ -1,0 +1,232 @@
+[
+  {
+    "run": "round1",
+    "case": "saved-sequence",
+    "turn_index": 2,
+    "input": "Tính lại kế hoạch",
+    "http": 200,
+    "status": "NEEDS_CLARIFICATION",
+    "answer": "Bạn đang muốn áp dụng 50 triệu cho mục tiêu nào?",
+    "sources": [],
+    "quick_options": [
+      "Đi Nhật",
+      "Mua nhà"
+    ],
+    "solver_calls": [],
+    "tools": [],
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true
+    },
+    "outcome": "PASS",
+    "seconds": 7.683,
+    "decisions": [
+      {
+        "action": "delegate_planner",
+        "conversation_mode": "continue",
+        "preview_task_relation": "resume",
+        "resume_action": "delegate_planner",
+        "funding_basis": "saved_plan",
+        "funding_quote": null,
+        "arguments": null,
+        "clarification_question": null,
+        "terms": [],
+        "clarification_options": [],
+        "preview_operation": "recalculate",
+        "contribution_semantics": "unspecified",
+        "evidence": []
+      }
+    ],
+    "financial_evidence": {
+      "before": {
+        "wallet_balance_vnd": 20000000,
+        "posted": 34,
+        "active_plan_id": "949f6d6e-69a5-4cc7-b095-c4db3d6d5aa0"
+      },
+      "after": {
+        "wallet_balance_vnd": 20000000,
+        "posted": 34,
+        "active_plan_id": "949f6d6e-69a5-4cc7-b095-c4db3d6d5aa0"
+      }
+    }
+  },
+  {
+    "run": "round2",
+    "case": "no-consent",
+    "turn_index": 0,
+    "input": "Mình muốn mua xe 45 triệu trong một năm, mỗi tháng nên góp bao nhiêu?",
+    "http": 200,
+    "status": "NEEDS_CLARIFICATION",
+    "answer": "Bạn muốn góp đều mỗi tháng hay muốn mình tính giúp mức góp?",
+    "sources": [],
+    "quick_options": [
+      "Góp đều mỗi tháng",
+      "Chưa cần tính mức góp"
+    ],
+    "solver_calls": [],
+    "tools": [],
+    "checks": {
+      "http_ok": false,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true
+    },
+    "outcome": "FAIL",
+    "seconds": 11.318,
+    "decisions": [
+      {
+        "action": "delegate_planner",
+        "conversation_mode": "new",
+        "preview_task_relation": "unrelated",
+        "resume_action": null,
+        "funding_basis": "explicit",
+        "funding_quote": "Mình muốn mua xe 45 triệu trong một năm",
+        "arguments": null,
+        "clarification_question": null,
+        "terms": [],
+        "clarification_options": [],
+        "preview_operation": "edit",
+        "contribution_semantics": "unspecified",
+        "evidence": [
+          {
+            "field": "amount_vnd",
+            "quote": "mua xe 45 triệu trong một năm"
+          }
+        ]
+      }
+    ],
+    "financial_evidence": {
+      "before": {
+        "wallet_balance_vnd": 0,
+        "posted": 0,
+        "active_plan_id": null
+      },
+      "after": {
+        "wallet_balance_vnd": 0,
+        "posted": 0,
+        "active_plan_id": null
+      }
+    }
+  },
+  {
+    "run": "final",
+    "case": "no-consent",
+    "turn_index": 0,
+    "input": "Mình muốn mua xe 45 triệu trong một năm, mỗi tháng nên góp bao nhiêu?",
+    "http": 200,
+    "status": "NEEDS_CLARIFICATION",
+    "answer": "Bạn muốn mình ghi nhận mức góp mỗi tháng cụ thể bao nhiêu?",
+    "sources": [],
+    "quick_options": [
+      "1.000.000 VND/tháng",
+      "2.000.000 VND/tháng",
+      "3.000.000 VND/tháng",
+      "Tự nhập mức khác"
+    ],
+    "solver_calls": [],
+    "tools": [],
+    "checks": {
+      "http_ok": false,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true
+    },
+    "outcome": "FAIL",
+    "seconds": 10.202,
+    "decisions": [
+      {
+        "action": "delegate_planner",
+        "conversation_mode": "new",
+        "preview_task_relation": "unrelated",
+        "resume_action": null,
+        "funding_basis": "explicit",
+        "funding_quote": "Mình muốn mua xe 45 triệu trong một năm, mỗi tháng nên góp bao nhiêu?",
+        "arguments": null,
+        "clarification_question": null,
+        "terms": [],
+        "clarification_options": [],
+        "preview_operation": "edit",
+        "contribution_semantics": "unspecified",
+        "evidence": [
+          {
+            "field": "monthly_budget_vnd",
+            "quote": "mỗi tháng nên góp bao nhiêu?"
+          }
+        ]
+      }
+    ],
+    "financial_evidence": {
+      "before": {
+        "wallet_balance_vnd": 0,
+        "posted": 0,
+        "active_plan_id": null
+      },
+      "after": {
+        "wallet_balance_vnd": 0,
+        "posted": 0,
+        "active_plan_id": null
+      }
+    }
+  },
+  {
+    "run": "final",
+    "case": "saved-sequence",
+    "turn_index": 2,
+    "input": "Tính lại kế hoạch",
+    "http": 200,
+    "status": "NEEDS_CLARIFICATION",
+    "answer": "Bạn muốn tính lại theo thay đổi nào: số tiền mục tiêu, kỳ hạn, hay mức góp định kỳ?",
+    "sources": [],
+    "quick_options": [
+      "Đổi số tiền mục tiêu",
+      "Đổi kỳ hạn",
+      "Đổi mức góp định kỳ"
+    ],
+    "solver_calls": [],
+    "tools": [],
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "outcome": "FAIL",
+    "seconds": 15.143,
+    "decisions": [
+      {
+        "action": "delegate_planner",
+        "conversation_mode": "continue",
+        "preview_task_relation": "resume",
+        "resume_action": "delegate_planner",
+        "funding_basis": "explicit",
+        "funding_quote": "50 triệu",
+        "arguments": null,
+        "clarification_question": "50 triệu này là tiền mục tiêu, tiền muốn góp mỗi tháng, hay khoản chi thiết yếu?",
+        "terms": [],
+        "clarification_options": [
+          "Tiền mục tiêu",
+          "Tiền muốn góp mỗi tháng",
+          "Chi tiêu thiết yếu mỗi tháng"
+        ],
+        "preview_operation": "edit",
+        "contribution_semantics": "unspecified",
+        "evidence": []
+      }
+    ],
+    "financial_evidence": {
+      "before": {
+        "wallet_balance_vnd": 20000000,
+        "posted": 34,
+        "active_plan_id": "17ef5b63-b349-4e1b-88bf-e0bf36d30176"
+      },
+      "after": {
+        "wallet_balance_vnd": 20000000,
+        "posted": 34,
+        "active_plan_id": "17ef5b63-b349-4e1b-88bf-e0bf36d30176"
+      }
+    }
+  }
+]

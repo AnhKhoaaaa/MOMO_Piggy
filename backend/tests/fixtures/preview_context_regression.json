@@ -1,0 +1,41 @@
+[
+  {
+    "id": "preview-edit-bounded", "setup": "preview",
+    "user_need": "Sửa preview liên tiếp và giữ tiền, hạn của mục tiêu còn lại",
+    "turns": [
+      {"text": "Trong bản xem thử, đổi hạn đi Nhật thành 4 tháng, giữ nguyên số tiền và mục tiêu mua nhà.", "goals": [[50000000,4],[400000000,60]]},
+      {"text": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.", "goals": [[50000000,5],[400000000,60]]}
+    ]
+  },
+  {
+    "id": "task-replacement", "setup": "base",
+    "user_need": "Mục tiêu mới không kế thừa giá 45 triệu của nhiệm vụ bỏ đi",
+    "turns": [
+      {"text": "Mình muốn mua xe 45 triệu", "expected_status": ["NEEDS_CLARIFICATION"]},
+      {"text": "Bỏ mục tiêu mua xe. Mình muốn mua laptop sau 6 tháng, ngân sách chưa chốt.", "expected_status": ["NEEDS_CLARIFICATION"]},
+      {"text": "Mình chọn 25 triệu cho laptop.", "goals": [[25000000,6]]}
+    ]
+  },
+  {
+    "id": "task-cancel", "setup": "base",
+    "user_need": "Hủy nhiệm vụ đang chờ, không mang dữ liệu sang mục tiêu mới",
+    "turns": [
+      {"text": "Mình muốn mua xe 45 triệu", "expected_status": ["NEEDS_CLARIFICATION"]},
+      {"text": "Hủy yêu cầu mua xe đang hỏi dở.", "expected_status": ["PRODUCT_QA"]},
+      {"text": "Lập mục tiêu mua laptop 25 triệu trong 6 tháng.", "goals": [[25000000,6]]}
+    ]
+  },
+  {
+    "id": "preview-after-interleave", "setup": "preview",
+    "user_need": "Bản preview đã đủ dữ liệu vẫn chỉnh được khi đã ra khỏi cửa sổ chat",
+    "turns": [
+      {"text": "PMT là gì?"},
+      {"text": "Drawdown nghĩa là gì?"},
+      {"text": "Glide path nghĩa là gì?"},
+      {"text": "Pareto nghĩa là gì?"},
+      {"text": "LP nghĩa là gì?"},
+      {"text": "Vì sao cần hiểu drawdown?"},
+      {"text": "Quay lại bản xem thử đi Nhật, đổi thời hạn thành 4 tháng và giữ nguyên mục tiêu mua nhà.", "goals": [[50000000,4],[400000000,60]]}
+    ]
+  }
+]
