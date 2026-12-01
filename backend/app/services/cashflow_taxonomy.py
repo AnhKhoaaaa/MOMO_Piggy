@@ -1,6 +1,7 @@
 """External Vietnamese banking taxonomy, recurring memo fingerprinting, and PII redaction."""
 
 import re
+import unicodedata
 from functools import lru_cache
 from os import environ
 from pathlib import Path
@@ -9,7 +10,15 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.planner import CashflowCategory
-from app.services.cashflow_schedule import normalize
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
+    return " ".join(
+        re.sub(
+            r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c))
+        ).split()
+    )
 
 
 class ClassificationRule(BaseModel):

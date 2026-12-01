@@ -203,7 +203,7 @@ outflow_rules:
   - category: "EXPENSE_SHOPPING"
     pattern: '\b(shopee|tiktok|lazada|tiki|shopping|quan ao|mua sam)\b'
   - category: "EXPENSE_DINING"
-    pattern: '\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|coffee|com trua|an uong|an toi|an sang|nha hang|food|com|pho|bun|banh mi)\b'
+    pattern: '\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|coffee|com trua|com toi|com sang|com chieu|com van phong|com tam|com ga|com suon|com binh dan|an com|quan com|tiem com|an uong|an toi|an sang|nha hang|food|pho|bun|banh mi)\b'
   - category: "EXPENSE_OTHER"
     pattern: '\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b'
 
