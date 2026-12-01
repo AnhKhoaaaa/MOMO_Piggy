@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
 
@@ -10,6 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.schemas.planner import (
     AdjustGoalsOption,
     CashflowAnalyzeResponse,
+    CashflowCalculationContext,
     CutLeaksOption,
     ExtendHorizonOption,
     FeasibilityResult,
@@ -35,6 +37,7 @@ from app.schemas.planner import (
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import require_vnd
 from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.sandbox_adapter import planning_date
 from app.services.suitability_service import capacity_cap_for_horizon
 
 MAX_MONTHS = 1200
@@ -42,6 +45,37 @@ HORIZON_BANDS = ((1, 11), (12, 35), (36, 60), (61, MAX_MONTHS))
 EMERGENCY_GOAL_ID = "__emergency_fund__"
 ZERO = Decimal(0)
 ONE = Decimal(1)
+
+
+def cashflow_calculation_context(
+    cashflow: CashflowAnalyzeResponse,
+    *,
+    policy_version: str,
+    calculation_date: date | None = None,
+) -> CashflowCalculationContext:
+    """Persist the actual numeric inputs, independently of their net surplus."""
+    return CashflowCalculationContext(
+        income_stable_vnd=cashflow.income_stable_vnd,
+        expense_fixed_vnd=cashflow.expense_fixed_vnd,
+        expense_var_avg_vnd=cashflow.expense_var_avg_vnd,
+        emergency_target_vnd=cashflow.emergency_fund.target_vnd,
+        emergency_current_vnd=cashflow.emergency_fund.current_vnd,
+        policy_version=policy_version,
+        calculation_date=calculation_date or planning_date(),
+        source_kind=getattr(cashflow, "source_kind", None),
+        regular_safe_surplus_vnd=getattr(cashflow, "regular_safe_surplus_vnd", None),
+        one_off_expense_vnd=cashflow.one_off_expense_vnd,
+        hypothetical_expense_vnd=max(
+            0,
+            cashflow._basis.additional_expenses_vnd - cashflow.one_off_expense_vnd,
+        ) if cashflow._basis else 0,
+        one_off_transaction_ids=sorted(
+            {
+                *(item.tx_id for item in cashflow.one_off_items if item.tx_id),
+                *(row.tx_id for row in getattr(cashflow, "expense_transactions", []) if row.one_off),
+            }
+        ),
+    )
 
 
 def future_value(
@@ -589,6 +623,9 @@ class PortfolioSolver:
             goal_allocations=goal_allocations,
             trace=PlannerTrace(tools_used=["estimate_and_solve_portfolio"], policy_version=self.policy.version),
             cashflow_inputs=PlanCashflowInputs.from_cashflow(cashflow),
+            calculation_context=cashflow_calculation_context(
+                cashflow, policy_version=self.policy.version,
+            ),
             skip_emergency_fund=skip_ef,
             monthly_budget_override_vnd=budget_override_vnd,
         )

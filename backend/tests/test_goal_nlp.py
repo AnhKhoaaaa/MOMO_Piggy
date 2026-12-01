@@ -68,6 +68,7 @@ async def test_goal_extraction_uses_the_shared_model_and_normalized_input(gatewa
     assert json.loads(kwargs["prompt"]) == {
         "reference_date": "2026-11-26",
         "user_message": "Để dành 45000000 VND mua xe máy trong 12 tháng",
+        "raw_user_message": request.raw_text,
         "context": None,
     }
 

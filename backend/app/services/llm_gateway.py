@@ -42,6 +42,8 @@ class LLMSettings(BaseSettings):
         extra="ignore",
     )
 
+    llm_semantic_routing_enabled: bool = True
+    llm_semantic_narration_enabled: bool = True
     llm_provider: Provider = "openai"
     openai_api_key: SecretStr | None = None
     openai_model_name: str = "gpt-5.4-mini"

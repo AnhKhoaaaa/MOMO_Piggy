@@ -56,7 +56,7 @@ from app.services.grounding_validator import (
     solver_explanation,
 )
 from app.services.ledger_service import lock_session
-from app.services.llm_gateway import LLMGatewayError
+from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.persona_seed import PERSONAS
 from app.services.policy_loader import load_policy
@@ -201,9 +201,14 @@ def resolve_cashflow_review_item(
 
 
 def get_agent(db: DatabaseSession) -> AgentOrchestrator:
+    settings = LLMSettings()
     return AgentOrchestrator(
-        cashflow=CashflowService(db), solver=PortfolioSolver(),
-        memory=PlannerMemoryStore(db), execution=ExecutionService(db),
+        cashflow=CashflowService(db),
+        solver=PortfolioSolver(),
+        memory=PlannerMemoryStore(db),
+        execution=ExecutionService(db),
+        semantic_routing=settings.llm_semantic_routing_enabled,
+        semantic_narration=settings.llm_semantic_narration_enabled,
     )
 
 

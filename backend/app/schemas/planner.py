@@ -9,6 +9,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
+    SerializeAsAny,
     StrictBool,
     StrictInt,
     StringConstraints,
@@ -292,6 +293,23 @@ class SolverGoal(ExtractedGoal):
     horizon_months: PositiveInt
 
 
+class RecurringContribution(PlannerModel):
+    """User-selected contribution; never substitute the target or household income."""
+    amount_vnd: Vnd
+    period: Literal["DAY", "WEEK", "MONTH", "YEAR"]
+    evidence_quote: str = Field(min_length=1, max_length=1000)
+    source_text: str = ""  # Bound by the backend to the originating user turn.
+
+
+class GoalInputEvidence(PlannerModel):
+    goal_index: Annotated[StrictInt, Field(ge=0, lt=20)]
+    target_quote: str | None = None
+    target_kind: Literal["EXPLICIT", "INHERITED", "UNSPECIFIED"] = "UNSPECIFIED"
+    horizon_kind: Literal["DURATION", "END_OF_CURRENT_YEAR", "END_OF_NEXT_YEAR", "EXPLICIT_DATE", "INHERITED", "UNSPECIFIED"]
+    horizon_quote: str | None = None
+    deadline_date: date | None = None
+
+
 class GoalExtractionResult(PlannerModel):
     intent: Literal[
         "CREATE_PLAN",
@@ -302,11 +320,31 @@ class GoalExtractionResult(PlannerModel):
         "OUT_OF_SCOPE_UNRELATED",
     ]
     goals: list[ExtractedGoal] = Field(default_factory=list)
-    risk_hint: RiskLevel | None = None
+    goal_input_evidence: list[GoalInputEvidence] = Field(default_factory=list, max_length=20)
+    input_reference_date: date | None = None
+    risk_hint: RiskLevel | None = Field(
+        default=None,
+        description="Chỉ mức rủi ro 1..5 người dùng nói rõ muốn áp dụng; không suy luận từ tính cách, nghề nghiệp hay mục tiêu.",
+    )
     existing_savings_vnd: Vnd = 0  # Savings not yet assigned to a goal.
     shock_expense_vnd: Vnd = 0
+    protected_goal_ids: list[str] = Field(default_factory=list, max_length=2)
+    protection_quote: str | None = None
+    recurring_contribution: RecurringContribution | None = None
+    recurring_contribution_status: Literal["NOT_STATED", "STATED", "AMBIGUOUS"] = "NOT_STATED"
     missing_clarification: str | None = None
     quick_options: list[str] = Field(default_factory=list)
+
+
+class ReferencedGoal(ExtractedGoal):
+    goal_id: str | None = None
+    changed_fields: list[Literal[
+        "title", "target_amount_vnd", "horizon_months", "priority", "existing_savings_vnd",
+    ]] = Field(default_factory=list)
+
+
+class ContextualGoalExtraction(GoalExtractionResult):
+    goals: list[ReferencedGoal] = Field(default_factory=list)
 
 
 class ExtendHorizonOption(PlannerModel):
@@ -433,6 +471,21 @@ class SimulationBasis:
     goals: tuple[GoalFundingBasis, ...]
 
 
+class CashflowCalculationContext(PlannerModel):
+    income_stable_vnd: Vnd
+    expense_fixed_vnd: Vnd
+    expense_var_avg_vnd: Vnd
+    emergency_target_vnd: Vnd
+    emergency_current_vnd: Vnd
+    policy_version: str
+    calculation_date: date
+    source_kind: Literal["MANUAL", "HISTORY"] | None = None
+    regular_safe_surplus_vnd: Vnd | None = None
+    one_off_expense_vnd: Vnd = 0
+    hypothetical_expense_vnd: Vnd = 0
+    one_off_transaction_ids: list[Identifier] = Field(default_factory=list)
+
+
 class SimulationResult(PlannerModel):
     _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
@@ -449,6 +502,7 @@ class SimulationResult(PlannerModel):
     tradeoff_explanations: list[TradeoffExplanationItem] = Field(default_factory=list)
     trace: PlannerTrace | None = None
     cashflow_inputs: PlanCashflowInputs | None = None
+    calculation_context: CashflowCalculationContext | None = None
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
 
@@ -471,6 +525,7 @@ class SimulationResult(PlannerModel):
 class PlanGenerateRequest(PlannerModel):
     raw_text: str = Field(min_length=1)
     risk_level: RiskLevel = 3
+    risk_level_explicit: StrictBool = False
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
     clarification_id: Identifier | None = None
@@ -570,7 +625,7 @@ PlanGenerateResponse = Annotated[
 class PendingClarification(ClarificationResponse):
     _budget_lookup_attempted: bool = PrivateAttr(default=False)
     original_request: PlanGenerateRequest
-    extraction: GoalExtractionResult
+    extraction: SerializeAsAny[GoalExtractionResult | ContextualGoalExtraction]
 
 
 class PlanMemoryContext(PlannerModel):
