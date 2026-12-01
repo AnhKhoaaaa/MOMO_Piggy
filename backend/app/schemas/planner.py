@@ -131,7 +131,14 @@ class OneOffExpenseUpdate(PlannerModel):
 
 class CashflowCategoryReviewUpdate(PlannerModel):
     transaction_id: Identifier
-    category: CashflowCategory | Literal["ONE_OFF"]
+    category: CashflowCategory | Literal["ONE_OFF"] | None = None
+    amount_vnd: PositiveVnd | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> Self:
+        if self.category is None and self.amount_vnd is None:
+            raise ValueError("Provide a category or an amount")
+        return self
 
 
 class OneOffExpenseItem(PlannerModel):
@@ -834,6 +841,9 @@ class PlannerStateResponse(PlannerModel):
     has_wallet_activity: bool = False
     ai_categorization_granted: bool = False
     current_period: PositiveInt = 1
+    current_period_contributed_vnd: Vnd = 0
+    post_contribution_spending_vnd: Vnd = 0
+    period_budget_vnd: Vnd | None = None
     executed_periods: MonthIndex = 0
     simulated_month: date | None = None
     goal_progress: list[GoalProgressItem] = Field(default_factory=list)

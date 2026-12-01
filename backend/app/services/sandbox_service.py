@@ -7,6 +7,7 @@ from app.models import AuditEvent, ConsentRecord
 from app.schemas.planner import SimulatedTxResult, SimulateTransactionRequest
 from app.services.cashflow_service import BatchCategorizer, CashflowService
 from app.services.errors import DomainValidationError
+from app.services.execution_service import ExecutionService
 from app.services.ledger_service import lock_session
 from app.services.one_off_expense import is_one_off_memo
 from app.services.sandbox_adapter import SandboxAdapter, month_start
@@ -38,6 +39,10 @@ class SandboxService:
         manual = config.get("manual") is not None
         month_offset = int(config.get("simulated_month_offset", 0))
         simulated_period = int(config.get("simulated_period", 1))
+        if request.direction == "OUTFLOW" and ExecutionService(self.db).contributed_in_period(session_id, simulated_period):
+            spending = config.get("post_contribution_spending") or {}
+            previous = spending.get("total_vnd", 0) if spending.get("period") == simulated_period else 0
+            config["post_contribution_spending"] = {"period": simulated_period, "total_vnd": previous + request.amount_vnd}
         auto_one_off = request.one_off is None and is_one_off_memo(request.memo)
         if month_offset > 0:
             tx.cashflow_source = f"SANDBOX_PERIOD_{simulated_period}"

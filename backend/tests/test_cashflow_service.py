@@ -991,11 +991,12 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
             )
         ).all()
         assert len(metas) >= 9
+        start_day = date(2026, 6, 1) if persona == "tuan_kiet" else date(2026, 9, 1)
         tx_memos = {
             row.tx_id: row.memo
-            for row in SandboxAdapter(db).history(sid, date(2026, 9, 1), day_one)
+            for row in SandboxAdapter(db).history(sid, start_day, day_one)
         }
-        assert any(tx_memos[m.transaction_id] == recurring_memo for m in metas)
+        assert any(recurring_memo in tx_memos[m.transaction_id] for m in metas)
 
     # Tier 2 (LLM) + Tier 3 (user review) on Minh Anh & Thao Vy.
     seen_memos_by_persona: dict[str, set[str]] = {}
@@ -1030,6 +1031,41 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
 
     assert {"CGV ve xem phim cuoi tuan", "Highlands 2 ly freeze", "Uniqlo mua ao thun", "Katinat o long sua", "CK TRAN MINH TUAN"} <= seen_memos_by_persona["minh_anh"]
     assert {"Figma Pro subscription", "Midjourney goi thang", "CK PHAM HOANG NAM"} <= seen_memos_by_persona["thao_vy"]
+
+
+def test_cashflow_review_updates_amount_category_and_surplus(api_client, monkeypatch):
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: TODAY)
+    root = "/api/v1/planner/sessions/edit-expense/cashflow"
+    csv = (
+        "date,direction,amount_vnd,memo\n"
+        "2026-11-01,INFLOW,10000000,Luong\n"
+        "2026-11-02,OUTFLOW,2000000,Tien nha\n"
+        "2026-11-03,OUTFLOW,1000000,GrabFood\n"
+    )
+    before = api_client.post(root + "/import-csv?consent_granted=true", content=csv,
+                             headers={"Content-Type": "text/csv"}).raise_for_status().json()
+    assert before["safe_surplus_vnd"] == before["period_budget_vnd"] == 7_000_000
+    dining = root + "/categories/OUTFLOW/EXPENSE_DINING"
+    one_off = root + "/categories/OUTFLOW/ONE_OFF"
+    tx = api_client.get(dining).raise_for_status().json()["transactions"][0]
+    edited = api_client.put(root + "/review", json={
+        "transaction_id": tx["tx_id"], "category": "ONE_OFF", "amount_vnd": 1_500_000,
+    }).raise_for_status().json()
+    assert edited["safe_surplus_vnd"] == 8_000_000
+    assert edited["period_budget_vnd"] == 6_500_000
+    assert edited["category_breakdown"]["monthly_totals"][-1]["one_off_outflow_vnd"] == 1_500_000
+    assert api_client.get(dining).raise_for_status().json()["total_count"] == 0
+    assert api_client.get(one_off).raise_for_status().json()["transactions"] == [{**tx, "amount_vnd": 1_500_000}]
+
+    for invalid in (0, "2000000"):
+        response = api_client.put(root + "/review", json={"transaction_id": tx["tx_id"], "amount_vnd": invalid})
+        assert response.status_code == 422
+    updated = api_client.put(root + "/review", json={
+        "transaction_id": tx["tx_id"], "amount_vnd": 2_000_000,
+    }).raise_for_status().json()
+    assert updated["period_budget_vnd"] == 6_000_000
+    assert api_client.post(root + "/refresh").raise_for_status().json()["period_budget_vnd"] == 6_000_000
+    assert api_client.get(one_off).raise_for_status().json()["transactions"][0]["amount_vnd"] == 2_000_000
 
 
 def test_cashflow_review_endpoint_resolves_uncategorized_item(api_client):

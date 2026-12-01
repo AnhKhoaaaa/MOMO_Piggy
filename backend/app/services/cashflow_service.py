@@ -4,6 +4,7 @@ import logging
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from fractions import Fraction
 
@@ -121,6 +122,11 @@ class CashflowService:
             self.today, config.get("import_batch"),
         )
 
+    @staticmethod
+    def _with_reviewed_amounts(rows: list[ObservedTransaction], config: dict) -> list[ObservedTransaction]:
+        amounts = config.get("cashflow_reviewed_amounts", {})
+        return [replace(row, amount_vnd=amounts[row.tx_id]) if row.tx_id in amounts else row for row in rows]
+
     def category_transactions(
         self, session_id: str, direction: Direction, category: CashflowReportCategory,
         *, offset: int, limit: int,
@@ -135,6 +141,7 @@ class CashflowService:
         config = consent.configuration_json
         rows = self._statement_rows(session_id, config)
         categories = self._classify(session_id, rows, {}, persist=False)
+        rows = self._with_reviewed_amounts(rows, config)
         flags = config.get("cashflow_one_off", {})
         matching = [
             row for row in reversed(rows)
@@ -282,40 +289,45 @@ class CashflowService:
         config = dict(consent.configuration_json or {})
         if not consent.granted or config.get("manual") is not None:
             raise CashflowNotConfiguredError("Hãy chọn nguồn sao kê để xác nhận giao dịch.")
-        rows = self.adapter.history(
-            session_id, month_start(self.today, 1 - self.policy.cashflow.window_months),
-            self.today, config.get("import_batch"),
-        )
-        if not any(
-            row.tx_id == request.transaction_id and row.direction == "OUTFLOW" and not row.internal
-            for row in rows
-        ):
+        row = next((row for row in self._statement_rows(session_id, config) if row.tx_id == request.transaction_id), None)
+        if row is None or row.direction != "OUTFLOW" or row.internal:
             raise PlanVersionConflictError("Giao dịch này không còn trong sao kê đang phân tích.")
-        allowed_expenses = {
-            CashflowCategory.EXPENSE_FIXED,
-            CashflowCategory.EXPENSE_DINING,
-            CashflowCategory.EXPENSE_SHOPPING,
-            CashflowCategory.EXPENSE_OTHER,
-        }
+
+        if request.category is not None:
+            self._set_reviewed_category(session_id, request.transaction_id, request.category, config)
+        if request.amount_vnd is not None:
+            require_vnd(request.amount_vnd, positive=True)
+            amounts = dict(config.get("cashflow_reviewed_amounts", {}))
+            if request.amount_vnd == row.amount_vnd:
+                amounts.pop(row.tx_id, None)
+            else:
+                amounts[row.tx_id] = request.amount_vnd
+            config["cashflow_reviewed_amounts"] = amounts
+        consent.configuration_json = config
+        self.db.flush()
+        return self.analyze(session_id)
+
+    def _set_reviewed_category(
+        self, session_id: str, transaction_id: str, category: CashflowReportCategory, config: dict,
+    ) -> None:
         flags = dict(config.get("cashflow_one_off", {}))
-        if request.category == "ONE_OFF":
+        if category == "ONE_OFF":
             resolved_category = CashflowCategory.EXPENSE_OTHER
-            flags[request.transaction_id] = True
-        elif request.category in allowed_expenses:
-            resolved_category = request.category
-            flags[request.transaction_id] = False
+        elif category in EXPENSES and category != CashflowCategory.UNCATEGORIZED:
+            resolved_category = category
         else:
             raise DomainValidationError("Chỉ hỗ trợ xác nhận khoản chi vào nhóm chi tiêu hoặc chi một lần.")
-        consent.configuration_json = {**config, "cashflow_one_off": flags}
+        flags[transaction_id] = category == "ONE_OFF"
+        config["cashflow_one_off"] = flags
         meta = self.db.scalar(
             select(CashflowTransactionMeta).where(
                 CashflowTransactionMeta.demo_session_id == session_id,
-                CashflowTransactionMeta.transaction_id == request.transaction_id,
+                CashflowTransactionMeta.transaction_id == transaction_id,
             )
         )
         if meta is None:
             meta = CashflowTransactionMeta(
-                demo_session_id=session_id, transaction_id=request.transaction_id
+                demo_session_id=session_id, transaction_id=transaction_id
             )
             self.db.add(meta)
         meta.category = resolved_category.value
@@ -323,8 +335,6 @@ class CashflowService:
         meta.is_fixed = resolved_category == CashflowCategory.EXPENSE_FIXED
         meta.user_overridden = True
         meta.needs_review = False
-        self.db.flush()
-        return self.analyze(session_id)
 
     def analyze(
         self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
@@ -430,6 +440,7 @@ class CashflowService:
             if model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names
                 consent.configuration_json = config
+        rows = self._with_reviewed_amounts(rows, config)
         income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
         category_totals, review = defaultdict(int), []
         current_month = month_start(self.today)
