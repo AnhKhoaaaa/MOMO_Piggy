@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { plannerSession, resetPlannerSession } from "@/core/api/planner";
 import { useApi } from "@/core/useApi";
 import { LiveCashflowDetail, LiveCashflowScreen, LiveConsentScreen, PlannerHome, SourceScreen } from "./CashflowScreens";
-import { LiveDebitScreen, LiveDebitShortage } from "./DebitScreen";
-import { LiveChatScreen, LivePlanScreen } from "./PlanScreens";
+import { ExecutionDashboard } from "./ExecutionDashboard";
+import { PlanningWorkspace } from "./PlanningWorkspace";
 import { PlannerScreen, RequestStatus } from "./shared";
 
 function RedirectTo({ to }: { to: string }) {
@@ -55,10 +55,10 @@ export function PlannerFlow({ path }: { path: PlannerPath }) {
   if (path === "/app/consent") return <LiveConsentScreen key={session.data + path} sessionId={session.data} />;
   if (path === "/app/cash-flow") return <LiveCashflowScreen key={session.data + path} sessionId={session.data} />;
   if (path === "/app/cash-flow/detail") return <LiveCashflowDetail key={session.data + path} sessionId={session.data} />;
-  if (path === "/app/goal/chat") return <LiveChatScreen key={session.data + path} sessionId={session.data} />;
-  if (path === "/app/plan") return <LivePlanScreen key={session.data + path} sessionId={session.data} />;
-  if (path === "/app/debit") return <LiveDebitScreen key={session.data + path} sessionId={session.data} />;
-  if (path === "/app/debit/shortage") return <LiveDebitShortage key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/goal/chat") return <PlanningWorkspace key={session.data} sessionId={session.data} />;
+  if (path === "/app/plan") return <PlanningWorkspace key={session.data} sessionId={session.data} />;
+  if (path === "/app/debit") return <ExecutionDashboard key={session.data} sessionId={session.data} />;
+  if (path === "/app/debit/shortage") return <ExecutionDashboard key={session.data} sessionId={session.data} />;
 
   if (path === "/app/emergency/fund" || path === "/app/emergency/essentials") {
     return <RedirectTo to="/app/cash-flow" />;
