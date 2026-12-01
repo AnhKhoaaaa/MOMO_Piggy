@@ -88,11 +88,14 @@ class CashflowTransactionOverride(CashflowTransactionInput):
 class CashflowAnalyzeRequest(PlannerModel):
     persona_id: str = "minh_anh"
     consent_granted: StrictBool = False
+    ai_categorization_granted: StrictBool = False
     manual_cashflow: ManualCashflowInput | None = None
     override_transactions: list[CashflowTransactionOverride] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_cashflow_source(self) -> Self:
+        if self.ai_categorization_granted and (not self.consent_granted or self.manual_cashflow is not None):
+            raise ValueError("AI categorization requires a statement source and read consent")
         if self.override_transactions and (not self.consent_granted or self.manual_cashflow is not None):
             raise ValueError("Transaction overrides require consent and the sandbox cashflow source")
         return self
@@ -633,6 +636,7 @@ class ActivePlanState(PlannerModel):
     simulation: SimulationResult
     progress_ratio: Ratio | None = None
     goals: list[SolverGoal] = Field(default_factory=list)
+    requested_risk_level: RiskLevel | None = None
 
 
 class WithdrawalBill(PlannerModel):
@@ -657,3 +661,7 @@ class PlannerStateResponse(PlannerModel):
     buckets: list[BucketBalance] = Field(default_factory=list)
     active_plan: ActivePlanState | None = None
     withdrawal_capacity: WithdrawalCapacity | None = None
+    cashflow_source: Literal["MANUAL", "CSV", "PERSONA", "WALLET"] | None = None
+    cashflow_persona_id: str | None = None
+    has_wallet_activity: bool = False
+    ai_categorization_granted: bool = False

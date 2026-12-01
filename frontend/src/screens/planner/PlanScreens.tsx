@@ -265,7 +265,18 @@ export function LiveGoalForm({ sessionId }: SessionProps) {
   const surplus = cash.data?.safeSurplusVnd ?? 0;
   const selectedBudget = budget === undefined ? undefined : Math.min(surplus, budget);
   const missing = cash.error instanceof ApiError && [404, 409].includes(cash.error.status);
-  const solve = usePlannerAction(api.solve);
+  const solve = usePlannerAction(async (input: SolveInput) => {
+    try {
+      return await api.solve(input, false);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 409) throw error;
+      setPreview(undefined);
+      state.reload();
+      cash.reload();
+      suitability.reload();
+      throw new Error("Kế hoạch đã thay đổi. Hãy chọn Lập kế hoạch để xem lại trước khi lưu.");
+    }
+  });
   function changeGoal(id: string, patch: Partial<Omit<ReturnType<typeof blankGoal>, "id">>) {
     setPreview(undefined);
     setGoalRows((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row));
@@ -293,7 +304,7 @@ export function LiveGoalForm({ sessionId }: SessionProps) {
     <PlannerScreen title="Mục tiêu của bạn" subtitle="Nhập bằng biểu mẫu" back="/app/goal/chat"
       footer={state.data && cash.data && !cash.error && <BottomBar tone="canvas" className="pb-[max(30px,env(safe-area-inset-bottom))]">
         {preview ? <Button disabled={solve.pending} onClick={async () => {
-          if ((await solve.submit(preview.input, false))?.status === "READY") router.push("/app/plan");
+          if ((await solve.submit(preview.input))?.status === "READY") router.push("/app/plan");
         }}>{solve.pending ? "Đang lưu…" : "Lưu kế hoạch"}</Button>
           : <Button form="planner-goal-form" type="submit" disabled={state.loading || !!state.error || suitability.loading ||
             !!suitability.error || prepare.pending || solve.pending}>{prepare.pending ? "Đang tính…" : "Lập kế hoạch"}</Button>}
@@ -415,7 +426,7 @@ export function LiveShortfallScreen(props: SessionProps) {
 
 export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProps & { showShortfall?: boolean }) {
   const api = plannerApi(sessionId);
-  const state = useApi(api.state, [sessionId]);
+  const state = useApi(() => api.state(true), [sessionId]);
   const cash = useApi(api.cashflow, [sessionId]);
   const suitability = useApi(api.suitability, [sessionId]);
   const active = state.data?.activePlan;
@@ -423,15 +434,15 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
   const [skip, setSkip] = useState<boolean>();
   // Undefined inherits the saved budget. Null explicitly clears the override.
   const [budget, setBudget] = useState<number | null>();
+  const [trialCurrentPeriod, setTrialCurrentPeriod] = useState(false);
   const [whatIfGoals, setWhatIfGoals] = useState<Goal[]>();
   const [shortfallOpen, setShortfallOpen] = useState(showShortfall);
   const [selectedTradeoff, setSelectedTradeoff] = useState<number>();
-  const solve = usePlannerAction(api.solve);
   const surplus = cash.data?.safeSurplusVnd ?? 0;
   const cap = suitability.data?.willingnessLevel;
   const savedBudget = active?.simulation.monthlyBudgetOverrideVnd ?? undefined;
   const options: PlanOptions = {
-    riskLevel: Math.min(risk ?? active?.simulation.effectiveRiskLevel ?? defaultUnassessedRiskCap, cap ?? defaultUnassessedRiskCap),
+    riskLevel: Math.min(risk ?? active?.requestedRiskLevel ?? active?.simulation.effectiveRiskLevel ?? defaultUnassessedRiskCap, cap ?? defaultUnassessedRiskCap),
     skipEmergencyFund: skip ?? active?.simulation.skipEmergencyFund ?? false,
     monthlyBudgetOverrideVnd: budget === undefined ? savedBudget : budget ?? undefined,
   };
@@ -440,13 +451,27 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
     && !suitability.loading && !suitability.error;
   const currentCashflow = !cash.loading && !cash.error ? cash.data : undefined;
   const stale = !!(active && currentCashflow && !usesCurrentCashflow(active.simulation, currentCashflow));
-  const whatIfInput = active && ready && whatIfGoals
-    ? { goals: whatIfGoals, ...options, expectedActivePlanId: active.planId } : null;
+  const availableNow = state.data?.withdrawalCapacity?.availableNowVnd;
+  const trialBudget = trialCurrentPeriod ? availableNow : options.monthlyBudgetOverrideVnd;
+  const whatIfInput = active && ready && whatIfGoals && (!trialCurrentPeriod || availableNow !== undefined)
+    ? { goals: whatIfGoals, ...options, monthlyBudgetOverrideVnd: trialBudget, expectedActivePlanId: active.planId } : null;
   const whatIf = useDebouncedApi(whatIfInput, async (input) => {
     if (!input) return null;
     const response = await api.solve(input, true);
     if (response.status !== "PREVIEW") throw new Error("Piggy chưa tính được bản xem thử.");
     return { input, plan: response };
+  });
+  const solve = usePlannerAction(async (input: SolveInput) => {
+    try {
+      return await api.solve(input, false);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 409) throw error;
+      state.reload();
+      cash.reload();
+      suitability.reload();
+      whatIf.reload();
+      throw new Error("Kế hoạch đã thay đổi. Piggy đang tính lại bản xem thử để bạn kiểm tra trước khi lưu.");
+    }
   });
   const preview = whatIfInput && whatIf.data && !whatIf.loading && !whatIf.error
     && JSON.stringify(whatIf.data.input) === JSON.stringify(whatIfInput) ? whatIf.data : undefined;
@@ -495,6 +520,19 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
           {" "}Hãy tính lại để xem khả năng đạt mục tiêu và các phương án theo số liệu hiện tại.
         </Notice>}
         <PlanNumbers plan={active.simulation} />
+        {availableNow !== undefined && active.status === "DRAFT" && <Card className="flex flex-col gap-2">
+          <Values rows={[
+            ["Dự định góp mỗi tháng", vnd(active.simulation.plannedMonthlyVnd)],
+            ["Có thể trích kỳ này", vnd(availableNow)],
+          ]} />
+          {active.simulation.plannedMonthlyVnd > availableNow && <>
+            <Notice tone="warn">Hạn mức kỳ này đã thấp hơn mức góp dự kiến. Phiếu góp theo mức đang lưu sẽ bị chặn.</Notice>
+            {active.goals.length > 0 && <Button variant="secondary" disabled={!ready || solve.pending}
+              onClick={() => { setTrialCurrentPeriod(true); setWhatIfGoals(active.goals); }}>
+              Xem thử với {vnd(availableNow)}
+            </Button>}
+          </>}
+        </Card>}
         {active.status === "EXECUTED" && <Notice tone="success">Đã góp kỳ đầu trên ví mô phỏng.</Notice>}
         {active.goals.length > 0 && <Card className="flex flex-col gap-3">
           <h2 className="font-semibold">Tính lại theo dòng tiền hiện tại</h2>
@@ -505,10 +543,15 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
             <FundingInputs safeSurplus={surplus}
               budget={options.monthlyBudgetOverrideVnd == null ? undefined : Math.min(surplus, options.monthlyBudgetOverrideVnd)}
               skip={options.skipEmergencyFund ?? false}
-              onBudget={(value) => { setBudget(value ?? null); setWhatIfGoals((goals) => goals ?? active.goals); }}
+              onBudget={(value) => {
+                setTrialCurrentPeriod(false);
+                setBudget(value ?? null);
+                setWhatIfGoals((goals) => goals ?? active.goals);
+              }}
               onSkip={setSkip} />
           </fieldset>
           <Button variant="secondary" disabled={solve.pending || !ready} onClick={() => {
+            setTrialCurrentPeriod(false);
             if (JSON.stringify(whatIfGoals) === JSON.stringify(active.goals)) whatIf.reload();
             else setWhatIfGoals(active.goals);
           }}>{stale ? "Tính lại theo dòng tiền hiện tại" : "Xem thử kế hoạch mới"}</Button>
@@ -516,7 +559,7 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
         </Card>}
         {ready && active.goals.length > 0 && <PlanAnalysis
           key={`${active.planId}-${stale}`} sessionId={sessionId} goals={active.goals} cashflowChanged={stale} options={{
-            riskLevel: active.simulation.effectiveRiskLevel,
+            riskLevel: active.requestedRiskLevel ?? active.simulation.effectiveRiskLevel,
             skipEmergencyFund: active.simulation.skipEmergencyFund ?? false,
             monthlyBudgetOverrideVnd: active.simulation.monthlyBudgetOverrideVnd ?? undefined,
           }}
@@ -548,20 +591,24 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
         {preview && <section className="flex flex-col gap-3 rounded-card border-2 border-dashed border-visor-400 bg-white p-3">
           <Tag tone="warn" className="self-start">Bản xem thử · chưa lưu</Tag>
           <h2 className="font-semibold">Bản xem thử</h2>
+          {trialCurrentPeriod && <Notice tone="info">
+            Đây là dự phóng nếu duy trì mức có thể trích kỳ này ở các tháng sau. Kế hoạch dài hạn đang lưu vẫn giữ mức hiện tại.
+          </Notice>}
           <PlanNumbers plan={preview.plan} />
-          <Button disabled={solve.pending} onClick={async () => {
-            if ((await solve.submit(preview.input, false))?.status === "READY") {
+          {!trialCurrentPeriod && <Button disabled={solve.pending} onClick={async () => {
+            if ((await solve.submit(preview.input))?.status === "READY") {
               setWhatIfGoals(undefined);
               setBudget(undefined);
               state.reload();
               cash.reload();
             }
-          }}>Lưu thay đổi</Button>
+          }}>Lưu thay đổi</Button>}
           <Button variant="ghost" onClick={() => {
             setWhatIfGoals(undefined);
             setBudget(undefined);
             setSkip(undefined);
             setRisk(undefined);
+            setTrialCurrentPeriod(false);
           }}>Bỏ bản xem thử</Button>
         </section>}
       </>}

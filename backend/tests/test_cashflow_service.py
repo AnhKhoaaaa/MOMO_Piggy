@@ -20,6 +20,7 @@ from app.schemas.planner import (
     SimulateTransactionRequest,
 )
 from app.services.cashflow_service import CashflowService
+from app.services.errors import DomainValidationError
 from app.services.ledger_service import InsufficientFundsError, LedgerService
 from app.services.planner_contracts import CashflowNotConfiguredError
 from app.services.sandbox_adapter import SandboxAdapter, parse_cashflow_csv
@@ -60,10 +61,13 @@ def history(incomes=(10_000_000,) * 3, fixed=3_000_000, variable=2_000_000):
     return rows
 
 
-def configure(db, rows, **kwargs):
+def configure(db, rows, *, ai_consent=None, **kwargs):
     service = CashflowService(db, today=TODAY, **kwargs)
     result = service.configure(
-        "a", CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows)
+        "a", CashflowAnalyzeRequest(
+            consent_granted=True, override_transactions=rows,
+            ai_categorization_granted=ai_consent if ai_consent is not None else "categorizer" in kwargs,
+        ),
     )
     return service, result
 
@@ -158,7 +162,6 @@ def test_consent_denial_manual_precedence_revoke_and_restart(db, monkeypatch):
         raise AssertionError("Denied/manual flow accessed wallet history")
 
     monkeypatch.setattr(service.adapter, "history", forbidden)
-    monkeypatch.setattr(service.adapter, "bucket_balances", forbidden)
     assert (
         service.configure("a", CashflowAnalyzeRequest()).status
         == "MANUAL_CASHFLOW_REQUIRED"
@@ -175,8 +178,6 @@ def test_consent_denial_manual_precedence_revoke_and_restart(db, monkeypatch):
     )
     assert denied_manual.safe_surplus_vnd == 4_900_000
     assert denied_manual.emergency_fund.current_vnd == 0
-    monkeypatch.undo()
-    monkeypatch.setattr(service.adapter, "history", forbidden)
     result = service.configure(
         "a", CashflowAnalyzeRequest(manual_cashflow=manual, consent_granted=True)
     )
@@ -274,7 +275,7 @@ def test_llm_retries_cached_unknown_without_overwriting_user_or_blank_memos(db):
             ("INFLOW", 20_000_000, "unknown income"),
         ]
     ]
-    _, before = configure(db, rows)
+    _, before = configure(db, rows, ai_consent=True)
     assert {item.memo for item in before.uncategorized_review_items} == {
         "ambiguous",
         "user choice",
@@ -345,7 +346,7 @@ def test_reconfigure_preserves_conversation_and_selected_custom_import(db):
     )
     assert (
         service.configure(
-            "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="tuan_kiet")
+            "a", CashflowAnalyzeRequest(consent_granted=True)
         )
         == original
     )
@@ -364,9 +365,10 @@ def test_persona_does_not_replace_existing_custom_wallet_activity(db):
             direction="INFLOW", amount_vnd=123_456, memo="bonus"
         ),
     )
-    service.configure(
-        "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="tuan_kiet")
-    )
+    with pytest.raises(DomainValidationError, match="new session"):
+        service.configure(
+            "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="tuan_kiet")
+        )
     assert service.adapter.wallet_balance("a") == 123_456
     assert db.scalar(select(func.count()).select_from(Transaction)) == 1
 
@@ -527,25 +529,69 @@ def test_http_statement_batch_reaches_gemini_after_bedrock_timeout(api_client, m
     monkeypatch.setattr(LLMGateway, "_bedrock", bedrock)
     monkeypatch.setattr(LLMGateway, "_gemini", gemini)
     response = api_client.post(
-        "/api/v1/planner/sessions/batch-fallback/cashflow/import-csv?consent_granted=true",
+        "/api/v1/planner/sessions/batch-fallback/cashflow/import-csv?consent_granted=true&ai_categorization_granted=true",
         content=(
             "date,direction,amount_vnd,memo\n"
             "2026-11-01,OUTFLOW,900000,Thanh toan goi thu cung\n"
             "2026-11-02,OUTFLOW,800000,Thanh toan goi thu cung\n"
-            "2026-11-03,OUTFLOW,750000,TT don ABC\n"
+            "2026-11-03,OUTFLOW,750000,TT phi dich vu ABC\n"
         ),
         headers={"Content-Type": "text/csv"},
     )
     data = response.raise_for_status().json()
     rows = [
-        {"row": 0, "direction": "OUTFLOW", "memo": "Thanh toan goi thu cung"},
-        {"row": 1, "direction": "OUTFLOW", "memo": "TT don ABC"},
+        {"row": 0, "direction": "OUTFLOW", "memo": "thu cung"},
+        {"row": 1, "direction": "OUTFLOW", "memo": "phi dich vu"},
     ]
     assert calls == [("bedrock", rows), ("gemini", rows)]
     assert {item["category"]: item["current_month_vnd"] for item in data["category_breakdown"]["groups"]} == {
         "EXPENSE_OTHER": 1_700_000,
         "UNCATEGORIZED": 750_000,
     }
+
+
+def test_http_ai_categorization_requires_separate_permission_and_can_be_revoked(api_client, monkeypatch):
+    from unittest.mock import Mock
+
+    categorize = Mock(return_value={})
+    monkeypatch.setattr("app.api.routes.planner.categorize_transactions", categorize)
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: TODAY)
+    root = "/api/v1/planner/sessions/ai-permission"
+    payload = {"consent_granted": True, "override_transactions": [
+        {"date": TODAY.isoformat(), "direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "phi dich vu"},
+    ]}
+    api_client.post(root + "/cashflow/analyze", json=payload).raise_for_status()
+    categorize.assert_not_called()
+    api_client.post(root + "/cashflow/analyze", json={
+        **payload, "ai_categorization_granted": True,
+    }).raise_for_status()
+    categorize.assert_called_once()
+    assert api_client.get(root + "/state").raise_for_status().json()["ai_categorization_granted"]
+    assert api_client.delete(root + "/cashflow/ai-consent").status_code == 204
+    api_client.post(root + "/cashflow/refresh").raise_for_status()
+    categorize.assert_called_once()
+    state = api_client.get(root + "/state").raise_for_status().json()
+    assert state["cashflow_source"] == "CSV"
+    assert not state["ai_categorization_granted"]
+
+
+def test_http_selecting_existing_persona_after_csv_restores_its_history(api_client, monkeypatch):
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: TODAY)
+    root = "/api/v1/planner/sessions/switch-statement-source"
+    source = {"consent_granted": True, "persona_id": "minh_anh"}
+    original = api_client.post(root + "/cashflow/analyze", json=source).raise_for_status().json()
+    api_client.post(root + "/cashflow/analyze", json={
+        "consent_granted": True, "override_transactions": [
+            {"date": TODAY.isoformat(), "direction": "INFLOW", "amount_vnd": 99_000_000, "memo": "luong"},
+        ],
+    }).raise_for_status()
+    state = api_client.get(root + "/state").raise_for_status().json()
+    assert state["cashflow_source"] == "CSV" and state["cashflow_persona_id"] == "minh_anh"
+    assert api_client.post(root + "/cashflow/analyze", json={**source, "persona_id": "thao_vy"}).status_code == 422
+    assert api_client.get(root + "/state").raise_for_status().json()["cashflow_source"] == "CSV"
+    restored = api_client.post(root + "/cashflow/analyze", json=source).raise_for_status().json()
+    assert restored["income_stable_vnd"] == original["income_stable_vnd"]
+    assert api_client.get(root + "/state").raise_for_status().json()["cashflow_source"] == "PERSONA"
 
 
 def test_http_statement_batch_and_monthly_schedule_confirmation(api_client, monkeypatch):
@@ -576,16 +622,16 @@ def test_http_statement_batch_and_monthly_schedule_confirmation(api_client, monk
         "2026-10-06,INFLOW,11000000,Luong thang 10\n"
         "2026-09-09,OUTFLOW,5000000,Tien nha\n"
         "2026-10-10,OUTFLOW,5000000,Tien nha\n"
-        "2026-11-01,OUTFLOW,800000,TT ABC 123456789\n"
-        "2026-11-02,OUTFLOW,900000,TT ABC 123456789\n"
+        "2026-11-01,OUTFLOW,800000,TT phi dich vu TRAN MINH TUAN 123456789\n"
+        "2026-11-02,OUTFLOW,900000,TT phi dich vu TRAN MINH TUAN 123456789\n"
         "2026-11-03,OUTFLOW,750000,\n"
     )
     response = api_client.post(
-        base + "/import-csv?consent_granted=true", content=csv,
+        base + "/import-csv?consent_granted=true&ai_categorization_granted=true", content=csv,
         headers={"Content-Type": "text/csv"},
     )
     assert response.status_code == 200
-    assert batches == [[{"row": 0, "direction": "OUTFLOW", "memo": "TT ABC [số đã ẩn]"}]]
+    assert batches == [[{"row": 0, "direction": "OUTFLOW", "memo": "phi dich vu"}]]
     schedule = response.json()["schedule"]
     items = {item["name"]: item for item in schedule["items"]}
     salary = items["Luong thang 10"]
@@ -879,7 +925,7 @@ def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(d
     manual_res = manual_service.configure(
         "manual-ef",
         CashflowAnalyzeRequest(
-            consent_granted=True,
+            consent_granted=False,
             manual_cashflow={
                 "income_stable_vnd": 15_000_000,
                 "expense_fixed_vnd": 5_000_000,
@@ -958,7 +1004,9 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
 
         sid = f"llm-{persona}"
         res = CashflowService(db, today=TODAY, categorizer=fake_llm).configure(
-            sid, CashflowAnalyzeRequest(persona_id=persona, consent_granted=True)
+            sid, CashflowAnalyzeRequest(
+                persona_id=persona, consent_granted=True, ai_categorization_granted=True,
+            ),
         )
         seen_memos_by_persona[persona] = set(seen)
         assert [item.memo for item in res.uncategorized_review_items] == [expected_review_memo]

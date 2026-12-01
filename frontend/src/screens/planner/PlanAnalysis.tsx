@@ -20,6 +20,7 @@ export function PlanAnalysis({ sessionId, goals, options, cashflowChanged }: {
     <section aria-label="Mô phỏng kế hoạch" className="flex flex-col gap-3">
       {cashflowChanged && <Notice tone="info">Phần mô phỏng bên dưới dùng dòng tiền hiện tại. Kế hoạch đang lưu vẫn giữ phiên bản cũ.</Notice>}
       {goals.length > 1 && <Card>
+        <p className="mb-2 text-sm">Lộ trình và tối ưu bên dưới giả định dành toàn bộ ngân sách mô phỏng cho mục tiêu đang chọn. Kết quả chỉ áp dụng cho mục tiêu đó.</p>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">Lộ trình theo mục tiêu
           <select className={inputClass} value={goal.goalId} disabled={optimize.pending} onChange={(event) => {
             setGoalId(event.target.value);

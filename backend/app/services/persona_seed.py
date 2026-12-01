@@ -144,7 +144,8 @@ def _build_persona_rows(persona_id: str, today: date) -> list[CashflowTransactio
 
 
 def seed_persona(
-    adapter: SandboxAdapter, session_id: str, persona_id: str, today: date
+    adapter: SandboxAdapter, session_id: str, persona_id: str, today: date,
+    *, explicit: bool = True,
 ) -> None:
     if persona_id not in PERSONAS:
         raise DomainValidationError("Unknown persona")
@@ -152,9 +153,8 @@ def seed_persona(
     if adapter.db.scalar(
         select(Transaction.id).where(Transaction.demo_session_id == session_id).limit(1)
     ):
-        if session.seed_scenario not in (persona_id, "custom"):
+        if explicit and session.seed_scenario != persona_id:
             raise DomainValidationError("Use a new session to switch personas")
-        # Existing custom activity belongs to the session and must not be reseeded.
         return
     name, _, _, _, emergency = PERSONAS[persona_id]
     session.display_name, session.seed_scenario = name, persona_id

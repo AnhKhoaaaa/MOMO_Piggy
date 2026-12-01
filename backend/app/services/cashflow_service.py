@@ -168,6 +168,7 @@ class CashflowService:
         config = dict(consent.configuration_json or {})
         if config.get("manual") is None:
             config.pop("cashflow_schedule", None)
+        config.pop("cashflow_ai_consent", None)
         consent.configuration_json = config
         consent.granted = False
         self.db.flush()
@@ -187,13 +188,22 @@ class CashflowService:
         configuration["manual"] = (
             request.manual_cashflow.model_dump() if request.manual_cashflow else None
         )
+        if request.ai_categorization_granted:
+            configuration["cashflow_ai_consent"] = {
+                "scope": "statement_category_hints", "version": 1, "date": self.today.isoformat(),
+            }
+        else:
+            configuration.pop("cashflow_ai_consent", None)
         if request.manual_cashflow is None and request.consent_granted:
             if request.override_transactions:
                 configuration["import_batch"] = self.adapter.import_history(
                     session_id, request.override_transactions
                 )
-            elif not configuration.get("import_batch"):
+            elif "persona_id" in request.model_fields_set:
                 seed_persona(self.adapter, session_id, request.persona_id, self.today)
+                configuration.pop("import_batch", None)
+            elif not configuration.get("import_batch"):
+                seed_persona(self.adapter, session_id, request.persona_id, self.today, explicit=False)
         new_source = (request.manual_cashflow is not None, configuration.get("import_batch"))
         if previous_source != new_source or (not consent.granted and request.manual_cashflow is None):
             configuration.pop("cashflow_schedule", None)
@@ -204,6 +214,12 @@ class CashflowService:
                 status="MANUAL_CASHFLOW_REQUIRED", session_id=session_id
             )
         return self.analyze(session_id)
+
+    def revoke_ai_categorization(self, session_id: str) -> None:
+        consent = self._lock_planning_consent(session_id)
+        config = dict(consent.configuration_json or {})
+        config.pop("cashflow_ai_consent", None)
+        consent.configuration_json = config
 
     def update_schedule(self, session_id: str, request: CashflowScheduleUpdate):
         lock_session(self.db, session_id)
@@ -351,17 +367,7 @@ class CashflowService:
                 consent.configuration_json, values.expense_fixed_vnd, cfg.emergency_fund_months
             )
             non_ef_ttt = int((consent.configuration_json or {}).get("non_ef_ttt_vnd", 0))
-            current = (
-                max(
-                    0,
-                    self.adapter.bucket_balances(session_id).get(
-                        ProductId.TUI_THAN_TAI, 0
-                    )
-                    - non_ef_ttt,
-                )
-                if consent.granted
-                else 0
-            )
+            current = max(0, self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0) - non_ef_ttt)
             result = CashflowAnalyzeResponse(
                 session_id=session_id,
                 **values.model_dump(),
@@ -395,7 +401,7 @@ class CashflowService:
         config = dict(consent.configuration_json)
         rows = self._statement_rows(session_id, config)
         model_names = dict(config.get("cashflow_model_names", {}))
-        categories = self._classify(session_id, rows, model_names)
+        categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")))
         if self.categorizer is not None:
             model_names = {row.tx_id: model_names[row.tx_id] for row in rows if row.tx_id in model_names}
             if model_names != config.get("cashflow_model_names", {}):
@@ -587,7 +593,7 @@ class CashflowService:
 
     def _classify(
         self, session_id: str, rows: list[ObservedTransaction], model_names: dict[str, str],
-        *, persist: bool = True,
+        *, persist: bool = True, allow_ai: bool = False,
     ) -> dict[str, CashflowCategory]:
         existing = {
             m.transaction_id: m
@@ -691,7 +697,7 @@ class CashflowService:
             if not self._compatible(row, category):
                 category, confidence = CashflowCategory.UNCATEGORIZED, 0.0
             if (
-                self.categorizer is not None
+                allow_ai and self.categorizer is not None
                 and category == CashflowCategory.UNCATEGORIZED
                 and row.tx_id not in model_names
                 and row.memo.strip()

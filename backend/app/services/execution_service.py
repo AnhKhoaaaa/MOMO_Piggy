@@ -6,7 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.base import new_id, utc_now
-from app.models import AuditEvent, ExecutionDraftRecord, FinancialPlan
+from app.models import (
+    AuditEvent,
+    ConsentRecord,
+    DemoSession,
+    ExecutionDraftRecord,
+    FinancialPlan,
+    Transaction,
+)
 from app.schemas.planner import (
     ActivePlanState,
     BucketBalance,
@@ -341,6 +348,7 @@ class ExecutionService:
                 simulation=simulation,
                 progress_ratio=self._progress(session_id, active),
                 goals=[SolverGoal.model_validate(goal) for goal in active.goals_json],
+                requested_risk_level=active.risk_level_input,
             )
         wallet_vnd = self.adapter.wallet_balance(session_id)
         capacity = None
@@ -352,6 +360,17 @@ class ExecutionService:
                 pass
             else:
                 capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
+        consent = self.db.scalar(select(ConsentRecord).where(
+            ConsentRecord.demo_session_id == session_id, ConsentRecord.purpose == "PLANNING",
+        ))
+        config = (consent.configuration_json or {}) if consent is not None else {}
+        session = self.db.get(DemoSession, session_id)
+        persona = session.seed_scenario if session and session.seed_scenario != "custom" else None
+        source = None
+        if config.get("manual") is not None:
+            source = "MANUAL"
+        elif consent is not None and consent.granted:
+            source = "CSV" if config.get("import_batch") else "PERSONA" if persona else "WALLET"
         return PlannerStateResponse(
             session_id=session_id,
             wallet_balance_vnd=wallet_vnd,
@@ -361,6 +380,12 @@ class ExecutionService:
             ],
             active_plan=state,
             withdrawal_capacity=capacity,
+            cashflow_source=source,
+            cashflow_persona_id=persona,
+            has_wallet_activity=bool(persona or self.db.scalar(
+                select(Transaction.id).where(Transaction.demo_session_id == session_id).limit(1)
+            )),
+            ai_categorization_granted=bool(consent and consent.granted and config.get("cashflow_ai_consent")),
         )
 
     def _recover_goal_contributions(

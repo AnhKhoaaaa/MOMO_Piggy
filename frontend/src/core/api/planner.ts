@@ -26,6 +26,7 @@ interface ManualCashflow {
 
 interface CashflowSource {
   consentGranted: boolean;
+  aiCategorizationGranted?: boolean;
   personaId?: string;
   manualCashflow?: ManualCashflow;
 }
@@ -277,12 +278,17 @@ export interface PlannerState {
   walletBalanceVnd: number;
   withdrawalCapacity: WithdrawalCapacity | null;
   buckets: Bucket[];
+  cashflowSource: "MANUAL" | "CSV" | "PERSONA" | "WALLET" | null;
+  cashflowPersonaId: string | null;
+  hasWalletActivity: boolean;
+  aiCategorizationGranted: boolean;
   activePlan: {
     planId: string;
     version: number;
     status: "DRAFT" | "EXECUTED";
     simulation: Simulation;
     progressRatio: number | null;
+    requestedRiskLevel?: number | null;
     goals: Goal[];
   } | null;
 }
@@ -355,8 +361,7 @@ export function plannerSession() {
   return resetPlannerSession();
 }
 
-export function resetPlannerSession() {
-  const id = newIdentifier();
+export function resetPlannerSession(id = newIdentifier()) {
   localStorage.setItem(sessionKey, id);
   return id;
 }
@@ -382,8 +387,9 @@ export function plannerApi(sessionId: string) {
       fixedExpenseVnd: number; initialEmergencyFundVnd: number;
     }[]>("GET", "/planner/personas"),
     revokeConsent: () => request<CashflowSetup>("DELETE", base + "/cashflow/consent"),
-    importCsv: (csv: string) => request<CashflowSetup>("POST", base + "/cashflow/import-csv", {
-      csv, query: { consentGranted: true },
+    revokeAiConsent: () => request<void>("DELETE", base + "/cashflow/ai-consent"),
+    importCsv: (csv: string, aiCategorizationGranted: boolean) => request<CashflowSetup>("POST", base + "/cashflow/import-csv", {
+      csv, query: { consentGranted: true, aiCategorizationGranted },
     }),
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
     categoryTransactions: ({ direction, category }: CashflowCategoryGroup, offset: number) =>

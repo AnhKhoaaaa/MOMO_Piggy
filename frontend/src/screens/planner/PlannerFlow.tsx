@@ -11,7 +11,6 @@ import { PlannerScreen, RequestStatus } from "./shared";
 
 const screens = {
   "/app/consent": LiveConsentScreen,
-  "/app/data-source": SourceScreen,
   "/app/cash-flow": LiveCashflowScreen,
   "/app/cash-flow/detail": LiveCashflowDetail,
   "/app/emergency/fund": LiveEmergencyFundScreen,
@@ -28,7 +27,7 @@ const screens = {
   "/app/qa": LiveChatScreen,
 };
 
-export type PlannerPath = keyof typeof screens | "/app";
+export type PlannerPath = keyof typeof screens | "/app" | "/app/data-source";
 
 export function PlannerFlow({ path }: { path: PlannerPath }) {
   const session = useApi(async () => plannerSession());
@@ -38,6 +37,11 @@ export function PlannerFlow({ path }: { path: PlannerPath }) {
     return <PlannerHome key={session.data} sessionId={session.data} newSession={() => {
       session.setData(resetPlannerSession());
       router.push("/app/data-source");
+    }} />;
+  }
+  if (path === "/app/data-source") {
+    return <SourceScreen key={session.data} sessionId={session.data} switchSession={(id) => {
+      session.setData(resetPlannerSession(id));
     }} />;
   }
   const View = screens[path];

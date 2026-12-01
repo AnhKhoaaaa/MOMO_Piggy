@@ -5,7 +5,7 @@ import { Button, TextLink } from "@/components/ui/Button";
 import { Card, Checkbox, InfoDot, KV, Notice, OptionTile, Tag } from "@/components/ui/primitives";
 import { CashflowBars, Legend } from "@/components/charts";
 import { ApiError } from "@/core/api/client";
-import { defaultUnassessedRiskCap, personas, plannerApi, productNames, type PlannerTrace } from "@/core/api/planner";
+import { defaultUnassessedRiskCap, newIdentifier, personas, plannerApi, productNames, type PlannerTrace } from "@/core/api/planner";
 import { num, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
@@ -54,7 +54,7 @@ export function LiveConsentScreen() {
       <span aria-hidden className="grid size-[22px] shrink-0 place-items-center rounded-full border border-visor-700 text-xs text-visor-700">i</span>
       <div className="space-y-2 text-[13px] leading-relaxed">
         <h2 className="text-[15px] font-semibold">Trò chuyện với trợ lý AI</h2>
-        <p>Khi bạn gửi tin nhắn, Piggy dùng nội dung cuộc trò chuyện để hiểu mục tiêu và giải thích kết quả. Với sao kê đã được cho phép đọc, nội dung chưa rõ có thể được gửi tới AI để hỗ trợ phân loại.</p>
+        <p>Khi bạn gửi tin nhắn, Piggy dùng nội dung cuộc trò chuyện để hiểu mục tiêu và giải thích kết quả. Nếu bạn bật quyền phân loại bằng AI, Piggy chỉ gửi các cụm từ gợi ý danh mục từ giao dịch chưa rõ.</p>
       </div>
     </Card>
     <p className="px-3 text-[13px] leading-relaxed text-muted">Bạn có thể tiếp tục bằng ba số thu chi tự nhập. Tin nhắn trong phiên được lưu để Piggy nhớ bối cảnh.</p>
@@ -86,7 +86,7 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
   );
 }
 
-export function SourceScreen({ sessionId }: SessionProps) {
+export function SourceScreen({ sessionId, switchSession }: SessionProps & { switchSession: (id: string) => void }) {
   const api = plannerApi(sessionId);
   const router = useRouter();
   const state = useApi(api.state, [sessionId]);
@@ -96,18 +96,34 @@ export function SourceScreen({ sessionId }: SessionProps) {
   const source = picked ?? (initialMode === "manual" ? "manual" : "sample");
   const [csv, setCsv] = useState<File>();
   const [consent, setConsent] = useState(false);
-  const [personaId, setPersonaId] = useState("thao_vy");
+  const [aiConsent, setAiConsent] = useState(false);
+  const [pickedPersona, setPersonaId] = useState<string>();
+  const personaId = pickedPersona ?? state.data?.cashflowPersonaId ?? "thao_vy";
+  const needsNewSession = source === "sample" && !!state.data?.hasWalletActivity && state.data.cashflowPersonaId !== personaId;
+  const sourceLabel = state.data?.cashflowSource === "PERSONA"
+    ? personas.find((item) => item.id === state.data?.cashflowPersonaId)?.name ?? "Hồ sơ mẫu"
+    : { CSV: "Sao kê CSV", MANUAL: "Nhập tay", WALLET: "Ví mô phỏng" }[state.data?.cashflowSource ?? "MANUAL"];
   const [income, setIncome] = useState("");
   const [fixed, setFixed] = useState("");
   const [variable, setVariable] = useState("");
   const [revoked, setRevoked] = useState<"manual" | "choose">();
+  const revokeAi = usePlannerAction(async () => {
+    await api.revokeAiConsent();
+    setAiConsent(false);
+    state.reload();
+  });
   const save = usePlannerAction(async (revoke = false) => {
     if (revoke) return api.revokeConsent();
     if (source !== "manual") {
       if (!consent) throw new Error("Hãy đồng ý phân tích giao dịch hoặc chọn tự nhập.");
-      if (source === "sample") return api.configure({ consentGranted: true, personaId });
+      if (source === "sample") {
+        const nextSession = needsNewSession ? newIdentifier() : sessionId;
+        const result = await plannerApi(nextSession).configure({ consentGranted: true, personaId, aiCategorizationGranted: aiConsent });
+        if (needsNewSession) switchSession(nextSession);
+        return result;
+      }
       if (!csv) throw new Error("Hãy chọn tệp CSV.");
-      return api.importCsv(await csv.text());
+      return api.importCsv(await csv.text(), aiConsent);
     }
     return api.configure({
       consentGranted: false,
@@ -121,14 +137,17 @@ export function SourceScreen({ sessionId }: SessionProps) {
 
   return (
     <PlannerScreen title="Chọn nguồn dữ liệu" back="/app/consent" footer={<BottomBar tone="canvas" className="pb-[max(30px,env(safe-area-inset-bottom))]">
-      <Button form="planner-source" type="submit" disabled={save.pending || (source !== "manual" && !consent) || (source === "csv" && !csv)}>
-        {save.pending ? "Đang xử lý…" : source === "sample" ? `Dùng hồ sơ ${personas.find((p) => p.id === personaId)?.name}` : "Phân tích dòng tiền"}
+      <Button form="planner-source" type="submit" disabled={state.loading || save.pending || (source !== "manual" && !consent) || (source === "csv" && !csv)}>
+        {save.pending ? "Đang xử lý…" : needsNewSession ? "Mở phiên mới với hồ sơ đã chọn"
+          : source === "sample" ? `Dùng hồ sơ ${personas.find((p) => p.id === personaId)?.name}` : "Phân tích dòng tiền"}
       </Button>
     </BottomBar>}>
       <form id="planner-source" className="flex flex-col gap-3" onSubmit={async (event) => {
         event.preventDefault();
         if (await save.submit()) router.push("/app/cash-flow");
       }}>
+        {state.data?.cashflowSource && <Notice tone="info">Nguồn đang dùng · {sourceLabel}</Notice>}
+        {needsNewSession && <Notice tone="info">Hồ sơ này cần phiên mô phỏng mới. Số dư và kế hoạch của phiên hiện tại sẽ không chuyển sang phiên mới.</Notice>}
         <div role="group" aria-label="Nguồn dữ liệu" className="flex gap-2">
           {sourceOptions.map(({ value, title, subtitle }) => <OptionTile key={value} outline selected={source === value}
             onClick={() => setSource(value)} label={title} sub={subtitle} className="min-h-16 rounded-field text-[13px]" />)}
@@ -161,9 +180,15 @@ export function SourceScreen({ sessionId }: SessionProps) {
               <input className={inputClass} type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0])} />
               <span className="font-normal text-muted">Dùng các cột date,direction,amount_vnd,memo. Tệp chỉ dùng để phân tích thu chi.</span>
             </label>}
-            <Checkbox checked={consent} onChange={setConsent} className="rounded-card bg-white p-3 text-xs leading-relaxed">
-              Cho phép Piggy phân tích giao dịch từ nguồn đã chọn. Nội dung chưa rõ có thể được gửi tới AI để gợi ý phân loại.
+            <Checkbox checked={consent} onChange={(checked) => {
+              setConsent(checked);
+              if (!checked) setAiConsent(false);
+            }} className="rounded-card bg-white p-3 text-xs leading-relaxed">
+              Cho phép Piggy đọc giao dịch từ nguồn đã chọn để phân tích dòng tiền.
             </Checkbox>
+            {consent && <Checkbox checked={aiConsent} onChange={setAiConsent} className="rounded-card bg-white p-3 text-xs leading-relaxed">
+              Tùy chọn · Cho phép gửi các cụm từ gợi ý danh mục đến nhà cung cấp AI khi Piggy chưa phân loại được.
+            </Checkbox>}
           </>
         ) : (
           <Card className="flex flex-col gap-3">
@@ -174,11 +199,16 @@ export function SourceScreen({ sessionId }: SessionProps) {
         )}
         <ErrorNotice error={save.error} />
       </form>
+      {state.data?.aiCategorizationGranted && <Button variant="secondary" disabled={revokeAi.pending || save.pending}
+        onClick={() => void revokeAi.submit()}>Thu hồi quyền phân loại bằng AI</Button>}
+      <ErrorNotice error={revokeAi.error} />
       {state.data && (
         <Button variant="secondary" disabled={save.pending} onClick={async () => {
           const result = await save.submit(true);
           if (result) {
             setConsent(false);
+            setAiConsent(false);
+            state.reload();
             setRevoked("status" in result ? "choose" : "manual");
           }
         }}>Thu hồi quyền đọc giao dịch</Button>

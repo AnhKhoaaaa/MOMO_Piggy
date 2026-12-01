@@ -111,6 +111,12 @@ def revoke_cashflow_consent(session_id: str, db: DatabaseSession) -> CashflowSet
     return result
 
 
+@router.delete("/sessions/{session_id}/cashflow/ai-consent", status_code=204)
+def revoke_cashflow_ai_consent(session_id: str, db: DatabaseSession) -> None:
+    CashflowService(db).revoke_ai_categorization(session_id)
+    db.commit()
+
+
 @router.post("/sessions/{session_id}/cashflow/refresh", response_model=CashflowAnalyzeResponse)
 def refresh_cashflow(session_id: str, db: DatabaseSession) -> CashflowAnalyzeResponse:
     """Recalculate from the persisted source without reseeding or changing consent."""
@@ -150,6 +156,7 @@ def import_cashflow_csv(
     db: DatabaseSession,
     content: Annotated[str, Body(media_type="text/csv")],
     consent_granted: bool = False,
+    ai_categorization_granted: bool = False,
 ) -> CashflowSetupResponse:
     if not consent_granted:
         raise HTTPException(status_code=403, detail="Explicit read consent is required")
@@ -157,7 +164,10 @@ def import_cashflow_csv(
         rows = parse_cashflow_csv(content)
         return analyze_cashflow(
             session_id,
-            CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
+            CashflowAnalyzeRequest(
+                consent_granted=True, override_transactions=rows,
+                ai_categorization_granted=ai_categorization_granted,
+            ),
             db,
         )
     except ValueError as exc:

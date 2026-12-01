@@ -309,6 +309,8 @@ def test_saved_plan_keeps_cashflow_snapshot_until_recalculated_version_is_saved(
     assert state["version"] == 2
     assert state["plan_id"] == new_plan["plan_id"]
     assert state["simulation"]["cashflow_inputs"] == preview["cashflow_inputs"]
+    assert state["requested_risk_level"] == 2
+    assert api_client.post(root + "/plan/solve", json=request).status_code == 409
 
 
 def test_what_if_projection_and_zero_surplus_guidance(api_client) -> None:
