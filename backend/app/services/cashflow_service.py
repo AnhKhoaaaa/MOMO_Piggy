@@ -2,7 +2,6 @@
 
 import logging
 import math
-import re
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date
@@ -28,6 +27,7 @@ from app.schemas.planner import (
     CashflowCategoryTotal,
     CashflowCategoryTransaction,
     CashflowLeak,
+    CashflowMonthCategory,
     CashflowMonthTotals,
     CashflowReportCategory,
     CashflowScheduleUpdate,
@@ -41,6 +41,7 @@ from app.schemas.planner import (
     UncategorizedReviewItem,
 )
 from app.services.cashflow_schedule import build_schedule, normalize
+from app.services.cashflow_taxonomy import compiled_taxonomy, recurring_signature
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.one_off_expense import chat_expense_adjustment, is_one_off_memo
@@ -451,6 +452,7 @@ class CashflowService:
         expense_items = []
         report_groups = defaultdict(list)
         month_totals = defaultdict(lambda: [0, 0, 0])
+        month_categories = defaultdict(int)
         observed_months = set()
         for row in rows:
             category = categories[row.tx_id]
@@ -461,6 +463,7 @@ class CashflowService:
             if reported != CashflowCategory.INTERNAL_TRANSFER:
                 slot = 0 if row.direction == "INFLOW" else 2 if reported == "ONE_OFF" else 1
                 month_totals[month][slot] += row.amount_vnd
+                month_categories[month, row.direction, reported] += row.amount_vnd
             if row.direction == "OUTFLOW" and not row.internal:
                 one_time = reported == "ONE_OFF"
                 expense_items.append(OneOffExpenseItem(
@@ -510,12 +513,16 @@ class CashflowService:
         )
         volatile = volatility >= Fraction(str(cfg.volatility_threshold))
         sorted_income = sorted(monthly_income)
-        # BR-01: use 3-month median as baseline income; fallback to min if < 3 months.
-        stable = (
-            sorted_income[len(sorted_income) // 2]
-            if len(sorted_income) >= 3
-            else min(sorted_income)
-        )
+        # BR-01: use median as baseline income across observed window; fallback to min if < 3 months.
+        if len(sorted_income) >= 3:
+            mid = len(sorted_income) // 2
+            stable = (
+                sorted_income[mid]
+                if len(sorted_income) % 2 == 1
+                else (sorted_income[mid - 1] + sorted_income[mid]) // 2
+            )
+        else:
+            stable = min(sorted_income)
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(active_months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(active_months)))
         safe = max(0, stable - fixed_avg - variable_avg)
@@ -567,6 +574,10 @@ class CashflowService:
                     )
                     for month, totals in sorted(month_totals.items())
                 ],
+                monthly_categories=[
+                    CashflowMonthCategory(month=month, direction=direction, category=category, amount_vnd=amount)
+                    for (month, direction, category), amount in sorted(month_categories.items())
+                ],
                 groups=[
                     CashflowCategoryTotal(
                         direction=direction, category=category,
@@ -597,7 +608,7 @@ class CashflowService:
         result._basis = CashflowBasis(
             source=source, variable_expenses_vnd=variable_avg,
             additional_expenses_vnd=one_off, rounding_unit_vnd=unit,
-            history_months=cfg.window_months,
+            history_months=len(observed_months) or cfg.window_months,
             shock_note=shock_note,
         )
         return result
@@ -656,21 +667,39 @@ class CashflowService:
                 and observed.memo.strip()
                 and not observed.internal
             ):
-                groups[(observed.counterparty_number, normalize(observed.memo))].append(
-                    observed
-                )
+                sig = recurring_signature(observed.memo)
+                if sig:
+                    groups[(observed.counterparty_number, sig)].append(observed)
 
-        def recurring(row):
-            if row.direction != "OUTFLOW" or not row.memo.strip():
+        def _recurring_day_matches(a: date, b: date) -> bool:
+            if abs(a.day - b.day) <= 4:
+                return True
+            return month_start(a) != month_start(b) and 26 <= abs((a - b).days) <= 35
+
+        def recurring(row: ObservedTransaction) -> bool:
+            if row.direction != "OUTFLOW" or not row.memo.strip() or row.internal:
                 return False
-            matches = groups[(row.counterparty_number, normalize(row.memo))]
-            months = {
+            sig = recurring_signature(row.memo)
+            if not sig:
+                return False
+            matches = groups[(row.counterparty_number, sig)]
+            strict_months = {
                 month_start(item.date)
                 for item in matches
-                if abs(item.date.day - row.date.day) <= 3
-                and abs(item.amount_vnd - row.amount_vnd) * 100 <= row.amount_vnd * 5
+                if _recurring_day_matches(item.date, row.date)
+                and abs(item.amount_vnd - row.amount_vnd) * 100
+                <= max(item.amount_vnd, row.amount_vnd) * 10
             }
-            return len(months) >= 2
+            if len(strict_months) >= 2:
+                return True
+            seasonal_months = {
+                month_start(item.date)
+                for item in matches
+                if _recurring_day_matches(item.date, row.date)
+                and abs(item.amount_vnd - row.amount_vnd) * 100
+                <= max(item.amount_vnd, row.amount_vnd) * 25
+            }
+            return len(seasonal_months) >= 3
 
         labels, unknown = {}, []
         for row in rows:
@@ -706,33 +735,16 @@ class CashflowService:
                         break
                 if confidence == 0:
                     memo = normalize(row.memo)
-                    if row.direction == "INFLOW":
-                        if re.search(r"\b(luong|salary|payroll)\b", memo):
-                            category, confidence = CashflowCategory.INCOME_STABLE, 1.0
-                        elif re.search(r"\b(thuong|bonus)\b", memo):
-                            category, confidence = CashflowCategory.INCOME_ONEOFF, 1.0
-                    else:
-                        for keywords, assigned in [
-                            (
-                                r"\b(tien nha|phong tro|thue nha|dien nuoc|tien dien|tien nuoc|internet|wifi|hoc phi|bao hiem|gui xe|rent)\b",
-                                CashflowCategory.EXPENSE_FIXED,
-                            ),
-                            (
-                                r"\b(shopee|tiktok|lazada|tiki|shopping|quan ao|mua sam)\b",
-                                CashflowCategory.EXPENSE_SHOPPING,
-                            ),
-                            (
-                                r"\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|com trua|an uong|food|com|pho|bun)\b",
-                                CashflowCategory.EXPENSE_DINING,
-                            ),
-                            (
-                                r"\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b",
-                                CashflowCategory.EXPENSE_OTHER,
-                            ),
-                        ]:
-                            if re.search(keywords, memo):
-                                category, confidence = assigned, 1.0
-                                break
+                    taxonomy = compiled_taxonomy()
+                    rules_list = (
+                        taxonomy["inflow_res"]
+                        if row.direction == "INFLOW"
+                        else taxonomy["outflow_res"]
+                    )
+                    for assigned, pattern in rules_list:
+                        if pattern.search(memo):
+                            category, confidence = assigned, 1.0
+                            break
                 if confidence == 0 and recurring(row):
                     category, confidence = CashflowCategory.EXPENSE_FIXED, 1.0
             if not self._compatible(row, category):

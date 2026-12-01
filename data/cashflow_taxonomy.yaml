@@ -202,12 +202,19 @@ outflow_rules:
     pattern: '\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b'
 
 one_off_keywords:
+  - "chi mot lan"
+  - "chi dot xuat"
+  - "chi bat thuong"
+  - "one off"
   - "sua xe"
+  - "sua chua dot xuat"
   - "benh vien"
   - "vien phi"
   - "kham benh"
   - "kham tong quat"
   - "nhap vien"
+  - "cap cuu"
+  - "phat sinh"
   - "bao duong dinh ky"
   - "mua dien thoai"
   - "mua laptop"
@@ -215,7 +222,7 @@ one_off_keywords:
   - "sua laptop"
   - "sua dien thoai"
   - "ve concert"
-  - "concert"
+  - "mua ve"
   - "du lich"
   - "ve may bay"
   - "vietjet"

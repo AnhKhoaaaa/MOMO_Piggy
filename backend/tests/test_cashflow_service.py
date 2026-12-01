@@ -461,6 +461,19 @@ def test_http_category_totals_and_transaction_details(api_client, monkeypatch):
         {"month": "2026-09-01", "inflow_vnd": 10_000_000, "recurring_outflow_vnd": 6_800_000, "one_off_outflow_vnd": 0},
         {"month": "2026-11-01", "inflow_vnd": 12_500_000, "recurring_outflow_vnd": 2_000_000, "one_off_outflow_vnd": 3_000_000},
     ]
+    monthly_categories = {
+        (row["month"], row["direction"], row["category"]): row["amount_vnd"]
+        for row in report["monthly_categories"]
+    }
+    assert monthly_categories["2026-09-01", "OUTFLOW", "EXPENSE_DINING"] == 1_800_000
+    assert monthly_categories["2026-11-01", "OUTFLOW", "EXPENSE_DINING"] == 1_200_000
+    assert monthly_categories["2026-11-01", "OUTFLOW", "ONE_OFF"] == 3_000_000
+    assert monthly_categories["2026-11-01", "INFLOW", "INCOME_STABLE"] == 12_000_000
+    for month in report["monthly_totals"]:
+        assert sum(amount for (m, direction, _), amount in monthly_categories.items()
+                   if m == month["month"] and direction == "INFLOW") == month["inflow_vnd"]
+        assert sum(amount for (m, direction, _), amount in monthly_categories.items()
+                   if m == month["month"] and direction == "OUTFLOW") == month["recurring_outflow_vnd"] + month["one_off_outflow_vnd"]
     groups = {(row["direction"], row["category"]): row for row in report["groups"]}
     expected = {
         ("INFLOW", "INCOME_STABLE"): (12_000_000, 11_000_000, 2),
@@ -540,8 +553,8 @@ def test_http_statement_batch_reaches_gemini_after_bedrock_timeout(api_client, m
     )
     data = response.raise_for_status().json()
     rows = [
-        {"row": 0, "direction": "OUTFLOW", "memo": "thu cung"},
-        {"row": 1, "direction": "OUTFLOW", "memo": "phi dich vu"},
+        {"row": 0, "direction": "OUTFLOW", "memo": "goi thu cung"},
+        {"row": 1, "direction": "OUTFLOW", "memo": "phi dich vu abc"},
     ]
     assert calls == [("bedrock", rows), ("gemini", rows)]
     assert {item["category"]: item["current_month_vnd"] for item in data["category_breakdown"]["groups"]} == {
@@ -1057,3 +1070,53 @@ def test_cashflow_review_endpoint_resolves_uncategorized_item(api_client):
     assert tv_body["expense_fixed_vnd"] == 5_400_000
     tv_refreshed = api_client.post("/api/v1/planner/sessions/http-tv/cashflow/refresh").json()
     assert tv_refreshed["expense_fixed_vnd"] == 5_400_000
+
+
+def test_recurring_noise_stripping_month_boundary_jitter_and_pii_redaction(db):
+    from app.services.cashflow_taxonomy import redact_memo_for_ai, recurring_signature
+
+    # 1. Dirty bank refs & month tags collapse to the same recurring signature, while channel-only memos vanish.
+    assert recurring_signature("MBVCB.829104.CK PHAM THI HONG") == "ck pham thi hong"
+    assert recurring_signature("FT26182904 IBFT NAPAS CK PHAM THI HONG T08") == "ck pham thi hong"
+    assert recurring_signature("FT2633509120 IBFT NAPAS") == ""
+
+    # 2. PII redaction strips names and account digits while preserving merchant semantics for AI.
+    assert redact_memo_for_ai("TT phi dich vu TRAN MINH TUAN 123456789") == "phi dich vu"
+    assert redact_memo_for_ai("CK TRAN QUOC BAO") == ""
+    assert redact_memo_for_ai("FT2633509120 IBFT NAPAS") == ""
+    assert redact_memo_for_ai("QR PHUC LONG TEA COFFEE") == "phuc long tea coffee"
+    assert redact_memo_for_ai("POS NHA THUOC LONG CHAU Q9") == "nha thuoc long chau q9"
+    assert redact_memo_for_ai("VETC NAP TIEN GIAO THONG") == "vetc nap tien giao thong"
+    assert redact_memo_for_ai("CK TIEN SAN CAU LONG TOI T5") == "tien san cau long toi"
+
+    # 3. Month-boundary date jitter (day 31 -> day 1 -> day 2) & dirty bank refs match recurring EXPENSE_FIXED without LLM.
+    rows = history(fixed=0) + [
+        CashflowTransactionOverride(
+            date=date(2026, 8, 31),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="MBVCB.829104.CK PHAM THI HONG T08",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+        CashflowTransactionOverride(
+            date=date(2026, 10, 1),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="FT2627401122 IBFT NAPAS CK PHAM THI HONG T09",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+        CashflowTransactionOverride(
+            date=date(2026, 11, 2),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="MBVCB.991234.CK PHAM THI HONG T11",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+    ]
+    _, result = configure(db, rows, categorizer=lambda _: (_ for _ in ()).throw(AssertionError("No LLM expected")))
+    assert result.uncategorized_review_items == []
+    assert result.expense_fixed_vnd > 0
+    assert any(
+        item.kind == "BILL" and "PHAM THI HONG" in item.memo and item.due_date is not None
+        for item in result.schedule.items
+    )

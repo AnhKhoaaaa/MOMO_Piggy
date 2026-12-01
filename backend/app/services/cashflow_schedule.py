@@ -1,8 +1,6 @@
 """Review candidates for the current month's cashflow calendar."""
 
 import calendar
-import re
-import unicodedata
 from collections import Counter, defaultdict
 from datetime import date
 from hashlib import sha256
@@ -14,16 +12,8 @@ from app.schemas.planner import (
     WithdrawalBill,
     WithdrawalCapacity,
 )
+from app.services.cashflow_taxonomy import normalize, recurring_signature
 from app.services.sandbox_adapter import ObservedTransaction, month_start
-
-
-def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
-    return " ".join(
-        re.sub(
-            r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c))
-        ).split()
-    )
 
 
 def _inferred_date(rows: list[ObservedTransaction], month: date) -> date | None:
@@ -32,10 +22,11 @@ def _inferred_date(rows: list[ObservedTransaction], month: date) -> date | None:
         return None
     counts = Counter(month_start(day) for day in dates)
     latest, earlier = dates[-1], dates[-2]
+    day_close = abs(latest.day - earlier.day) <= 4 or 26 <= abs((latest - earlier).days) <= 35
     if (
         month_start(latest) == month_start(earlier)
         or counts[month_start(earlier)] != 1
-        or abs(latest.day - earlier.day) > 3
+        or not day_close
     ):
         return None
     last_day = calendar.monthrange(month.year, month.month)[1]
@@ -62,9 +53,7 @@ def build_schedule(
     groups = defaultdict(list)
     for row in rows:
         if not row.internal:
-            memo_key = re.sub(
-                r"\bthang (?:0?[1-9]|1[0-2])(?: nam 20\d\d)?$", "", normalize(row.memo)
-            ).strip()
+            memo_key = recurring_signature(row.memo)
             if not memo_key or categories[row.tx_id] == CashflowCategory.UNCATEGORIZED:
                 memo_key = row.tx_id
             groups[(row.direction, row.counterparty_number, memo_key)].append(row)
