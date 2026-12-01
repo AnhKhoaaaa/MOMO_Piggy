@@ -72,7 +72,7 @@ export function CashflowCategories({ sessionId, breakdown, detail }: {
       : !groups.length ? <p className="text-sm text-muted">Chưa có giao dịch trong cửa sổ phân tích.</p>
       : <>
         <p className="text-xs text-muted">
-          Tháng {breakdown.month.slice(5, 7)}/{breakdown.month.slice(0, 4)} tính đến hôm nay. Bình quân trên {breakdown.observedMonthCount} tháng có dữ liệu giao dịch, gồm tháng này nếu có giao dịch.
+          “Tháng này” là tiền đã thu hoặc chi trong tháng {breakdown.month.slice(5, 7)}/{breakdown.month.slice(0, 4)} tính đến hôm nay. “Bình quân” là tổng chia cho {breakdown.observedMonthCount} tháng có dữ liệu, kể cả tháng này nếu có giao dịch.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

@@ -12,15 +12,25 @@ export interface SessionProps {
 
 export const inputClass = "w-full rounded-[14px] border border-line bg-white p-3 text-sm";
 
+const calculationSteps: Record<string, string> = {
+  analyze_cashflow_and_leaks: "Dùng số thu chi hiện có để ước tính khoản có thể dành cho mục tiêu.",
+  estimate_and_solve_portfolio: "Tính mức góp cần thiết theo số tiền, kỳ hạn và mức rủi ro của từng mục tiêu.",
+  negotiate_goal_tradeoffs: "So sánh những phương án điều chỉnh theo ngân sách.",
+  lookup_budget_range: "Tra khoảng giá tham khảo để bạn chọn ngân sách.",
+  propose_period_installment: "Tính lại mức góp kỳ này theo hạn mức và mục tiêu ưu tiên.",
+  execute_sandbox_installment: "Ghi khoản góp đã xác nhận vào ví mô phỏng.",
+  simulate_sandbox_transaction: "Cập nhật dòng tiền từ giao dịch vừa ghi vào ví mô phỏng.",
+  search_product_prospectus: "Đối chiếu câu hỏi với tài liệu sản phẩm hiện có.",
+};
+
 export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {
-  if (!trace) return null;
+  const steps = [...new Set((trace?.toolsUsed ?? []).flatMap((tool) => calculationSteps[tool] ? [calculationSteps[tool]] : []))];
+  if (!steps.length) return null;
   return <details className="rounded-card border border-line bg-white p-3 text-xs">
     <summary className="cursor-pointer text-sm font-semibold">Xem cách Piggy tính</summary>
-    <dl className="mt-2 space-y-1">
-      {trace.toolsUsed.length > 0 && <div><dt className="font-semibold">Công cụ đã gọi</dt><dd className="break-all">{trace.toolsUsed.join(", ")}</dd></div>}
-      {trace.policyVersion && <div><dt className="font-semibold">Phiên bản chính sách</dt><dd>{trace.policyVersion}</dd></div>}
-      {trace.transactionIds.length > 0 && <div><dt className="font-semibold">Mã giao dịch</dt><dd className="break-all">{trace.transactionIds.join(", ")}</dd></div>}
-    </dl>
+    <ul className="mt-2 list-disc space-y-1 pl-4">
+      {steps.map((step) => <li key={step}>{step}</li>)}
+    </ul>
   </details>;
 }
 

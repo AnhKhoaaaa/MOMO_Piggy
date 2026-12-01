@@ -148,15 +148,10 @@ export function LiveEmergencyFundScreen({ sessionId }: SessionProps) {
 export function LiveRiskQuiz({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const router = useRouter();
-  const state = useApi(api.state, [sessionId]);
-  const [horizon, setHorizon] = useState<string>();
-  const goals = state.data?.activePlan?.goals;
-  const months = horizon ?? (goals?.length ? String(Math.min(...goals.map((goal) => goal.horizonMonths))) : "");
   const assess = usePlannerAction((answers: number[]) => api.assessSuitability({
     q1LossReaction: (answers[0] + 1) as SuitabilityInput["q1LossReaction"],
     q2ReturnVolatility: (answers[1] + 1) as SuitabilityInput["q2ReturnVolatility"],
     q3Experience: (answers[2] + 1) as SuitabilityInput["q3Experience"],
-    horizonMonths: readInteger(months, "Kỳ hạn mục tiêu", 1),
   }));
 
   return <RiskQuiz questions={riskQuestions} pending={assess.pending}
@@ -164,7 +159,7 @@ export function LiveRiskQuiz({ sessionId }: SessionProps) {
     onFinish={async (answers) => {
     if (await assess.submit(answers)) router.push("/app/risk/result");
   }}>
-    <NumberField label="Kỳ hạn mục tiêu (tháng)" value={months} onChange={setHorizon} />
+    <p className="text-sm text-muted">Khảo sát này đo khẩu vị chung. Piggy xét thời hạn riêng khi lập kế hoạch cho từng mục tiêu.</p>
     <ErrorNotice error={assess.error} />
   </RiskQuiz>;
 }
@@ -186,12 +181,11 @@ export function LiveRiskResult({ sessionId }: SessionProps) {
       {result === null && <Notice tone="info">Bạn chưa có kết quả đánh giá cho phiên này.</Notice>}
       {result && !profile.error && <>
         <div>
-          <h2 className="text-[30px] leading-tight font-semibold">Mức {result.finalRiskLevel} · {result.label}</h2>
-          <p className="mt-1 text-sm font-semibold text-muted">{result.drawdownBandHint}</p>
+          <h2 className="text-[30px] leading-tight font-semibold">Khẩu vị chung · Mức {result.willingnessLevel}/5</h2>
           <div className="mt-3 grid grid-cols-5 gap-1.5" aria-label="Các mức rủi ro được chọn">
             {[1, 2, 3, 4, 5].map((level) => (
-              <span key={level} className={`rounded-lg py-2 text-center text-sm ${level === result.finalRiskLevel
-                ? "bg-ink font-bold text-white" : result.allowedManualLevels.includes(level) ? "bg-white" : "text-muted"}`}>
+              <span key={level} className={`rounded-lg py-2 text-center text-sm ${level === result.willingnessLevel
+                ? "bg-ink font-bold text-white" : level <= result.willingnessLevel ? "bg-white" : "text-muted"}`}>
                 {level}
               </span>
             ))}
@@ -208,7 +202,6 @@ export function LiveRiskResult({ sessionId }: SessionProps) {
           <Values rows={[
             ["Điểm đánh giá", `${result.score}/12`],
             ["Mức theo khẩu vị", result.willingnessLevel],
-            ["Trần theo kỳ hạn", result.capacityCap ?? "—"],
             ["Ngày đánh giá", result.assessedOn],
           ]} />
           {result.vetoReasons.length > 0 && <p className="text-sm">{result.vetoReasons.map((reason) => vetoLabels[reason] ?? reason).join(" · ")}</p>}
