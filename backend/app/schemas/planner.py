@@ -489,6 +489,9 @@ class InstallmentChange(PlannerModel):
     title: str
     previous_vnd: Vnd
     proposed_vnd: Vnd
+    is_protected: bool = False
+    delta_vnd: StrictInt = 0
+    impact_note: str = ""
 
 
 class InstallmentProposal(PlannerModel):
@@ -500,6 +503,8 @@ class InstallmentProposal(PlannerModel):
     previous_total_vnd: Vnd
     proposed_total_vnd: Vnd
     available_now_vnd: Vnd
+    shock_amount_vnd: Vnd = 0
+    impact_summary: str = ""
     changes: list[InstallmentChange]
 
 
@@ -705,6 +710,54 @@ class WithdrawalCapacity(PlannerModel):
     baseline_shortfall_vnd: Vnd = 0
 
 
+class GoalBucketBalance(PlannerModel):
+    product_id: ProductId
+    product_name: str
+    balance_vnd: Vnd
+
+
+class GoalProgressItem(PlannerModel):
+    goal_id: Identifier
+    title: str
+    target_amount_vnd: PositiveVnd
+    existing_savings_vnd: Vnd
+    contributed_vnd: Vnd
+    total_funded_vnd: Vnd
+    progress_ratio: Ratio
+    horizon_months: PositiveMonths
+    expected_completion_month: MonthIndex | None = None
+    planned_monthly_vnd: Vnd = 0
+    buckets: list[GoalBucketBalance] = Field(default_factory=list)
+
+
+class BucketGoalShare(PlannerModel):
+    goal_id: Identifier
+    title: str
+    balance_vnd: Vnd
+
+
+class BucketGoalBreakdown(PlannerModel):
+    product_id: ProductId
+    name: str
+    total_balance_vnd: Vnd
+    is_fund_group: bool = False
+    partner_handoff_note: str | None = None
+    goal_shares: list[BucketGoalShare] = Field(default_factory=list)
+
+
+class AdvancePeriodResponse(PlannerModel):
+    current_period: PositiveInt
+    simulated_month: date
+    credited_vnd: Vnd
+    new_wallet_balance_vnd: Vnd
+    new_plan_id: Identifier
+    new_plan_version: PositiveInt
+
+
+class ApplyShockV2Request(PlannerModel):
+    proposal_id: Identifier | None = None
+
+
 class PlannerStateResponse(PlannerModel):
     session_id: Identifier
     wallet_balance_vnd: Vnd
@@ -716,3 +769,8 @@ class PlannerStateResponse(PlannerModel):
     cashflow_persona_id: str | None = None
     has_wallet_activity: bool = False
     ai_categorization_granted: bool = False
+    current_period: PositiveInt = 1
+    executed_periods: MonthIndex = 0
+    simulated_month: date | None = None
+    goal_progress: list[GoalProgressItem] = Field(default_factory=list)
+    bucket_breakdowns: list[BucketGoalBreakdown] = Field(default_factory=list)

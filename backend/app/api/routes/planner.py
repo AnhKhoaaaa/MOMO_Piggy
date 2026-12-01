@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
+    AdvancePeriodResponse,
+    ApplyShockV2Request,
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
     CashflowCategoryPage,
@@ -305,6 +307,36 @@ def execute_plan(
 ) -> PlanExecuteResponse:
     """Module 5: Execute first installment via Sandbox Ledger."""
     result = ExecutionService(db).execute(session_id, plan_id, payload)
+    db.commit()
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/sandbox/advance-period",
+    response_model=AdvancePeriodResponse,
+)
+def advance_sandbox_period(
+    session_id: str, db: DatabaseSession
+) -> AdvancePeriodResponse:
+    """Advance the Sandbox simulation to the next monthly period."""
+    result = ExecutionService(db).advance_period(session_id)
+    db.commit()
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/plan/apply-shock-v2",
+    response_model=ReadyPlanResponse,
+)
+def apply_shock_v2(
+    session_id: str,
+    db: DatabaseSession,
+    payload: ApplyShockV2Request | None = None,
+) -> ReadyPlanResponse:
+    """Create a lightweight v2 catch-up plan after a period shock while protecting priority goals."""
+    result = ExecutionService(db).apply_shock_v2(
+        session_id, proposal_id=payload.proposal_id if payload else None,
+    )
     db.commit()
     return result
 

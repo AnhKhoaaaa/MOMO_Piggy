@@ -342,20 +342,42 @@ class CashflowService:
         manual = consent.configuration_json.get("manual")
         cfg = self.policy.cashflow
         unit = cfg.rounding_unit_vnd
+        config = dict(consent.configuration_json)
+        month_offset = int(config.get("simulated_month_offset", 0))
+        active_period_month = month_start(self.today, month_offset)
+        active_period_key = active_period_month.isoformat()
         if manual is not None:
             values = ManualCashflowInput.model_validate(manual)
-            config = consent.configuration_json
-            current_adjustment = config.get("manual_adjustment_month") == month_start(self.today).isoformat()
-            persisted_shock = (
-                config.get("manual_shock_vnd", 0) if current_adjustment else 0
-            )
-            manual_rows = [
-                ObservedTransaction(tx_id, date.fromisoformat(item["date"]), "OUTFLOW", item["amount_vnd"], item["memo"])
-                for tx_id, item in (config.get("manual_shock_items", {}) if current_adjustment else {}).items()
-            ] if shock_text and shock_amount_vnd else []
-            extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, manual_rows)
+            if month_offset > 0:
+                period_items = list(config.get("period_one_offs", {}).get(active_period_key, []))
+                period_other = list(config.get("period_other_spending", {}).get(active_period_key, []))
+                persisted_shock = sum(int(item["amount_vnd"]) for item in period_items)
+                other_spending = sum(int(item["amount_vnd"]) for item in period_other)
+                manual_rows = [
+                    ObservedTransaction(item["tx_id"], date.fromisoformat(item["date"]), "OUTFLOW", item["amount_vnd"], item["memo"])
+                    for item in (period_items + period_other)
+                ] if shock_text and shock_amount_vnd else []
+                extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, active_period_month, manual_rows)
+                one_off_items = [
+                    OneOffExpenseItem(
+                        tx_id=item["tx_id"], amount_vnd=item["amount_vnd"],
+                        date=date.fromisoformat(item["date"]), memo=item["memo"], one_off=True,
+                    )
+                    for item in reversed(period_items[-20:])
+                ]
+            else:
+                current_adjustment = config.get("manual_adjustment_month") == month_start(self.today).isoformat()
+                persisted_shock = (
+                    config.get("manual_shock_vnd", 0) if current_adjustment else 0
+                )
+                manual_rows = [
+                    ObservedTransaction(tx_id, date.fromisoformat(item["date"]), "OUTFLOW", item["amount_vnd"], item["memo"])
+                    for tx_id, item in (config.get("manual_shock_items", {}) if current_adjustment else {}).items()
+                ] if shock_text and shock_amount_vnd else []
+                extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, manual_rows)
+                other_spending = config.get("manual_period_spending_vnd", 0) if current_adjustment else 0
+                one_off_items = []
             one_off = persisted_shock + extra
-            other_spending = config.get("manual_period_spending_vnd", 0) if current_adjustment else 0
             safe = max(
                 0,
                 values.income_stable_vnd
@@ -375,6 +397,7 @@ class CashflowService:
                 period_budget_vnd=_period_budget(safe, one_off + other_spending, cfg.rounding_unit_vnd),
                 one_off_expense_vnd=one_off,
                 manual_period_spending_vnd=other_spending,
+                one_off_items=one_off_items,
                 volatility_flag=False,
                 emergency_fund=EmergencyFundStatus(
                     target_vnd=target,
@@ -398,7 +421,6 @@ class CashflowService:
             return result
         if not consent.granted:
             raise CashflowNotConfiguredError("Read consent has been revoked")
-        config = dict(consent.configuration_json)
         rows = self._statement_rows(session_id, config)
         model_names = dict(config.get("cashflow_model_names", {}))
         categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")))
@@ -410,8 +432,20 @@ class CashflowService:
         income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
         category_totals, review = defaultdict(int), []
         current_month = month_start(self.today)
-        extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, rows)
-        one_off = extra
+        period_items = list(config.get("period_one_offs", {}).get(active_period_key, [])) if month_offset > 0 else []
+        period_other = list(config.get("period_other_spending", {}).get(active_period_key, [])) if month_offset > 0 else []
+        if month_offset > 0:
+            period_rows = [
+                ObservedTransaction(item["tx_id"], date.fromisoformat(item["date"]), "OUTFLOW", item["amount_vnd"], item["memo"])
+                for item in (period_items + period_other)
+            ]
+            extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, active_period_month, period_rows)
+            one_off = extra + sum(int(item["amount_vnd"]) for item in period_items)
+            manual_period_spending = sum(int(item["amount_vnd"]) for item in period_other)
+        else:
+            extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, rows)
+            one_off = extra
+            manual_period_spending = 0
         flags = config.get("cashflow_one_off", {})
         recurring_rows = []
         expense_items = []
@@ -433,7 +467,7 @@ class CashflowService:
                     tx_id=row.tx_id, amount_vnd=row.amount_vnd, date=row.date, memo=row.memo, one_off=one_time,
                 ))
                 if one_time:
-                    if month == current_month:
+                    if month_offset == 0 and month == current_month:
                         one_off += row.amount_vnd
                     continue
             recurring_rows.append(row)
@@ -509,14 +543,21 @@ class CashflowService:
         ):
             meta.is_overspending = CashflowCategory(meta.category) in leaking
         self.db.flush()
+        if month_offset > 0:
+            for item in period_items:
+                expense_items.append(OneOffExpenseItem(
+                    tx_id=item["tx_id"], amount_vnd=item["amount_vnd"],
+                    date=date.fromisoformat(item["date"]), memo=item["memo"], one_off=True,
+                ))
         result = CashflowAnalyzeResponse(
             session_id=session_id,
             income_stable_vnd=stable,
             expense_fixed_vnd=fixed_avg,
             expense_var_avg_vnd=variable_avg,
             safe_surplus_vnd=safe // unit * unit,
-            period_budget_vnd=_period_budget(safe, one_off, cfg.rounding_unit_vnd),
+            period_budget_vnd=_period_budget(safe, one_off + manual_period_spending, cfg.rounding_unit_vnd),
             one_off_expense_vnd=one_off,
+            manual_period_spending_vnd=manual_period_spending,
             one_off_items=list(reversed(expense_items[-20:])),
             category_breakdown=CashflowCategoryBreakdown(
                 month=current_month, observed_month_count=len(observed_months),
