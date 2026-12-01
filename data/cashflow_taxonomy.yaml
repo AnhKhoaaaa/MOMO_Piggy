@@ -1,0 +1,225 @@
+version: "2026.12.v1"
+
+# Bank/channel tokens stripped when normalizing recurring transaction signatures.
+noise_patterns:
+  - '\bft\d+\b'
+  - '\bmbvcb(?:\s+\d+)+\b'
+  - '\bdh\d+\b'
+  - '\bpe\d+\b'
+  - '\bsp\d+\b'
+  - '\bgd\d+\b'
+  - '\bvj\d+\b'
+  - '\bvn\d+\b'
+  - '\bibft\b'
+  - '\bnapas(?:\s+247)?\b'
+  - '\bvietqr\b'
+  - '\bqr\b'
+  - '\bpos\b'
+  - '\bvisa(?:\s+\d+)?\b'
+  - '\bmastercard(?:\s+\d+)?\b'
+  - '\bmomo\b'
+  - '\bso\s+tk\b'
+  - '\bstk\b'
+  - '\bthang\s+(?:0?[1-9]|1[0-2])(?:\s+nam\s+20\d\d)?\b'
+  - '\bt(?:0?[1-9]|1[0-2])\b'
+  - '\b20\d\d\b'
+  - '\b\d*x+\d*\b'
+  - '\b\d{4,}\b'
+
+# Boilerplate transfer/payment verbs stripped when preparing PII-safe AI text.
+payment_verbs:
+  - "chuyen khoan"
+  - "chuyen tien"
+  - "thanh toan"
+  - "tra tien"
+  - "ck"
+  - "tt"
+  - "gd"
+
+# Common Vietnamese surnames used only for PII redaction of personal transfers.
+vietnamese_surnames:
+  - "nguyen"
+  - "tran"
+  - "le"
+  - "pham"
+  - "hoang"
+  - "huynh"
+  - "phan"
+  - "vu"
+  - "vo"
+  - "dang"
+  - "bui"
+  - "do"
+  - "ho"
+  - "ngo"
+  - "duong"
+  - "ly"
+  - "dinh"
+  - "mai"
+  - "trinh"
+  - "truong"
+  - "dao"
+  - "doan"
+  - "luong"
+  - "ta"
+  - "tong"
+  - "cao"
+  - "chu"
+  - "phung"
+  - "quach"
+  - "thai"
+  - "ha"
+  - "la"
+  - "vuong"
+  - "chau"
+  - "lam"
+  - "to"
+  - "nghiem"
+  - "khuat"
+  - "ton"
+  - "bach"
+  - "kieu"
+  - "quang"
+  - "trieu"
+
+# Merchant / place context phrases before a surname-like word that indicate a business, not a person.
+merchant_context_guards:
+  - "nha thuoc"
+  - "benh vien"
+  - "truong"
+  - "quan"
+  - "tiem"
+  - "pho"
+  - "bun"
+  - "com"
+  - "tra sua"
+  - "cafe"
+  - "ca phe"
+  - "shop"
+  - "khach san"
+  - "nha hang"
+  - "cong ty"
+  - "tnhh"
+  - "cty"
+  - "bql"
+  - "vinhomes"
+  - "vincom"
+  - "san"
+
+# Common non-name vocabulary so merchant/service words are never mistaken for a person name.
+protected_non_name_phrases:
+  - "dich vu"
+  - "gia dinh"
+  - "o to"
+  - "thu do"
+  - "ha noi"
+  - "ho chi minh"
+  - "van phong"
+  - "do dung"
+  - "do uong"
+  - "do an"
+  - "do choi"
+  - "thai binh"
+  - "thai nguyen"
+  - "lam dep"
+  - "lam viec"
+  - "lam toc"
+  - "ho tro"
+  - "ho boi"
+  - "cao cap"
+  - "cao su"
+  - "ly ca phe"
+  - "to pho"
+  - "chu nhat"
+  - "du an"
+  - "du lich"
+  - "dau tu"
+
+protected_follow_tokens:
+  - "uong"
+  - "dung"
+  - "dep"
+  - "phong"
+  - "sua"
+  - "tra"
+  - "pho"
+  - "bun"
+  - "com"
+  - "dich"
+  - "vu"
+  - "hoa"
+  - "don"
+  - "san"
+  - "cau"
+  - "thu"
+  - "cung"
+  - "giao"
+  - "thong"
+  - "hoc"
+  - "phi"
+  - "nha"
+  - "thuoc"
+  - "ky"
+  - "thuat"
+  - "toi"
+  - "sang"
+  - "trua"
+  - "vien"
+  - "may"
+  - "bay"
+  - "lich"
+  - "xe"
+  - "abc"
+  - "vn"
+  - "hcm"
+  - "hn"
+  - "tea"
+  - "coffee"
+  - "bill"
+  - "pro"
+  - "vip"
+  - "store"
+  - "cinema"
+  - "bookstore"
+  - "mart"
+
+# Deterministic inflow rules (checked in order; INCOME_ONEOFF before INCOME_STABLE).
+inflow_rules:
+  - category: "INCOME_ONEOFF"
+    pattern: '\b(thuong|bonus|hoan tien|refund|cashback|chia tien)\b'
+  - category: "INCOME_STABLE"
+    pattern: '\b(luong|salary|payroll)\b'
+
+# Deterministic outflow rules (standard channels only; brand merchants go to Tier 1B or Tier 2 AI).
+outflow_rules:
+  - category: "EXPENSE_FIXED"
+    pattern: '\b(tien nha|phong tro|thue nha|dien nuoc|tien dien|tien nuoc|evn|sawaco|internet|wifi|fpt telecom|vnpt|viettel net|hoc phi|bao hiem|gui xe|rent)\b'
+  - category: "EXPENSE_SHOPPING"
+    pattern: '\b(shopee|tiktok|lazada|tiki|shopping|quan ao|mua sam)\b'
+  - category: "EXPENSE_DINING"
+    pattern: '\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|coffee|com trua|an uong|an toi|an sang|nha hang|food|com|pho|bun|banh mi)\b'
+  - category: "EXPENSE_OTHER"
+    pattern: '\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b'
+
+one_off_keywords:
+  - "sua xe"
+  - "benh vien"
+  - "vien phi"
+  - "kham benh"
+  - "kham tong quat"
+  - "nhap vien"
+  - "bao duong dinh ky"
+  - "mua dien thoai"
+  - "mua laptop"
+  - "mua may tinh"
+  - "sua laptop"
+  - "sua dien thoai"
+  - "ve concert"
+  - "concert"
+  - "du lich"
+  - "ve may bay"
+  - "vietjet"
+  - "bamboo airways"
+  - "vietnam airlines"
+  - "dam cuoi"
+  - "mung cuoi"

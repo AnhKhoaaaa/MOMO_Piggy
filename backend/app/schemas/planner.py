@@ -84,6 +84,7 @@ class SimulateTransactionRequest(CashflowTransactionInput):
 
 class CashflowTransactionOverride(CashflowTransactionInput):
     date: date
+    counterparty_ref: str | None = None
 
 
 class CashflowAnalyzeRequest(PlannerModel):
@@ -159,11 +160,19 @@ class CashflowMonthTotals(PlannerModel):
     one_off_outflow_vnd: Vnd
 
 
+class CashflowMonthCategory(PlannerModel):
+    month: date
+    direction: Direction
+    category: CashflowReportCategory
+    amount_vnd: Vnd
+
+
 class CashflowCategoryBreakdown(PlannerModel):
     month: date
     observed_month_count: MonthIndex
     groups: list[CashflowCategoryTotal] = Field(default_factory=list)
     monthly_totals: list[CashflowMonthTotals] = Field(default_factory=list)
+    monthly_categories: list[CashflowMonthCategory] = Field(default_factory=list)
 
 
 class CashflowCategoryTransaction(PlannerModel):
