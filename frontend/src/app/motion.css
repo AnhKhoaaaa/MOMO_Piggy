@@ -1,0 +1,81 @@
+:root { --piggy-ease: cubic-bezier(.22, 1, .36, 1); }
+
+@layer components {
+  .piggy-press { transition: scale 160ms var(--piggy-ease), box-shadow 180ms ease, background-color 180ms ease, color 180ms ease; }
+  .piggy-press:active:not(:disabled, [aria-disabled="true"]) { scale: .97; }
+  @media (hover: hover) {
+    .piggy-press-primary:hover { box-shadow: 0 6px 18px rgb(27 21 60 / .22); }
+  }
+
+  .piggy-tabs::before {
+    --piggy-tab-padding: .25rem;
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: var(--piggy-tab-padding);
+    inset-inline-start: var(--piggy-tab-padding);
+    width: calc((100% - 2 * var(--piggy-tab-padding) - (var(--piggy-tab-count) - 1) * .25rem) / var(--piggy-tab-count));
+    border-radius: 999px;
+    background: var(--color-ink);
+    translate: calc((100% + .25rem) * var(--piggy-tab-index)) 0;
+    transition: translate 260ms var(--piggy-ease);
+  }
+  .piggy-tabs[data-compact]::before { --piggy-tab-padding: .125rem; }
+  .piggy-tabs:dir(rtl)::before { translate: calc((-100% - .25rem) * var(--piggy-tab-index)) 0; }
+
+  .piggy-route-enter { animation: piggy-rise 330ms var(--piggy-ease); }
+  .piggy-panel-enter { animation: piggy-rise 260ms var(--piggy-ease); }
+  .piggy-message-enter { animation: piggy-rise 260ms var(--piggy-ease); }
+  .piggy-sheet-enter { animation: piggy-sheet-up 320ms var(--piggy-ease); }
+  .piggy-backdrop-enter { animation: piggy-fade 200ms ease; }
+  .piggy-hero-copy { animation: piggy-rise 450ms var(--piggy-ease) 90ms both; }
+  .piggy-hero-action { animation: piggy-rise 480ms var(--piggy-ease) 140ms both; }
+
+  .piggy-disclosure-chevron { transition: rotate 280ms var(--piggy-ease), translate 280ms var(--piggy-ease); }
+  @supports (interpolate-size: allow-keywords) {
+    .piggy-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size 320ms var(--piggy-ease), opacity 220ms ease, content-visibility 320ms allow-discrete;
+    }
+    .piggy-disclosure[open]::details-content { block-size: auto; opacity: 1; }
+  }
+
+  .piggy-chart-tooltip { animation: piggy-fade 140ms ease both; }
+
+  .piggy-expression { animation: piggy-expression-in 340ms var(--piggy-ease); }
+  .piggy-expression[data-expression="thinking"] { animation: piggy-expression-in 340ms var(--piggy-ease), piggy-thinking 2s ease-in-out 350ms 3; }
+  .piggy-expression[data-expression="happy"] { animation: piggy-happy 510ms var(--piggy-ease); }
+  .piggy-reaction { transition: background-color 220ms ease; }
+  .piggy-reaction[data-expression="thinking"] { background-color: var(--color-visor-200); }
+  .piggy-reaction[data-expression="alert"] { background-color: var(--color-warn-50); }
+  .piggy-reaction[data-expression="happy"] { background-color: var(--color-pink-200); }
+
+  .piggy-typing span { animation: piggy-dot 950ms ease-in-out 5; }
+  .piggy-typing span:nth-child(2) { animation-delay: 120ms; }
+  .piggy-typing span:nth-child(3) { animation-delay: 240ms; }
+  .piggy-chart-bar { transform-origin: bottom; animation: piggy-grow 560ms var(--piggy-ease); }
+  .piggy-progress-fill { transform-origin: left center; animation: piggy-progress 520ms var(--piggy-ease); }
+}
+
+@keyframes piggy-rise { from { opacity: .45; translate: 0 9px; } to { opacity: 1; translate: 0; } }
+@keyframes piggy-sheet-up { from { translate: 0 28px; opacity: .65; } to { translate: 0; opacity: 1; } }
+@keyframes piggy-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes piggy-expression-in { from { opacity: .6; scale: .86; } to { opacity: 1; scale: 1; } }
+@keyframes piggy-happy {
+  0% { opacity: .55; transform: translateY(4px) scale(.88); }
+  55% { transform: translateY(-5px) scale(1.06); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes piggy-dot { 0%, 65%, 100% { opacity: .45; translate: 0; } 30% { opacity: 1; translate: 0 -3px; } }
+@keyframes piggy-grow { from { scale: 1 .12; } to { scale: 1; } }
+@keyframes piggy-progress { from { scale: .12 1; } to { scale: 1; } }
+
+@keyframes piggy-thinking { 50% { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .piggy-press:active:not(:disabled, [aria-disabled="true"]) { scale: 1; }
+  .piggy-disclosure::details-content, .piggy-disclosure-chevron { transition: none; }
+}

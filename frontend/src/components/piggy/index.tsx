@@ -26,6 +26,18 @@ export function Mascot({ expression = "default", size = 120, className, bob }: {
   return <img src={MASCOT_SRC[expression]} alt="" width={size} height={size} className={cn("shrink-0 object-contain", bob && "animate-bob", className)} />;
 }
 
+/** Biểu cảm gắn với trạng thái đang hiển thị. Khung giữ nguyên kích thước khi đổi ảnh. */
+export function PiggyReaction({ expression, size = 44 }: { expression: Expression; size?: number }) {
+  return (
+    <span aria-hidden="true" data-expression={expression}
+      className="piggy-reaction relative grid shrink-0 place-items-center rounded-full bg-pink-50" style={{ width: size, height: size }}>
+      <span key={expression} data-expression={expression} className="piggy-expression grid size-full place-items-center">
+        <Mascot expression={expression} size={Math.round(size * .93)} />
+      </span>
+    </span>
+  );
+}
+
 /** Avatar khuôn mặt trên nền tròn hồng: 64 nút nổi · 40 đầu chat · 28 tin nhắn */
 export function Avatar({ size = 28, className, ring }: { size?: number; className?: string; ring?: boolean }) {
   return (
@@ -37,8 +49,8 @@ export function Avatar({ size = 28, className, ring }: { size?: number; classNam
 }
 
 /* ---------- Khung màn ---------- */
-export function Screen({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("relative flex min-h-dvh flex-col bg-canvas", className)}>{children}</div>;
+export function Screen({ children, className, fixed = false }: { children: React.ReactNode; className?: string; fixed?: boolean }) {
+  return <div className={cn("relative flex min-h-0 min-w-0 flex-col bg-canvas", fixed ? "overflow-clip" : "overflow-y-auto overscroll-y-contain", className)}>{children}</div>;
 }
 
 export function ScreenBody({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -48,9 +60,9 @@ export function ScreenBody({ children, className }: { children: React.ReactNode;
 /** Header màn luồng Piggy: nút quay lại · tiêu đề + bước · nút Hỏi Piggy */
 export function ScreenHeader({ title, subtitle, back, askHref = "/app/plan" }: { title: string; subtitle?: string; back?: string; askHref?: string | null }) {
   return (
-    <header className="z-20 flex shrink-0 items-center gap-1.5 border-b border-line bg-white px-3 pt-[max(52px,env(safe-area-inset-top))] pb-2.5">
+    <header className="sticky top-0 z-20 flex shrink-0 items-center gap-2 border-b border-line bg-white px-3 pt-[calc(8px+env(safe-area-inset-top))] pb-2 md:pt-2">
       {back ? (
-        <Link href={back} aria-label="Quay lại" className="flex size-11 items-center justify-center text-ink">
+        <Link href={back} aria-label="Quay lại" className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-visor-50">
           <DesignIcon name="back" />
         </Link>
       ) : (
@@ -61,8 +73,8 @@ export function ScreenHeader({ title, subtitle, back, askHref = "/app/plan" }: {
         {subtitle && <span className="text-xs font-medium text-muted">{subtitle}</span>}
       </div>
       {askHref && (
-        <Link href={askHref} aria-label="Hỏi Piggy" className="flex size-11 items-center justify-center overflow-hidden rounded-full bg-pink-50">
-          <Avatar size={40} />
+        <Link href={askHref} aria-label="Hỏi Piggy" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-pink-50">
+          <Avatar size={34} />
         </Link>
       )}
     </header>
@@ -72,7 +84,7 @@ export function ScreenHeader({ title, subtitle, back, askHref = "/app/plan" }: {
 /** Header khung chat: avatar Piggy + nhãn "Trợ lý AI" (US3.02, mọi tin AI gắn nhãn) */
 export function ChatHeader({ back }: { back?: string }) {
   return (
-    <header className="z-20 flex shrink-0 items-center gap-2.5 border-b border-line bg-white px-3 pt-[max(52px,env(safe-area-inset-top))] pb-2.5">
+    <header className="sticky top-0 z-20 flex shrink-0 items-center gap-2 border-b border-line bg-white px-3 pt-[calc(8px+env(safe-area-inset-top))] pb-2 md:pt-2">
       {back && (
         <Link href={back} aria-label="Quay lại" className="flex size-11 items-center justify-center">
           <DesignIcon name="back" />
@@ -125,14 +137,14 @@ export function AiBubble({ children, avatar = true, className }: { children: Rea
   );
 }
 
-export function UserBubble({ children }: { children: React.ReactNode }) {
-  return <div className="ml-auto min-w-0 max-w-[80%] rounded-[18px_18px_6px_18px] bg-ink px-3.5 py-2.5 text-[15px] leading-[1.45] wrap-anywhere text-white">{children}</div>;
+export function UserBubble({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("ml-auto w-fit min-w-0 max-w-[80%] rounded-[18px_18px_6px_18px] bg-ink px-3.5 py-2.5 text-[15px] leading-[1.45] wrap-anywhere whitespace-pre-wrap text-white", className)}>{children}</div>;
 }
 
 /** Thanh CTA dính đáy (tùy chọn tắt sticky khi đặt cuối trang dài) */
 export function BottomBar({ children, className, tone = "white", sticky = true }: { children: React.ReactNode; className?: string; tone?: "white" | "canvas"; sticky?: boolean }) {
   return (
-    <div className={cn("z-10 flex shrink-0 flex-col gap-2 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]",
+    <div className={cn("z-10 flex shrink-0 flex-col gap-2 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:pb-3",
       sticky && "sticky bottom-0",
       tone === "canvas" ? "bg-canvas" : "border-t border-line bg-white", className)}>
       {children}

@@ -82,7 +82,18 @@
 html, body { background: var(--color-canvas); color: var(--color-ink); }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .tnum { font-variant-numeric: tabular-nums; }
-input::placeholder { color: var(--color-muted); }
+input::placeholder, textarea::placeholder { color: var(--color-muted); }
+
+#piggy-app-frame :is(main, [role="tabpanel"], [aria-label="Lịch sử trò chuyện"]) {
+  scrollbar-width: none;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-visor-700);
+    outline-offset: 2px;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

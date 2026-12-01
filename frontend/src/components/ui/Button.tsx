@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerOutline" | 
 type Size = "lg" | "md" | "sm";
 
 const base =
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold no-underline transition-colors " +
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-3 py-2 text-center leading-tight font-semibold wrap-anywhere no-underline " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-visor-400 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed";
 
 const variants: Record<Variant, string> = {
@@ -19,9 +19,9 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  lg: "h-[52px] text-base",
-  md: "h-12 text-[15px]",
-  sm: "h-11 text-sm",
+  lg: "min-h-[52px] text-base",
+  md: "min-h-12 text-[15px]",
+  sm: "min-h-11 text-sm",
 };
 
 const disabledCls = "bg-line text-muted border-0 hover:bg-line";
@@ -42,7 +42,7 @@ export interface ButtonProps {
 
 /** Nút tròn (pill) theo guideline: nút chính nền Midnight chữ trắng; khóa = nền xám chữ phụ. */
 export function Button({ children, variant = "primary", size = "lg", href, onClick, disabled, className, fullWidth = true, type = "button", form, ...aria }: ButtonProps) {
-  const cls = cn(base, fullWidth && "w-full", disabled ? disabledCls : variants[variant], sizes[size], className);
+  const cls = cn(base, !disabled && "piggy-press", !disabled && variant === "primary" && "piggy-press-primary", fullWidth && "w-full", disabled ? disabledCls : variants[variant], sizes[size], className);
   if (href && !disabled)
     return (
       <Link href={href} className={cls} onClick={onClick} {...aria}>

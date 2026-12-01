@@ -6,7 +6,7 @@ const nf = new Intl.NumberFormat("vi-VN");
 export const num = (n: number) => nf.format(Math.round(n));
 
 /** 6000000 → "6.000.000 ₫" */
-export const vnd = (n: number) => `${num(n)} ₫`;
+export const vnd = (n: number) => `${num(n)}\u00a0₫`;
 
 /** 45500000 → "45,5 tr"; số nhỏ hơn 1 triệu giữ dạng đầy đủ */
 export const shortVnd = (n: number) =>
