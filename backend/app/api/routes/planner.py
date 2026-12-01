@@ -16,6 +16,7 @@ from app.schemas.planner import (
     CashflowReportCategory,
     CashflowScheduleUpdate,
     CashflowSetupResponse,
+    ChatMessage,
     Direction,
     ExecutionDraft,
     OneOffExpenseUpdate,
@@ -255,9 +256,12 @@ def get_planner_state(
     session_id: str, db: DatabaseSession, include_withdrawal_capacity: bool = False,
 ) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
-    return ExecutionService(db).state(
+    result = ExecutionService(db).state(
         session_id, include_withdrawal_capacity=include_withdrawal_capacity,
     )
+    if include_withdrawal_capacity and result.installment_proposal is not None:
+        db.commit()
+    return result
 
 
 @router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
@@ -395,7 +399,9 @@ def solve_structured_plan(
     )
     if payload.preview:
         return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
-    memory = PlannerMemoryStore(db).save_plan(
+    store = PlannerMemoryStore(db)
+    had_chat = bool(store.load(session_id).recent_messages)
+    memory = store.save_plan(
         session_id,
         expected_active_plan_id=payload.expected_active_plan_id,
         goals=payload.goals,
@@ -404,6 +410,22 @@ def solve_structured_plan(
         goal_contributions=contributions,
         change_reason="Structured Core test input",
     )
+    if had_chat:
+        goal_lines = "; ".join(
+            f"{g.title} ({g.horizon_months} tháng)" for g in payload.goals
+        )
+        store.save_turn(
+            session_id,
+            user_message=ChatMessage(role="USER", content="Chốt kế hoạch đang xem"),
+            assistant_message=ChatMessage(
+                role="ASSISTANT",
+                content=(
+                    f"Đã chốt kế hoạch v{memory.version}: {goal_lines}. "
+                    f"Tổng mức góp dự kiến là {simulation.planned_monthly_vnd:,} VND/tháng."
+                ),
+            ),
+            pending_clarification=None,
+        )
     db.commit()
     return ReadyPlanResponse(
         status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()

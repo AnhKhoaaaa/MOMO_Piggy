@@ -350,26 +350,26 @@ class PortfolioSolver:
 
     @staticmethod
     def _budgets(schedules: list[GoalSchedule], budget: int) -> list[int]:
+        """Allocate budget waterfall-style by priority tier (HIGH -> MEDIUM -> LOW)."""
         remaining, result = budget, [0] * len(schedules)
         pending = {i for i, state in enumerate(schedules) if state.required}
-        priority = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
-        while pending and remaining:
-            weights = {
-                i: schedules[i].required * priority[schedules[i].goal.priority]
-                for i in pending
-            }
-            total = sum(weights.values())
-            exact = {i: Fraction(remaining * weights[i], total) for i in pending}
-            proposed = {i: int(exact[i]) for i in pending}
-            for i in sorted(pending, key=lambda i: (-(exact[i] - proposed[i]), i))[
-                : remaining - sum(proposed.values())
-            ]:
-                proposed[i] += 1
-            for i in sorted(pending):
-                addition = min(proposed[i], schedules[i].required - result[i])
-                result[i] += addition
-                remaining -= addition
-            pending = {i for i in pending if result[i] < schedules[i].required}
+        for level in ("HIGH", "MEDIUM", "LOW"):
+            tier = {i for i in pending if schedules[i].goal.priority == level}
+            while tier and remaining:
+                weights = {i: schedules[i].required for i in tier}
+                total = sum(weights.values())
+                exact = {i: Fraction(remaining * weights[i], total) for i in tier}
+                proposed = {i: int(exact[i]) for i in tier}
+                for i in sorted(tier, key=lambda i: (-(exact[i] - proposed[i]), i))[
+                    : remaining - sum(proposed.values())
+                ]:
+                    proposed[i] += 1
+                for i in sorted(tier):
+                    addition = min(proposed[i], schedules[i].required - result[i])
+                    result[i] += addition
+                    remaining -= addition
+                tier = {i for i in tier if result[i] < schedules[i].required}
+            pending -= {i for i in pending if result[i] >= schedules[i].required}
         return result
 
     def _allocate_goals(
@@ -831,6 +831,38 @@ class PortfolioSolver:
             adjustments.append(change)
         if len(adjustments) < 2:
             return None
+        leftover = goal_budget - required
+        if leftover >= self.policy.cashflow.rounding_unit_vnd:
+            horizon_candidates = [
+                (idx, adj)
+                for idx, adj in enumerate(adjustments)
+                if adj.type == "EXTEND_HORIZON"
+            ]
+            if horizon_candidates:
+                adj_idx, target_adj = max(
+                    horizon_candidates,
+                    key=lambda item: item[1].new_horizon_months,
+                )
+                state = next(s for s in schedules if s.goal.goal_id == target_adj.goal_id)
+                boosted = self._extend_horizon(
+                    state.goal,
+                    min(state.required, target_adj.monthly_vnd + leftover),
+                    risk,
+                    locked,
+                )
+                if boosted is not None and boosted.monthly_vnd > target_adj.monthly_vnd:
+                    revised = state.goal.model_copy(update={"horizon_months": boosted.new_horizon_months})
+                    weights = self._goal_weights(revised, risk, locked)
+                    split = self._split(boosted.monthly_vnd, weights)
+                    if (
+                        sum(split.values()) == boosted.monthly_vnd
+                        and required - target_adj.monthly_vnd + boosted.monthly_vnd <= goal_budget
+                        and future_value(
+                            state.initial, boosted.monthly_vnd, self._rate(split or weights), revised.horizon_months,
+                        ) >= revised.target_amount_vnd
+                    ):
+                        required = required - target_adj.monthly_vnd + boosted.monthly_vnd
+                        adjustments[adj_idx] = boosted
         return AdjustGoalsOption(
             type="ADJUST_GOALS", adjustments=adjustments,
             monthly_vnd=required + self._emergency_reserve(budget, required, emergency_due),

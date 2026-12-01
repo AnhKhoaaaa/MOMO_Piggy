@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AiBubble, BottomBar, Mascot } from "@/components/piggy";
+import { AiBubble, BottomBar, Mascot, UserBubble } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
 import { Card, Checkbox, KV, Notice, ProgressBar, Tag } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
@@ -103,44 +103,50 @@ function BeforeAfterProposalCard({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-white">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-line bg-bg text-[11px] uppercase text-muted">
-            <tr>
-              <th className="px-3 py-2">Mục tiêu</th>
-              <th className="px-3 py-2 text-right">Trước</th>
-              <th className="px-3 py-2 text-right">Sau</th>
-              <th className="px-3 py-2 text-right">Thay đổi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {proposal.changes.map((c) => {
-              const delta = c.deltaVnd ?? c.proposedVnd - c.previousVnd;
-              return (
-                <tr key={c.goalId} className={c.isProtected ? "bg-emerald-50/40" : undefined}>
-                  <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-ink">{c.title}</span>
-                      {c.isProtected && <Tag tone="success">Bảo vệ 100%</Tag>}
-                    </div>
-                    {c.impactNote && (
-                      <p className="mt-0.5 text-[11px] text-muted">{c.impactNote}</p>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-muted">{vnd(c.previousVnd)}</td>
-                  <td className="px-3 py-2.5 text-right font-bold text-ink">{vnd(c.proposedVnd)}</td>
-                  <td
-                    className={`px-3 py-2.5 text-right font-semibold ${
-                      delta < 0 ? "text-amber-700" : "text-emerald-700"
+      <div className="space-y-2">
+        {proposal.changes.map((c) => {
+          const delta = c.deltaVnd ?? c.proposedVnd - c.previousVnd;
+          return (
+            <div
+              key={c.goalId}
+              className={`space-y-1.5 rounded-xl border border-line p-3 text-xs ${
+                c.isProtected ? "bg-emerald-50/50" : "bg-white"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-semibold text-ink">{c.title}</span>
+                {c.isProtected && (
+                  <Tag tone={delta >= 0 ? "success" : "info"}>
+                    {delta >= 0 ? "Bảo vệ 100%" : "Ưu tiên tối đa"}
+                  </Tag>
+                )}
+              </div>
+              {c.impactNote && (
+                <p className="text-[11px] leading-relaxed text-muted">{c.impactNote}</p>
+              )}
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-canvas/80 px-2.5 py-2 text-[11px]">
+                <div>
+                  <span className="block text-muted">Trước</span>
+                  <span className="tnum font-medium text-ink whitespace-nowrap">{vnd(c.previousVnd)}</span>
+                </div>
+                <div>
+                  <span className="block text-muted">Sau</span>
+                  <strong className="tnum text-ink whitespace-nowrap">{vnd(c.proposedVnd)}</strong>
+                </div>
+                <div className="text-right">
+                  <span className="block text-muted">Thay đổi</span>
+                  <strong
+                    className={`tnum whitespace-nowrap ${
+                      delta === 0 ? "text-emerald-700" : delta < 0 ? "text-amber-700" : "text-emerald-700"
                     }`}
                   >
                     {delta === 0 ? "Giữ nguyên" : vnd(delta)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </strong>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -188,8 +194,11 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const [shockMemo, setShockMemo] = useState(CONCERT_SHOCK_MEMO);
   const [shockOneOff, setShockOneOff] = useState(true);
 
-  // AI replan chat state
+  // AI replan chat state (multi-turn inside Step 4)
   const [replanText, setReplanText] = useState(REPLAN_PRESET_PROMPT);
+  const [replanMessages, setReplanMessages] = useState<
+    { role: "USER" | "ASSISTANT"; text: string; trace?: PlannerTrace | null }[]
+  >([]);
 
   const executeAction = usePlannerAction(async (planId: string, proposalId?: string | null) => {
     try {
@@ -219,6 +228,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     setLiveProposal(null);
     setReplanExplanation(null);
     setReplanTrace(null);
+    setReplanMessages([]);
     setV2Notice(null);
     state.reload();
     return res;
@@ -238,16 +248,21 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   );
 
   const replanAction = usePlannerAction(async (rawText: string, riskLevel: number) => {
+    setReplanMessages((prev) => [...prev, { role: "USER", text: rawText }]);
     const res: PlanningResult = await api.generate(
       { rawText, riskLevel, preview: true },
       false,
     );
-    if ("aiExplanation" in res && res.aiExplanation) {
-      setReplanExplanation(res.aiExplanation);
-    }
-    if ("trace" in res && res.trace) {
-      setReplanTrace(res.trace);
-    }
+    const replyText =
+      "aiExplanation" in res && res.aiExplanation
+        ? res.aiExplanation
+        : "clarificationQuestion" in res && res.clarificationQuestion
+          ? res.clarificationQuestion
+          : "Đã tính lại phương án cho kỳ hiện tại.";
+    const replyTrace = "trace" in res && res.trace ? res.trace : null;
+    setReplanExplanation(replyText);
+    setReplanTrace(replyTrace);
+    setReplanMessages((prev) => [...prev, { role: "ASSISTANT", text: replyText, trace: replyTrace }]);
     if (res.status === "PREVIEW" && res.installmentProposal) {
       setLiveProposal(res.installmentProposal);
       setSelectedProposalId(res.installmentProposal.proposalId);
@@ -260,7 +275,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     const res = await api.applyShockV2(proposalId);
     setV2Notice(
       res.status === "READY"
-        ? `Đã cập nhật kế hoạch mới sau biến cố.${res.aiExplanation ? ` ${res.aiExplanation}` : ""}`
+        ? (res.aiExplanation || "Đã cập nhật kế hoạch mới sau biến cố.")
         : "Đã cập nhật kế hoạch cho các kỳ tiếp theo.",
     );
     setSelectedProposalId(null);
@@ -335,6 +350,14 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
   const goalProgress = data.goalProgress ?? [];
   const bucketBreakdowns = data.bucketBreakdowns ?? [];
+  const isEmergencyOnlyBucket = (bucket: (typeof bucketBreakdowns)[number]) =>
+    bucket.productId === "TUI_THAN_TAI" &&
+    bucket.goalShares.length > 0 &&
+    bucket.goalShares.every(
+      (s) => s.goalId === "__emergency_fund__" || s.title.toLowerCase().includes("quỹ khẩn cấp"),
+    );
+  const goalBuckets = bucketBreakdowns.filter((b) => !isEmergencyOnlyBucket(b));
+  const reserveBuckets = bucketBreakdowns.filter((b) => isEmergencyOnlyBucket(b));
 
   const handleCustomSimulate = (event: React.FormEvent) => {
     event.preventDefault();
@@ -401,29 +424,37 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
       {/* 1. Sandbox Period Control Card */}
       <Card className="space-y-4 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <Mascot expression="happy" size={52} />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
+            <Mascot expression="happy" size={48} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Tag tone={isDraft ? "info" : "success"}>
                   Kỳ {currentPeriod} · {formatMonthLabel(data.simulatedMonth)}
                 </Tag>
                 <Tag tone="visor">Đã thực thi {executedPeriods} kỳ</Tag>
                 <Tag tone={isDraft ? "warn" : "success"}>
-                  {isDraft ? "Chờ thực thi" : "Đã thực thi kỳ này"}
+                  {isDraft ? "Chờ thực thi" : "Đã thực thi"}
                 </Tag>
               </div>
-              <h2 className="mt-1.5 text-base font-bold text-ink">
+              <h2 className="mt-1 text-base font-bold text-ink">
                 Ví Sandbox &amp; Phân bổ Kỳ {currentPeriod}
               </h2>
             </div>
           </div>
 
-          <div className="text-right">
-            <p className="text-xs text-muted">Số dư ví hiện tại</p>
-            <p className="text-xl font-extrabold text-ink">{vnd(data.walletBalanceVnd)}</p>
-            <p className="text-[11px] text-muted">Khả dụng thực thi: {vnd(availableNowVnd)}</p>
+          <div className="rounded-xl border border-line bg-bg/70 p-3 text-xs space-y-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-muted">Số dư ví hiện tại</span>
+              <strong className="tnum text-base font-extrabold text-ink">{vnd(data.walletBalanceVnd)}</strong>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-medium text-ink">Khả dụng để góp kỳ này</span>
+              <strong className="tnum text-sm font-bold text-visor-700">{vnd(availableNowVnd)}</strong>
+            </div>
+            <p className="pt-0.5 text-[11px] leading-relaxed text-muted">
+              Đã trừ phần giữ lại cho chi cố định, chi sinh hoạt trong tháng và bù khoản chi phát sinh (số dư còn lại trong ví không bị trích).
+            </p>
           </div>
         </div>
 
@@ -445,15 +476,38 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             )}
 
             {hasShortage && (
-              <Notice tone="warn" className="text-xs">
-                Số dư khả dụng ({vnd(availableNowVnd)}) đang thấp hơn kế hoạch tháng ({vnd(plannedTotalVnd)}) do biến cố vừa phát sinh.{" "}
-                {activeProposal
-                  ? `Hãy bấm “Áp dụng điều chỉnh cho Kỳ ${currentPeriod}” ở khung So sánh Trước vs. Sau bên dưới.`
-                  : "Hãy dùng Piggy AI bên dưới để tính lại mức góp phù hợp mà vẫn bảo vệ mục tiêu ưu tiên."}
+              <Notice tone="warn" className="space-y-2 text-xs">
+                <p>
+                  Khả dụng để góp kỳ này ({vnd(availableNowVnd)}) thấp hơn mức kế hoạch tháng ({vnd(plannedTotalVnd)}) do chi phát sinh trong kỳ.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {activeProposal && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      fullWidth={false}
+                      className="px-3.5"
+                      onClick={() => setSelectedProposalId(activeProposal.proposalId)}
+                    >
+                      Giảm góp Kỳ {currentPeriod} xuống {vnd(activeProposal.proposedTotalVnd)}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    fullWidth={false}
+                    className="px-3.5"
+                    disabled={advanceAction.pending}
+                    onClick={() => advanceAction.run()}
+                  >
+                    {advanceAction.pending ? "Đang chuyển..." : `Bỏ qua kỳ này → Kỳ ${currentPeriod + 1}`}
+                  </Button>
+                </div>
               </Notice>
             )}
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3">
               <div className="rounded-xl border border-line bg-white p-3">
                 <p className="text-xs font-bold text-ink">Kênh tích lũy &amp; thanh khoản</p>
                 <div className="mt-2 space-y-1.5">
@@ -522,8 +576,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
       </Card>
 
       {/* 2. Two-Way Visual Tracking */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Left: By Goal */}
+      <div className="grid gap-4">
+        {/* Top: By Goal */}
         <Card className="space-y-3 p-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -581,7 +635,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
           )}
         </Card>
 
-        {/* Right: By Bucket / Asset Group */}
+        {/* Bottom: By Bucket / Asset Group */}
         <Card className="space-y-3 p-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -590,12 +644,12 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             <h3 className="text-base font-bold text-ink">Số dư theo từng Nhóm quỹ / Kênh</h3>
           </div>
 
-          {bucketBreakdowns.length ? (
+          {goalBuckets.length ? (
             <div className="space-y-3">
-              {bucketBreakdowns.map((bucket) => (
+              {goalBuckets.map((bucket) => (
                 <div key={bucket.productId} className="space-y-2 rounded-xl border border-line bg-bg/50 p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-ink">{bucket.name}</p>
                       {bucket.isFundGroup && (
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -655,8 +709,28 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             </div>
           ) : (
             <Notice tone="info" className="text-xs">
-              Chưa có số dư tại các kênh tích lũy. Nhấn xác nhận thực thi kỳ này để xem phân bổ theo từng kênh.
+              Chưa có số dư tại các kênh tích lũy mục tiêu. Nhấn xác nhận thực thi kỳ này để xem phân bổ theo từng kênh.
             </Notice>
+          )}
+
+          {reserveBuckets.length > 0 && (
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-ink">Lớp dự phòng · Quỹ khẩn cấp</p>
+                <Tag tone="success">Tách riêng khỏi mục tiêu</Tag>
+              </div>
+              {reserveBuckets.map((bucket) => (
+                <div key={bucket.productId} className="space-y-1 rounded-xl border border-line bg-emerald-50/40 p-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-xs font-semibold text-ink">{bucket.name}</p>
+                    <strong className="tnum shrink-0 whitespace-nowrap text-sm font-extrabold text-ink">{vnd(bucket.totalBalanceVnd)}</strong>
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    Quỹ dự phòng ban đầu được bảo vệ riêng, không tính gộp vào tiến độ mục tiêu phía trên.
+                  </p>
+                </div>
+              ))}
+            </div>
           )}
         </Card>
       </div>
@@ -677,8 +751,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
           )}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* Left: Sandbox Shock Tx */}
+        <div className="grid gap-4">
+          {/* Sandbox Shock Tx */}
           <form onSubmit={handleCustomSimulate} className="space-y-3 rounded-xl border border-line bg-bg/50 p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-ink">1. Tạo giao dịch phát sinh trên ví Sandbox</p>
@@ -737,9 +811,14 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             </Button>
           </form>
 
-          {/* Right: AI Replan Chat */}
+          {/* AI Replan Multi-turn Chat */}
           <form onSubmit={handleReplanSubmit} className="space-y-3 rounded-xl border border-line bg-bg/50 p-3">
-            <p className="text-xs font-bold text-ink">2. Nhờ Piggy AI bảo vệ mục tiêu ưu tiên &amp; tính lại</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-ink">2. Trao đổi với Piggy AI &amp; tính lại</p>
+              <Button href="/app/plan" size="sm" variant="ghost" fullWidth={false} className="h-auto px-2 py-0.5 text-[11px]">
+                Mở toàn khung Chat AI →
+              </Button>
+            </div>
 
             <button
               type="button"
@@ -753,12 +832,29 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               Gợi ý: &ldquo;Phát sinh thêm 3 triệu, đừng ảnh hưởng mục tiêu đi Nhật&rdquo;
             </button>
 
+            {replanMessages.length > 0 && (
+              <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-line bg-canvas/60 p-2.5">
+                {replanMessages.map((msg, idx) =>
+                  msg.role === "USER" ? (
+                    <UserBubble key={idx}>{msg.text}</UserBubble>
+                  ) : (
+                    <div key={idx} className="space-y-1.5">
+                      <AiBubble>
+                        <p className="whitespace-pre-line text-xs leading-relaxed">{msg.text}</p>
+                      </AiBubble>
+                      <PlannerTraceDetails trace={msg.trace} />
+                    </div>
+                  ),
+                )}
+              </div>
+            )}
+
             <textarea
               aria-label="Yêu cầu điều chỉnh kế hoạch"
-              rows={3}
+              rows={2}
               value={replanText}
               onChange={(e) => setReplanText(e.target.value)}
-              placeholder="Nhập tình huống phát sinh và mục tiêu cần ưu tiên..."
+              placeholder="Nhắn tiếp cho Piggy về mục tiêu muốn bảo vệ hoặc điều chỉnh..."
               className={inputClass}
             />
 
@@ -766,7 +862,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               {replanAction.pending ? "Piggy đang tính lại..." : "Nhờ Piggy AI tính lại kế hoạch"}
             </Button>
 
-            {replanExplanation && (
+            {replanMessages.length === 0 && replanExplanation && (
               <div className="space-y-2">
                 <AiBubble>{replanExplanation}</AiBubble>
                 <PlannerTraceDetails trace={replanTrace} />

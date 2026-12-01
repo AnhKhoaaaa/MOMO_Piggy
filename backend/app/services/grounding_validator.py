@@ -148,7 +148,7 @@ def explain_plan_basis(
 
     if basis := simulation._basis:
         section = [
-            "Để tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành "
+            "Để tính mức góp, Piggy tính số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành "
             "và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. "
             f"Mức cần góp được làm tròn lên theo bước {format_vnd(basis.rounding_unit_vnd)}.",
         ]
@@ -164,9 +164,17 @@ def explain_plan_basis(
                 rate = format(item.planned_annual_rate * 100, ".2f").rstrip("0").rstrip(".").replace(".", ",")
                 detail += f" Lợi suất giả định theo phân bổ này khoảng {rate}%/năm."
             section.append(detail)
+        if any(
+            item.goal.horizon_months < 12 and item.goal.goal_type != "EMERGENCY"
+            for item in basis.goals
+        ):
+            section.append(
+                "Với mục tiêu dưới 12 tháng, hệ thống ưu tiên kênh tiết kiệm an toàn thay vì quỹ đầu tư "
+                "để bảo toàn vốn đúng hạn và tránh rủi ro biến động ngắn hạn hoặc phí rút sớm."
+            )
         section.append(
-            f"Nguồn giả định là policy mô phỏng {basis.policy_version} (data/policy_config.yaml). "
-            "Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+            "Các mức lợi suất trên là giả định tham khảo trong kịch bản mô phỏng của Piggy, "
+            "có thể khác kết quả thực tế và không được bảo đảm."
         )
         sections.append("\n".join(section))
     return "\n\n".join(sections)

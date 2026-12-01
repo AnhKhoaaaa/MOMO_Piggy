@@ -172,7 +172,7 @@ async def test_negotiated_priority_changes_real_monthly_allocation(tmp_path):
             first, second = [goal.goal_id for goal in before.args[1]]
             for call, expected in [
                 (before, {first: 500_000, second: 500_000}),
-                (after, {first: 250_000, second: 750_000}),
+                (after, {first: 0, second: 1_000_000}),
             ]:
                 _, by_goal = solver.solve_with_details(*call.args, **call.kwargs)
                 assert by_goal == expected

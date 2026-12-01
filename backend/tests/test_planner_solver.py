@@ -490,7 +490,7 @@ def test_goal_budget_distribution_respects_priority_caps_and_integer_remainders(
         GoalSchedule(goal(goal_id="high", priority="HIGH"), {}, 100_000, 0),
         GoalSchedule(goal(goal_id="low", priority="LOW"), {}, 100_000, 0),
     ]
-    assert solver._budgets(states, 100_001) == [75_001, 25_000]
+    assert solver._budgets(states, 100_001) == [100_000, 1]
     assert solver._budgets(states, 199_999) == [100_000, 99_999]
     assert solver._budgets(states, 300_000) == [100_000, 100_000]
 

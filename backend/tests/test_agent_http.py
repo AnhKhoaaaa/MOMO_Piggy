@@ -218,7 +218,8 @@ def test_http_never_returns_a_fabricated_numeric_explanation(
         summary, basis = body["ai_explanation"].split("\n\n", 1)
         assert summary == solver_explanation(simulation)
         assert "hồ sơ mẫu Tuấn Kiệt" in basis
-        assert "data/policy_config.yaml" in basis
+        assert "giả định tham khảo trong kịch bản mô phỏng của Piggy" in basis
+        assert "policy_config.yaml" not in basis
     finally:
         app.dependency_overrides.pop(get_agent, None)
 

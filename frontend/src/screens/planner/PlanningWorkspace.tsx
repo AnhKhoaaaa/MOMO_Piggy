@@ -276,57 +276,60 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
 
       {cash.data && !cash.error && (
         <>
-          <div className="lg:hidden">
-            <PillTabs
-              label="Chuyển giữa Chat AI và Kế hoạch"
-              value={mobileTab}
-              onChange={(v) => {
-                setMobileTab(v);
-                if (v === "plan") setPlanUpdatedFlag(false);
-              }}
-              tabs={[
-                { value: "chat", label: "Trò chuyện AI" },
-                {
-                  value: "plan",
-                  label: planUpdatedFlag ? "Kế hoạch (Mới cập nhật)" : "Kế hoạch trực quan",
-                },
-              ]}
-            />
-          </div>
+          <PillTabs
+            label="Chuyển giữa Chat AI và Kế hoạch"
+            value={mobileTab}
+            onChange={(v) => {
+              setMobileTab(v);
+              if (v === "plan") setPlanUpdatedFlag(false);
+            }}
+            tabs={[
+              { value: "chat", label: "Trò chuyện AI" },
+              {
+                value: "plan",
+                label: planUpdatedFlag ? "Kế hoạch (Mới cập nhật)" : "Kế hoạch trực quan",
+              },
+            ]}
+          />
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:items-start">
-            {/* LEFT COLUMN: PIGGY AI CHAT */}
+          <div className="flex flex-col gap-4">
+            {/* CHAT WITH PIGGY AI */}
             <section
               aria-label="Trò chuyện với Piggy AI"
               className={cn(
-                "flex h-[640px] flex-col overflow-hidden rounded-card border border-line bg-white shadow-xs",
-                mobileTab !== "chat" && "hidden lg:flex",
+                "flex h-[580px] flex-col overflow-hidden rounded-card border border-line bg-white shadow-xs",
+                mobileTab !== "chat" && "hidden",
               )}
             >
-              <div className="border-b border-line bg-pink-25 px-4 py-3">
+              <div className="border-b border-line bg-pink-25 px-3.5 py-2.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="size-2 rounded-full bg-success-500" />
                     <strong className="text-sm">Piggy AI Copilot</strong>
                   </div>
-                  <div className="flex flex-wrap gap-1" role="group" aria-label="Chọn nhanh khẩu vị rủi ro">
-                    {RISK_PILLS.map((pill) => (
-                      <button
-                        key={pill.level}
-                        type="button"
-                        disabled={solveAction.pending || sendChat.pending}
-                        onClick={() => void handleRiskSwitch(pill.level)}
-                        className={cn(
-                          "rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
-                          riskLevel === pill.level
-                            ? "bg-ink text-white"
-                            : "border border-line bg-white text-muted hover:text-ink",
-                        )}
-                      >
-                        {pill.label}
-                      </button>
-                    ))}
-                  </div>
+                  {active && (
+                    <Tag tone="success">
+                      Đang lưu v{active.version} · {vnd(active.simulation.plannedMonthlyVnd)}/tháng
+                    </Tag>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Chọn nhanh khẩu vị rủi ro">
+                  {RISK_PILLS.map((pill) => (
+                    <button
+                      key={pill.level}
+                      type="button"
+                      disabled={solveAction.pending || sendChat.pending}
+                      onClick={() => void handleRiskSwitch(pill.level)}
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                        riskLevel === pill.level
+                          ? "bg-ink text-white"
+                          : "border border-line bg-white text-muted hover:text-ink",
+                      )}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -430,6 +433,21 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
               </div>
 
               <div className="border-t border-line bg-white p-3">
+                {displayPlan && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileTab("plan");
+                      setPlanUpdatedFlag(false);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between rounded-xl border border-pink-200 bg-pink-25 px-3 py-1.5 text-xs font-semibold text-pink-800 hover:bg-pink-50"
+                  >
+                    <span>
+                      Xem kế hoạch trực quan ({displayGoals.length} mục tiêu · {vnd(displayPlan.plannedMonthlyVnd)}/tháng)
+                    </span>
+                    <span>→</span>
+                  </button>
+                )}
                 {displayGoals.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {[
@@ -483,12 +501,12 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
               </div>
             </section>
 
-            {/* RIGHT COLUMN: LIVE VISUAL MULTI-GOAL PLAN */}
+            {/* LIVE VISUAL MULTI-GOAL PLAN */}
             <section
               aria-label="Kế hoạch đa mục tiêu trực quan"
               className={cn(
                 "flex flex-col gap-3.5",
-                mobileTab !== "plan" && "hidden lg:flex",
+                mobileTab !== "plan" && "hidden",
               )}
             >
               {!displayPlan ? (
@@ -528,20 +546,61 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
                       </Tag>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div className="rounded-field bg-canvas p-2.5">
-                        <span className="block text-muted">Cần góp</span>
-                        <strong className="tnum text-sm">{vnd(displayPlan.totalMonthlyRequiredVnd)}</strong>
+                    <div className="grid grid-cols-3 gap-1.5 text-xs">
+                      <div className="min-w-0 rounded-field bg-canvas p-2">
+                        <span className="block text-[11px] text-muted">Cần góp</span>
+                        <strong className="tnum block whitespace-nowrap text-[12px]">{vnd(displayPlan.totalMonthlyRequiredVnd)}</strong>
                       </div>
-                      <div className="rounded-field bg-pink-25 p-2.5">
-                        <span className="block text-muted">Dự kiến phân bổ</span>
-                        <strong className="tnum text-sm text-pink-800">{vnd(displayPlan.plannedMonthlyVnd)}</strong>
+                      <div className="min-w-0 rounded-field bg-pink-25 p-2">
+                        <span className="block text-[11px] text-muted">Dự kiến góp</span>
+                        <strong className="tnum block whitespace-nowrap text-[12px] text-pink-800">{vnd(displayPlan.plannedMonthlyVnd)}</strong>
                       </div>
-                      <div className="rounded-field bg-canvas p-2.5">
-                        <span className="block text-muted">Ngân sách tháng</span>
-                        <strong className="tnum text-sm">{vnd(displayPlan.budgetVnd)}</strong>
+                      <div className="min-w-0 rounded-field bg-canvas p-2">
+                        <span className="block text-[11px] text-muted">Ngân sách</span>
+                        <strong className="tnum block whitespace-nowrap text-[12px]">{vnd(displayPlan.budgetVnd)}</strong>
                       </div>
                     </div>
+
+                    {displayPlan.budgetVnd > displayPlan.plannedMonthlyVnd && (
+                      <p className="rounded-field bg-visor-50 px-3 py-2 text-xs leading-relaxed text-ink">
+                        Tiền nhàn rỗi chưa phân bổ:{" "}
+                        <strong className="tnum">
+                          {vnd(displayPlan.budgetVnd - displayPlan.plannedMonthlyVnd)}/tháng
+                        </strong>{" "}
+                        (giữ ở Túi Thần Tài làm đệm thanh khoản hoặc nhắn Piggy tăng tốc mục tiêu).
+                      </p>
+                    )}
+
+                    {displayPlan.feasibility.status === "OVER_BUDGET" &&
+                      cash.data.emergencyFund.currentVnd > cash.data.emergencyFund.targetVnd && (
+                        <div className="rounded-field border border-visor-200 bg-visor-50/70 p-3 text-xs leading-relaxed text-ink space-y-2">
+                          <p>
+                            Bạn đang có{" "}
+                            <strong className="tnum">
+                              {vnd(cash.data.emergencyFund.currentVnd - cash.data.emergencyFund.targetVnd)}
+                            </strong>{" "}
+                            vượt mức Quỹ khẩn cấp tối thiểu (tổng {vnd(cash.data.emergencyFund.currentVnd)}). Nếu muốn, bạn có thể trích một phần làm vốn ban đầu để giảm áp lực góp hàng tháng.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            fullWidth={false}
+                            className="px-3.5"
+                            disabled={sendChat.pending}
+                            onClick={() => {
+                              const extraEf = cash.data!.emergencyFund.currentVnd - cash.data!.emergencyFund.targetVnd;
+                              setMobileTab("chat");
+                              void submitMessage(
+                                `Mình muốn trích thêm ${extraEf} VND từ phần quỹ khẩn cấp vượt mức làm vốn ban đầu cho mục tiêu ngắn hạn, nhờ Piggy tính lại giúp mình.`,
+                                { clarify: false },
+                              );
+                            }}
+                          >
+                            Dùng thử phần dư Quỹ khẩn cấp làm vốn ban đầu
+                          </Button>
+                        </div>
+                      )}
 
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
                       <Notice tone="warn">

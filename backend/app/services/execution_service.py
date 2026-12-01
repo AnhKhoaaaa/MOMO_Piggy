@@ -277,7 +277,11 @@ class ExecutionService:
             protected_goal_id = protected_goal_id or previous.get("protected_goal_id")
         if protected_goal_id is None:
             high = [goal["goal_id"] for goal in plan.goals_json if goal.get("priority") == "HIGH"]
-            protected_goal_id = high[0] if len(high) == 1 else None
+            if len(high) == 1:
+                protected_goal_id = high[0]
+            elif len(plan.goals_json) > 1:
+                shortest = min(plan.goals_json, key=lambda g: g.get("horizon_months", 1200))
+                protected_goal_id = shortest["goal_id"]
         inputs = {
             "proposal_id": new_id(), "protected_goal_id": protected_goal_id,
             "shock_amount_vnd": shock_amount_vnd, "shock_text": shock_text,
@@ -622,6 +626,7 @@ class ExecutionService:
         goals = [SolverGoal.model_validate(g) for g in active.goals_json]
         changes_by_id = {c.goal_id: c for c in proposal.changes}
         updated_goals: list[SolverGoal] = []
+        changed_notes: list[str] = []
         for goal in goals:
             change = changes_by_id.get(goal.goal_id)
             if (
@@ -631,8 +636,10 @@ class ExecutionService:
             ):
                 shortfall = change.previous_vnd - change.proposed_vnd
                 extra_months = max(1, (shortfall + max(1, change.previous_vnd) - 1) // max(1, change.previous_vnd))
-                updated_goals.append(
-                    goal.model_copy(update={"horizon_months": min(1200, goal.horizon_months + extra_months)})
+                new_horizon = min(1200, goal.horizon_months + extra_months)
+                updated_goals.append(goal.model_copy(update={"horizon_months": new_horizon}))
+                changed_notes.append(
+                    f"«{goal.title}» điều chỉnh từ {goal.horizon_months} lên {new_horizon} tháng"
                 )
             else:
                 updated_goals.append(goal)
@@ -662,7 +669,20 @@ class ExecutionService:
             goal_contributions=contributions,
         )
         update_planning_config(self.db, session_id, installment_proposal=None)
-        explanation = "\n\n".join((solver_explanation(simulation), explain_plan_basis(simulation, cashflow)))
+        self.propose_installment(
+            session_id, protected_goal_id=proposal.protected_goal_id,
+        )
+        if changed_notes:
+            explanation = (
+                f"Đã cập nhật kế hoạch v{saved.version} cho các tháng sau: "
+                + "; ".join(changed_notes)
+                + f" (mức góp dài hạn {format_vnd(simulation.planned_monthly_vnd)}/tháng)."
+            )
+        else:
+            explanation = (
+                f"Đã lưu kế hoạch v{saved.version} với mức góp dài hạn "
+                f"{format_vnd(simulation.planned_monthly_vnd)}/tháng."
+            )
         self.db.flush()
         return ReadyPlanResponse(
             status="READY",
@@ -730,6 +750,17 @@ class ExecutionService:
             proposal["plan_id"] != state.plan_id or proposal["month"] != active_period_month.isoformat()
         ):
             proposal = None
+        if (
+            include_withdrawal_capacity
+            and state is not None
+            and state.status == "DRAFT"
+            and proposal is None
+            and capacity is not None
+            and capacity.available_now_vnd < state.simulation.planned_monthly_vnd
+        ):
+            auto_prop = self.propose_installment(session_id)
+            if auto_prop is not None:
+                proposal = auto_prop.model_dump(mode="json")
         persona = session.seed_scenario if session and session.seed_scenario != "custom" else None
         source = None
         if config.get("manual") is not None:
