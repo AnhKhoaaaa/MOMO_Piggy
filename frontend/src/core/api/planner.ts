@@ -482,36 +482,58 @@ export function plannerSession() {
   return resetPlannerSession();
 }
 
+const newSessionFlagKey = (id: string) => `piggy.sessionNew:${id}`;
+
 export function resetPlannerSession(id = newIdentifier()) {
   localStorage.setItem(sessionKey, id);
+  if (typeof window !== "undefined") {
+    sessionStorage.setItem(newSessionFlagKey(id), "1");
+  }
   return id;
 }
 
 export function plannerApi(sessionId: string) {
   const base = `/planner/sessions/${encodeURIComponent(sessionId)}`;
   const plan = (id: string) => `/plan/${encodeURIComponent(id)}`;
+  const markSessionActive = () => {
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem(newSessionFlagKey(sessionId));
+    }
+  };
   return {
     state: async (includeWithdrawalCapacity = false) => {
+      if (typeof window !== "undefined" && sessionStorage.getItem(newSessionFlagKey(sessionId)) === "1") {
+        return null;
+      }
       try {
-        return await request<PlannerState>("GET", base + "/state", {
+        const res = await request<PlannerState>("GET", base + "/state", {
           query: { includeWithdrawalCapacity: includeWithdrawalCapacity || undefined },
         });
+        markSessionActive();
+        return res;
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return null;
         throw error;
       }
     },
-    configure: (body: CashflowSource) =>
-      request<CashflowSetup>("POST", base + "/cashflow/analyze", { body }),
+    configure: async (body: CashflowSource) => {
+      const res = await request<CashflowSetup>("POST", base + "/cashflow/analyze", { body });
+      markSessionActive();
+      return res;
+    },
     personas: () => request<{
       personaId: string; name: string; monthlyIncomeVnd: number[];
       fixedExpenseVnd: number; initialEmergencyFundVnd: number;
     }[]>("GET", "/planner/personas"),
     revokeConsent: () => request<CashflowSetup>("DELETE", base + "/cashflow/consent"),
     revokeAiConsent: () => request<void>("DELETE", base + "/cashflow/ai-consent"),
-    importCsv: (csv: string, aiCategorizationGranted: boolean) => request<CashflowSetup>("POST", base + "/cashflow/import-csv", {
-      csv, query: { consentGranted: true, aiCategorizationGranted },
-    }),
+    importCsv: async (csv: string, aiCategorizationGranted: boolean) => {
+      const res = await request<CashflowSetup>("POST", base + "/cashflow/import-csv", {
+        csv, query: { consentGranted: true, aiCategorizationGranted },
+      });
+      markSessionActive();
+      return res;
+    },
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
     categoryTransactions: ({ direction, category }: CashflowCategoryGroup, offset: number) =>
       request<{

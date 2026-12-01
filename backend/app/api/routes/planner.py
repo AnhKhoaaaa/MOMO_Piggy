@@ -237,7 +237,8 @@ async def generate_plan(
     except LLMGatewayError:
         db.rollback()
         raise HTTPException(
-            status_code=503, detail="AI provider is unavailable. Please try again.",
+            status_code=503,
+            detail="Trợ lý AI đang tạm bận hoặc kết nối nhà cung cấp bị gián đoạn. Vui lòng thử lại sau vài giây.",
         ) from None
     except AgentToolError:
         db.rollback()

@@ -58,8 +58,8 @@ class LLMSettings(BaseSettings):
     meta_model_name: str = "muse-spark-1.3"
     meta_reasoning_effort: Literal["minimal", "low", "medium", "high", "xhigh", "max"] = "minimal"
     llm_bedrock_timeout_seconds: float = Field(default=4, gt=0)
-    llm_openai_timeout_seconds: float = Field(default=4, gt=0)
-    llm_request_timeout_seconds: float = Field(default=8, gt=0)
+    llm_openai_timeout_seconds: float = Field(default=20, gt=0)
+    llm_request_timeout_seconds: float = Field(default=30, gt=0)
     llm_turn_timeout_seconds: float = Field(default=90, gt=0)
     llm_max_output_tokens: int = Field(default=1200, gt=0)
 

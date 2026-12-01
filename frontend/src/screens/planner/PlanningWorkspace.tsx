@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { SimulationChart } from "@/components/charts";
 import { AiBanner, AiBubble, BottomBar, Mascot, UserBubble } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
-import { Card, Notice, PillTabs, Tag } from "@/components/ui/primitives";
+import { Card, Notice, PillTabs, Sheet, Tag } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
 import {
   FUND_PARTNER_BADGE,
@@ -36,9 +36,11 @@ const HERO_PROMPT =
   "Mình muốn có 50 triệu đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.";
 
 const RISK_PILLS = [
-  { level: 2, label: "Thận trọng (2/5)" },
-  { level: 3, label: "Cân bằng (3/5)" },
-  { level: 4, label: "Tăng trưởng (4/5)" },
+  { level: 1, label: "An toàn (1)" },
+  { level: 2, label: "Thận trọng (2)" },
+  { level: 3, label: "Cân bằng (3)" },
+  { level: 4, label: "Tăng trưởng (4)" },
+  { level: 5, label: "Tối đa (5)" },
 ] as const;
 
 function AssistantMessage({ content }: { content: string }) {
@@ -119,6 +121,7 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
   const [localPreview, setLocalPreview] = useState<{ goals: Goal[]; plan: Simulation }>();
   const [selectedMonth, setSelectedMonth] = useState<number>();
   const [planUpdatedFlag, setPlanUpdatedFlag] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const transcriptRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -328,7 +331,7 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
               </div>
 
               <div ref={transcriptRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas/60 p-3.5">
-                <AiBanner />
+                <AiBanner onLearnMore={() => setAboutOpen(true)} />
 
                 {(!chat.data || chat.data.messages.length === 0) && (
                   <AiBubble>
@@ -499,6 +502,7 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
                     type="button"
                     size="sm"
                     fullWidth={false}
+                    className="px-5"
                     disabled={sendChat.pending}
                     onClick={() => void submitMessage(HERO_PROMPT, { clarify: false })}
                   >
@@ -701,7 +705,7 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
                     </Card>
                   )}
 
-                  <BottomBar tone="canvas" className="px-0">
+                  <BottomBar tone="canvas" sticky={false} className="px-0 pt-2 pb-4">
                     <Button
                       type="button"
                       disabled={
@@ -724,6 +728,26 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
           </div>
         </>
       )}
+
+      <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} label="Cách Piggy tính toán & ranh giới pháp lý">
+        <div className="space-y-3 text-xs leading-relaxed text-ink">
+          <div>
+            <h2 className="text-base font-semibold">Cách Piggy tính toán &amp; ranh giới pháp lý</h2>
+            <p className="mt-1 text-muted">
+              Mọi số liệu phân bổ đều do bộ Solver Python tối ưu theo tiền nhàn rỗi, thời hạn và mức biến động bạn chọn.
+            </p>
+          </div>
+          <Notice tone="info">
+            Piggy chỉ mô phỏng tỷ trọng trên 6 nhóm tài sản tổng quát (Túi Thần Tài, Tiết kiệm 1–3 tháng, Tiết kiệm 6–12 tháng, Nhóm quỹ trái phiếu, Nhóm quỹ cân bằng, Nhóm quỹ cổ phiếu). Hệ thống không tư vấn mua, bán hoặc nắm giữ mã cổ phiếu hay chứng chỉ quỹ cụ thể.
+          </Notice>
+          <p className="text-muted">
+            Khi chuyển sang giao dịch thật với các nhóm chứng chỉ quỹ, luồng thực thi được chuyển sang đối tác được UBCKNN cấp phép để bạn tự đọc bản cáo bạch và xác nhận lệnh.
+          </p>
+          <Button type="button" variant="secondary" onClick={() => setAboutOpen(false)}>
+            Đã hiểu, quay lại lập kế hoạch
+          </Button>
+        </div>
+      </Sheet>
     </PlannerScreen>
   );
 }

@@ -195,7 +195,19 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
     <div className="fixed inset-0 z-40 mx-auto max-w-(--app-w)" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label="Đóng" onClick={onClose} className="absolute inset-0 bg-ink/45" tabIndex={-1} />
       <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col gap-4 overflow-y-auto rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-line" />
+        <div className="relative flex items-center justify-center pt-0.5">
+          <span aria-hidden className="h-[5px] w-10 shrink-0 rounded-full bg-line" />
+          {onClose && (
+            <button
+              type="button"
+              aria-label="Đóng hộp thoại"
+              onClick={onClose}
+              className="absolute right-0 -top-0.5 grid size-8 place-items-center rounded-full bg-visor-50 text-sm font-bold text-ink hover:bg-visor-100"
+            >
+              ✕
+            </button>
+          )}
+        </div>
         {children}
       </div>
     </div>

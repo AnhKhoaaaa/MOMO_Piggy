@@ -91,7 +91,7 @@ export function ChatHeader({ back }: { back?: string }) {
 }
 
 /** Banner (i) đầu khung chat về giới hạn của Piggy */
-export function AiBanner() {
+export function AiBanner({ onLearnMore }: { onLearnMore?: () => void }) {
   return (
     <div className="mx-4 mt-3 flex gap-2 rounded-field border border-line bg-white p-3 text-xs leading-[1.5] text-muted">
       <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full border border-visor-700 text-[11px] font-bold text-visor-700">
@@ -99,9 +99,15 @@ export function AiBanner() {
       </span>
       <span>
         Bạn đang trò chuyện với Piggy, trợ lý AI hỗ trợ lập kế hoạch tài chính. Piggy không đưa ra khuyến nghị mua, bán hoặc nắm giữ chứng khoán.{" "}
-        <Link href="/app/intro" className="font-semibold text-pink-700">
-          Tìm hiểu thêm
-        </Link>
+        {onLearnMore ? (
+          <button type="button" onClick={onLearnMore} className="font-semibold text-pink-700 hover:underline">
+            Tìm hiểu thêm
+          </button>
+        ) : (
+          <Link href="/app/intro" className="font-semibold text-pink-700">
+            Tìm hiểu thêm
+          </Link>
+        )}
       </span>
     </div>
   );
@@ -123,10 +129,11 @@ export function UserBubble({ children }: { children: React.ReactNode }) {
   return <div className="ml-auto min-w-0 max-w-[80%] rounded-[18px_18px_6px_18px] bg-ink px-3.5 py-2.5 text-[15px] leading-[1.45] wrap-anywhere text-white">{children}</div>;
 }
 
-/** Thanh CTA dính đáy */
-export function BottomBar({ children, className, tone = "white" }: { children: React.ReactNode; className?: string; tone?: "white" | "canvas" }) {
+/** Thanh CTA dính đáy (tùy chọn tắt sticky khi đặt cuối trang dài) */
+export function BottomBar({ children, className, tone = "white", sticky = true }: { children: React.ReactNode; className?: string; tone?: "white" | "canvas"; sticky?: boolean }) {
   return (
-    <div className={cn("sticky bottom-0 z-10 flex shrink-0 flex-col gap-2 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]",
+    <div className={cn("z-10 flex shrink-0 flex-col gap-2 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]",
+      sticky && "sticky bottom-0",
       tone === "canvas" ? "bg-canvas" : "border-t border-line bg-white", className)}>
       {children}
     </div>

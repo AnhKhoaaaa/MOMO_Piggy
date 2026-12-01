@@ -77,7 +77,7 @@ export function LiveConsentScreen({ sessionId }: SessionProps) {
     <PlannerScreen
       title="Đồng ý dữ liệu"
       subtitle="Xác nhận 1 lần trước khi phân tích"
-      back="/app/intro"
+      back="/app"
       footer={
         <BottomBar>
           <Button onClick={continueNext}>
@@ -153,7 +153,33 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
           <Button onClick={newSession} variant="ghost">Bắt đầu phiên mô phỏng mới</Button>
         </>
       ) : state.data === null && (
-        <Button href="/app/intro">Bắt đầu lập kế hoạch với Piggy →</Button>
+        <div className="space-y-3">
+          <Card className="space-y-2.5">
+            <h3 className="text-sm font-semibold">4 bước từ dòng tiền đến kế hoạch tối ưu</h3>
+            <ol className="space-y-2 text-xs leading-relaxed text-ink">
+              <li className="flex gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-visor-50 font-bold text-visor-700">1</span>
+                <span><strong>Chọn dữ liệu:</strong> Dùng hồ sơ mẫu, tải sao kê CSV hoặc tự nhập 3 số thu/chi.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-visor-50 font-bold text-visor-700">2</span>
+                <span><strong>Chốt tiền nhàn rỗi:</strong> Xác nhận giao dịch chưa rõ 1 chạm và kiểm tra quỹ khẩn cấp.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-visor-50 font-bold text-visor-700">3</span>
+                <span><strong>Hoạch định cùng Piggy AI:</strong> Đặt 2–3 mục tiêu bằng tiếng Việt tự nhiên, so sánh 3 phương án đánh đổi từ Solver.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-visor-50 font-bold text-visor-700">4</span>
+                <span><strong>Mô phỏng thực thi &amp; biến cố:</strong> Theo dõi theo mục tiêu/quỹ và để AI tính lại phương án Trước/Sau khi có chi tiêu bất ngờ.</span>
+              </li>
+            </ol>
+          </Card>
+          <Notice tone="info" className="text-xs leading-relaxed">
+            Piggy mô phỏng phân bổ theo 6 nhóm tài sản tổng quát (không khuyến nghị mua, bán hoặc nắm giữ mã cổ phiếu hay quỹ cụ thể).
+          </Notice>
+          <Button href="/app/consent">Bắt đầu lập kế hoạch với Piggy →</Button>
+        </div>
       )}
     </PlannerScreen>
   );
@@ -322,7 +348,15 @@ export function SourceScreen({ sessionId, switchSession }: SessionProps & { swit
           <Card className="flex flex-col gap-3">
             <label className="flex flex-col gap-1.5 text-sm font-semibold">
               Chọn tệp sao kê CSV
-              <input className={inputClass} type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0])} />
+              <input
+                className={cn(
+                  inputClass,
+                  "p-2 text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-visor-50 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-visor-100",
+                )}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => setCsv(event.target.files?.[0])}
+              />
             </label>
             <p className="text-xs leading-relaxed text-muted">
               Định dạng 4 cột: <code>date,direction,amount_vnd,memo</code> (ví dụ <code>2026-11-01,INFLOW,24000000,Luong</code>).
@@ -399,9 +433,9 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
   const [efOpen, setEfOpen] = useState(false);
   const [efEssential, setEfEssential] = useState<string>();
   const [efFactors, setEfFactors] = useState<EmergencyFactors>({
-    incomeStructure: 1,
-    jobSearch: 1,
-    obligations: 1,
+    incomeStructure: 0,
+    jobSearch: 0,
+    obligations: 0,
   });
   const saveEf = usePlannerAction(async () => {
     if (!cash.data) throw new Error("Chưa có dữ liệu dòng tiền.");
@@ -440,7 +474,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
       back="/app/data-source"
       footer={
         data && !cash.error && (
-          <BottomBar tone="canvas" className="pb-[max(24px,env(safe-area-inset-bottom))]">
+          <BottomBar tone="canvas" sticky={false} className="pt-2 pb-4">
             <Button href="/app/plan">Lập kế hoạch mục tiêu với Piggy AI →</Button>
           </BottomBar>
         )
@@ -452,21 +486,21 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
           <Card tone="pink" className="space-y-2 p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Tiền nhàn rỗi thực tế mỗi tháng</h2>
-              <Tag tone="white">SafeSurplus</Tag>
+              <Tag tone="white">Dư an toàn</Tag>
             </div>
             <p className="break-words text-3xl font-semibold tnum">{vnd(data.safeSurplusVnd)}<span className="text-sm font-normal text-muted">/tháng</span></p>
-            <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-              <div className="rounded-xl bg-white/80 p-2.5">
-                <span className="block text-muted">Thu nhập chuẩn</span>
-                <strong className="tnum text-sm">{vnd(data.incomeStableVnd)}</strong>
+            <div className="grid grid-cols-3 gap-1.5 pt-1 text-xs sm:gap-2">
+              <div className="min-w-0 rounded-xl bg-white/80 p-2 sm:p-2.5">
+                <span className="block text-[11px] text-muted sm:text-xs">Thu nhập chuẩn</span>
+                <strong className="tnum block whitespace-nowrap text-[12px] sm:text-sm">{vnd(data.incomeStableVnd)}</strong>
               </div>
-              <div className="rounded-xl bg-white/80 p-2.5">
-                <span className="block text-muted">Chi cố định</span>
-                <strong className="tnum text-sm">{vnd(data.expenseFixedVnd)}</strong>
+              <div className="min-w-0 rounded-xl bg-white/80 p-2 sm:p-2.5">
+                <span className="block text-[11px] text-muted sm:text-xs">Chi cố định</span>
+                <strong className="tnum block whitespace-nowrap text-[12px] sm:text-sm">{vnd(data.expenseFixedVnd)}</strong>
               </div>
-              <div className="rounded-xl bg-white/80 p-2.5">
-                <span className="block text-muted">Chi biến đổi</span>
-                <strong className="tnum text-sm">{vnd(data.expenseVarAvgVnd)}</strong>
+              <div className="min-w-0 rounded-xl bg-white/80 p-2 sm:p-2.5">
+                <span className="block text-[11px] text-muted sm:text-xs">Chi biến đổi</span>
+                <strong className="tnum block whitespace-nowrap text-[12px] sm:text-sm">{vnd(data.expenseVarAvgVnd)}</strong>
               </div>
             </div>
             {data.periodBudgetVnd != null && data.periodBudgetVnd !== data.safeSurplusVnd && (
@@ -531,8 +565,8 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
               <span className="text-xs text-muted">Mục tiêu {vnd(data.emergencyFund.targetVnd)}</span>
             </div>
             <ProgressBar value={efRatio} tone="pink" />
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-xs text-muted">
+            <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
+              <span className="min-w-0 flex-1 text-xs leading-relaxed text-muted">
                 {data.emergencyFund.isSufficient
                   ? "Quỹ dự phòng đã vững, có thể phân bổ ngay cho các mục tiêu."
                   : "Piggy tự trích một phần nhỏ mỗi tháng vào Túi Thần Tài cho tới khi đủ quỹ."}
@@ -541,8 +575,15 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
                 type="button"
                 variant="secondary"
                 size="sm"
+                fullWidth={false}
+                className="shrink-0 self-start px-3.5 sm:self-center"
                 onClick={() => {
-                  setEfEssential(String(Math.max(1, data.expenseFixedVnd)));
+                  const baseFixed = Math.max(1, data.expenseFixedVnd);
+                  setEfEssential(String(baseFixed));
+                  const monthsTarget = data.emergencyFund.targetVnd / baseFixed;
+                  if (monthsTarget <= 3.5) {
+                    setEfFactors({ incomeStructure: 0, jobSearch: 0, obligations: 0 });
+                  }
                   setEfOpen(true);
                 }}
               >
@@ -613,7 +654,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
               <Button type="button" onClick={() => void saveEf.submit()} disabled={saveEf.pending}>
                 {saveEf.pending ? "Đang cập nhật…" : "Lưu mục tiêu quỹ"}
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setEfOpen(false)}>Đóng</Button>
+              <Button type="button" variant="ghost" fullWidth={false} className="shrink-0 px-4" onClick={() => setEfOpen(false)}>Đóng</Button>
             </div>
           </div>
         )}

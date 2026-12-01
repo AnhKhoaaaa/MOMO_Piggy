@@ -269,10 +269,24 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     return res;
   });
 
-  if (state.loading || state.error || !state.data) {
+  if (state.loading || state.error) {
     return (
       <PlannerScreen title="Thực thi & Theo dõi" back="/app/plan">
         <RequestStatus loading={state.loading} error={state.error} retry={state.reload} />
+      </PlannerScreen>
+    );
+  }
+
+  if (!state.data) {
+    return (
+      <PlannerScreen title="Thực thi & Theo dõi" back="/app/plan">
+        <Notice tone="info">
+          Bạn chưa có dữ liệu dòng tiền và kế hoạch nào trong phiên hiện tại. Hãy chọn nguồn dữ liệu ở Bước 1 hoặc lập kế hoạch ở Bước 3 trước khi thực thi.
+        </Notice>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button href="/app/data-source">Bắt đầu từ Bước 1 · Chọn dữ liệu →</Button>
+          <Button href="/app/plan" variant="secondary">Tới Bước 3 · Lập kế hoạch AI</Button>
+        </div>
       </PlannerScreen>
     );
   }
@@ -342,7 +356,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
       back="/app/plan"
       footer={
         isDraft ? (
-          <BottomBar>
+          <BottomBar sticky={false}>
             <Button
               disabled={executeAction.pending || hasShortage}
               onClick={() =>
@@ -355,7 +369,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             </Button>
           </BottomBar>
         ) : (
-          <BottomBar>
+          <BottomBar sticky={false}>
             <Button disabled={advanceAction.pending} onClick={() => advanceAction.run()}>
               {advanceAction.pending
                 ? "Đang chuyển tháng..."
