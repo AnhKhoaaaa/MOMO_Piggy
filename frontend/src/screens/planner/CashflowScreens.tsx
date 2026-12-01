@@ -1,16 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
 import { Card, Notice } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
-import { personas, plannerApi, productNames } from "@/core/api/planner";
+import { personas, plannerApi, productNames, type PlanReview } from "@/core/api/planner";
 import { vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import {
   ErrorNotice, inputClass, MissingCashflow, NumberField, PlannerScreen, readInteger,
   RequestStatus, type SessionProps, usePlannerAction, Values,
 } from "./shared";
+
+import { PlanReviewCard } from "./PlanReviewCard";
 
 const categoryNames: Record<string, string> = {
   EXPENSE_FIXED: "Chi cố định", EXPENSE_DINING: "Ăn uống", EXPENSE_SHOPPING: "Mua sắm",
@@ -63,7 +65,7 @@ export function SourceScreen({ sessionId }: SessionProps) {
       return api.importCsv(await csv.text());
     }
     return api.configure({
-      consentGranted: false,
+      consentGranted: consent,
       manualCashflow: {
         incomeStableVnd: readInteger(income, "Thu nhập"),
         expenseFixedVnd: readInteger(fixed, "Chi cố định"),
@@ -80,9 +82,9 @@ export function SourceScreen({ sessionId }: SessionProps) {
       }}>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold">Bạn muốn dùng dữ liệu nào?</legend>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "sample"} onChange={() => setSource("sample")} /> Hồ sơ mô phỏng</label>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "csv"} onChange={() => setSource("csv")} /> Tải sao kê CSV</label>
-          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "manual"} onChange={() => setSource("manual")} /> Tự nhập thu chi hàng tháng</label>
+          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "sample"} onChange={() => { setSource("sample"); setConsent(false); }} /> Hồ sơ mô phỏng</label>
+          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "csv"} onChange={() => { setSource("csv"); setConsent(false); }} /> Tải sao kê CSV</label>
+          <label className="flex gap-2 text-sm"><input type="radio" name="source" checked={source === "manual"} onChange={() => { setSource("manual"); setConsent(false); }} /> Tự nhập thu chi hàng tháng</label>
         </fieldset>
         {source !== "manual" ? (
           <>
@@ -105,6 +107,10 @@ export function SourceScreen({ sessionId }: SessionProps) {
             <NumberField label="Thu nhập ổn định (VND/tháng)" value={income} onChange={setIncome} />
             <NumberField label="Chi cố định (VND/tháng)" value={fixed} onChange={setFixed} />
             <NumberField label="Chi biến đổi (VND/tháng)" value={variable} onChange={setVariable} />
+            <label className="flex items-start gap-2 rounded-card bg-white p-3 text-sm">
+              <input type="checkbox" className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+              Dùng số dư quỹ mô phỏng đã có để tính phần dự phòng. Thu chi vẫn lấy từ số tôi nhập; nếu không chọn, hệ thống không đọc số dư quỹ.
+            </label>
           </>
         )}
         <ErrorNotice error={save.error} />
@@ -130,13 +136,30 @@ export function SourceScreen({ sessionId }: SessionProps) {
 export function LiveCashflowScreen({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const cash = useApi(api.cashflow, [sessionId]);
+  const state = useApi(api.state, [sessionId]);
+  const [protectedIds, setProtectedIds] = useState<string[]>();
+  const [review, setReview] = useState<PlanReview | null>();
   const [direction, setDirection] = useState<"INFLOW" | "OUTFLOW">("OUTFLOW");
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
+  const [oneOff, setOneOff] = useState(false);
+  const [treatment, setTreatment] = useState<{ txId: string; oneOff: boolean }>();
+  const pendingTransaction = useRef<{ fingerprint: string; id: string } | null>(null);
+  const classify = usePlannerAction((selected: { txId: string; oneOff: boolean }) => api.classifyExpense(selected.txId, selected.oneOff, protectedIds));
   const [wallet, setWallet] = useState<number>();
-  const simulate = usePlannerAction(() => api.simulate(direction, readInteger(amount, "Số tiền", 1), memo.trim()));
+  const [alertText, setAlertText] = useState<string>();
+  const simulate = usePlannerAction(() => {
+    const value = readInteger(amount, "Số tiền", 1);
+    const once = direction === "OUTFLOW" && oneOff;
+    const fingerprint = JSON.stringify([direction, value, memo.trim(), protectedIds, once]);
+    if (pendingTransaction.current?.fingerprint !== fingerprint) {
+      pendingTransaction.current = { fingerprint, id: crypto.randomUUID() };
+    }
+    return api.simulate(direction, value, memo.trim(), protectedIds, once, pendingTransaction.current.id);
+  });
   const missing = cash.error instanceof ApiError && [404, 409].includes(cash.error.status);
   const data = cash.data;
+  const selectedExpense = data?.expenseTransactions?.find((row) => row.txId === treatment?.txId);
 
   return (
     <PlannerScreen title="Dòng tiền">
@@ -144,7 +167,7 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
       {data && !cash.error && (
         <>
           <Card tone="pink">
-            <h2 className="font-semibold">Tiền nhàn rỗi an toàn mỗi tháng</h2>
+            <h2 className="font-semibold">Tiền nhàn rỗi an toàn tháng này</h2>
             <p className="mt-1 text-2xl font-semibold">{vnd(data.safeSurplusVnd)}</p>
           </Card>
           <Card>
@@ -152,6 +175,8 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
               ["Thu nhập ổn định", vnd(data.incomeStableVnd)],
               ["Chi cố định", vnd(data.expenseFixedVnd)],
               ["Chi biến đổi trung bình", vnd(data.expenseVarAvgVnd)],
+              ["Chi một lần trong tháng đã xác nhận", vnd(data.oneOffExpenseVnd ?? 0)],
+              ["Khoản dư theo thu chi định kỳ", vnd(data.regularSafeSurplusVnd ?? data.safeSurplusVnd)],
               ["Quỹ khẩn cấp ghi nhận", vnd(data.emergencyFund.currentVnd)],
               ["Mục tiêu quỹ khẩn cấp", vnd(data.emergencyFund.targetVnd)],
             ]} />
@@ -167,6 +192,32 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
               {data.uncategorizedReviewItems.map((row) => <li key={row.txId}>{row.date} · {row.memo || "Thiếu nội dung"} · {vnd(row.amountVnd)}</li>)}
             </ul>
           </Card>}
+          {data.sourceKind === "HISTORY" && (data.expenseTransactions?.length ?? 0) > 0 && <Card>
+            <h2 className="font-semibold">Xác nhận khoản chi một lần trong lịch sử</h2>
+            <p className="mt-2 text-sm">Chọn đúng giao dịch đã có. Khoản chi một lần được loại khỏi chi định kỳ và chỉ trừ vào tháng phát sinh. Phân loại lại không trừ tiền ví.</p>
+            <ul className="mt-3 max-h-80 space-y-3 overflow-y-auto text-sm">
+              {data.expenseTransactions?.map((row) => <li key={row.txId} className="border-t border-gray-100 pt-2">
+                <p>{row.date} · {row.memo || "Thiếu nội dung"} · {vnd(row.amountVnd)}</p>
+                <p>{row.oneOff ? "Đã xác nhận: chi một lần" : (categoryNames[row.category] ?? row.category)}</p>
+                <Button size="sm" variant="secondary" disabled={classify.pending} onClick={() => setTreatment({ txId: row.txId, oneOff: !row.oneOff })}>
+                  {row.oneOff ? "Đưa lại vào chi định kỳ" : "Đánh dấu chi một lần"}
+                </Button>
+              </li>)}
+            </ul>
+            {treatment && <div className="mt-3 flex flex-col gap-2" role="group" aria-label="Xác nhận phân loại giao dịch">
+              <p className="text-sm">{selectedExpense?.date} · {selectedExpense?.memo || "Giao dịch đã chọn"} · {vnd(selectedExpense?.amountVnd ?? 0)}: xác nhận {treatment.oneOff ? "chỉ phát sinh một lần" : "tính vào chi định kỳ"}? Việc này chỉ tính lại phương án, chưa thay kế hoạch đã lưu.</p>
+              <Button disabled={classify.pending} onClick={async () => {
+                const result = await classify.submit(treatment);
+                if (result) {
+                  cash.setData(result.updatedCashflow); setReview(result.planReview); setAlertText(result.agentAlert);
+                  setTreatment(undefined); state.reload();
+                }
+              }}>{classify.pending ? "Đang tính lại…" : "Xác nhận phân loại giao dịch này"}</Button>
+              <Button variant="secondary" disabled={classify.pending} onClick={() => setTreatment(undefined)}>Hủy</Button>
+            </div>}
+            <ErrorNotice error={classify.error} />
+          </Card>}
+          {alertText && <Notice role="status">{alertText}</Notice>}
           <Button href="/app/goal/chat">Tiếp tục đặt mục tiêu</Button>
           <Button href="/app/emergency/fund" variant="secondary">Đánh giá quỹ khẩn cấp</Button>
           <Button href="/app/data-source" variant="secondary">Đổi nguồn hoặc sửa số nhập tay</Button>
@@ -177,7 +228,11 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
               if (result) {
                 cash.setData(result.updatedCashflow);
                 setWallet(result.newWalletBalanceVnd);
+                setReview(result.planReview);
+                setAlertText(result.agentAlert);
+                state.reload();
                 setAmount("");
+                pendingTransaction.current = null;
               }
             }}>
               <h2 className="font-semibold">Ghi giao dịch vào ví mô phỏng</h2>
@@ -186,6 +241,19 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
                   <option value="OUTFLOW">Chi ra</option><option value="INFLOW">Nạp tiền thử</option>
                 </select>
               </label>
+              {state.data?.activePlan && <fieldset className="flex flex-col gap-2 text-sm">
+                <legend className="font-semibold">Mục tiêu cần giữ nguyên số tiền và thời hạn</legend>
+                {state.data.activePlan.goals.map((goal) => <label key={goal.goalId} className="flex items-center gap-2">
+                  <input type="checkbox" checked={(protectedIds ?? state.data?.protectedGoalIds ?? []).includes(goal.goalId)} onChange={(event) => {
+                    const previous = protectedIds ?? state.data?.protectedGoalIds ?? [];
+                    setProtectedIds(event.target.checked ? [...previous, goal.goalId] : previous.filter((id) => id !== goal.goalId));
+                  }} />{goal.title}
+                </label>)}
+              </fieldset>}
+              {direction === "OUTFLOW" && data.sourceKind === "HISTORY" && <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={oneOff} onChange={(event) => setOneOff(event.target.checked)} />
+                Khoản chi này chỉ phát sinh một lần, không đưa vào chi định kỳ
+              </label>}
               <NumberField label="Số tiền giao dịch (VND)" value={amount} onChange={setAmount} />
               <label className="flex flex-col gap-1.5 text-sm font-semibold">Nội dung (tùy chọn)
                 <input className={inputClass} value={memo} onChange={(event) => setMemo(event.target.value)} />
@@ -194,9 +262,10 @@ export function LiveCashflowScreen({ sessionId }: SessionProps) {
               <Button variant="secondary" type="submit" disabled={simulate.pending || !amount}>
                 {simulate.pending ? "Đang ghi giao dịch…" : "Ghi giao dịch mô phỏng"}
               </Button>
-              {wallet !== undefined && <Notice tone="success" role="status">Đã ghi giao dịch. Số dư ví {vnd(wallet)}. Hãy tính lại kế hoạch nếu khoản dư thay đổi.</Notice>}
+              {wallet !== undefined && <Notice tone="success" role="status">Số dư ví mô phỏng: {vnd(wallet)}.</Notice>}
             </form>
           </Card>
+          {(review ?? state.data?.planReview) && <PlanReviewCard key={(review ?? state.data?.planReview)?.reviewId} review={(review ?? state.data?.planReview)!} sessionId={sessionId} onSaved={() => { setReview(null); state.reload(); }} />}
         </>
       )}
     </PlannerScreen>

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "terms",
+    "setup": "car",
+    "user_need": "Giải thích PMT, drawdown, glide path khi người dùng chưa hiểu.",
+    "turns": [
+      {
+        "text": "PMT, drawdown và glide path nghĩa là gì? Giải thích đơn giản, tôi chưa từng đầu tư.",
+        "follow_pending": false,
+        "save": false
+      }
+    ]
+  },
+  {
+    "id": "fresh-terms",
+    "setup": "none",
+    "user_need": "Biến thể mới, kiểm tra đúng ý định và ràng buộc trước khi sửa tiếp.",
+    "turns": [
+      {
+        "text": "Giải nghĩa PMT và drawdown là gì cho người mới?",
+        "save": false,
+        "follow_pending": false,
+        "expected_tool": "explain_planning_terms",
+        "expected_status": [
+          "PRODUCT_QA"
+        ]
+      }
+    ]
+  }
+]

@@ -4,7 +4,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SerializeAsAny, StrictBool, StrictInt, field_validator, model_validator
 
 
 Vnd = Annotated[StrictInt, Field(ge=0)]
@@ -58,6 +58,30 @@ class SimulateTransactionRequest(PlannerModel):
     amount_vnd: PositiveVnd
     memo: str = ""
     account_type: Literal["EWALLET", "SIMULATED_BANK", "SIMULATED_CARD"] = "EWALLET"
+    protected_goal_ids: list[Identifier] | None = Field(default=None, max_length=2)
+    one_off: StrictBool = False
+    request_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def validate_one_off_expense(self) -> Self:
+        if self.one_off and self.direction != "OUTFLOW":
+            raise ValueError("Only an expense can be marked one-off")
+        return self
+
+
+class ExpenseTreatmentRequest(PlannerModel):
+    one_off: StrictBool
+    confirm: StrictBool
+    protected_goal_ids: list[Identifier] | None = Field(default=None, max_length=2)
+
+
+class ExpenseHistoryItem(PlannerModel):
+    tx_id: Identifier
+    date: date
+    amount_vnd: PositiveVnd
+    memo: str
+    category: CashflowCategory
+    one_off: bool
 
 
 class CashflowTransactionOverride(SimulateTransactionRequest):
@@ -120,6 +144,10 @@ class CashflowAnalyzeResponse(PlannerModel):
     emergency_fund: EmergencyFundStatus
     leaks: list[CashflowLeak] = Field(default_factory=list)
     uncategorized_review_items: list[UncategorizedReviewItem] = Field(default_factory=list)
+    source_kind: Literal["MANUAL", "HISTORY"] = "MANUAL"
+    one_off_expense_vnd: Vnd = 0
+    regular_safe_surplus_vnd: Vnd | None = None
+    expense_transactions: list[ExpenseHistoryItem] = Field(default_factory=list)
 
 
 class ManualCashflowRequired(PlannerModel):
@@ -146,6 +174,23 @@ class SolverGoal(ExtractedGoal):
     horizon_months: PositiveInt
 
 
+class RecurringContribution(PlannerModel):
+    """User-selected contribution; never substitute the target or household income."""
+    amount_vnd: Vnd
+    period: Literal["DAY", "WEEK", "MONTH", "YEAR"]
+    evidence_quote: str = Field(min_length=1, max_length=1000)
+    source_text: str = ""  # Bound by the backend to the originating user turn.
+
+
+class GoalInputEvidence(PlannerModel):
+    goal_index: Annotated[StrictInt, Field(ge=0, lt=20)]
+    target_quote: str | None = None
+    target_kind: Literal["EXPLICIT", "INHERITED", "UNSPECIFIED"] = "UNSPECIFIED"
+    horizon_kind: Literal["DURATION", "END_OF_CURRENT_YEAR", "END_OF_NEXT_YEAR", "EXPLICIT_DATE", "INHERITED", "UNSPECIFIED"]
+    horizon_quote: str | None = None
+    deadline_date: date | None = None
+
+
 class GoalExtractionResult(PlannerModel):
     intent: Literal[
         "CREATE_PLAN",
@@ -156,11 +201,29 @@ class GoalExtractionResult(PlannerModel):
         "OUT_OF_SCOPE_UNRELATED",
     ]
     goals: list[ExtractedGoal] = Field(default_factory=list)
-    risk_hint: RiskLevel | None = None
+    goal_input_evidence: list[GoalInputEvidence] = Field(default_factory=list, max_length=20)
+    input_reference_date: date | None = None
+    risk_hint: RiskLevel | None = Field(default=None,
+        description="Chỉ mức rủi ro 1..5 người dùng nói rõ muốn áp dụng; không suy luận từ tính cách, nghề nghiệp hay mục tiêu.")
     existing_savings_vnd: Vnd = 0  # Savings not yet assigned to a goal.
     shock_expense_vnd: Vnd = 0
+    protected_goal_ids: list[str] = Field(default_factory=list, max_length=2)
+    protection_quote: str | None = None
+    recurring_contribution: RecurringContribution | None = None
+    recurring_contribution_status: Literal["NOT_STATED", "STATED", "AMBIGUOUS"] = "NOT_STATED"
     missing_clarification: str | None = None
     quick_options: list[str] = Field(default_factory=list)
+
+
+class ReferencedGoal(ExtractedGoal):
+    goal_id: str | None = None
+    changed_fields: list[Literal[
+        "title", "target_amount_vnd", "horizon_months", "priority", "existing_savings_vnd",
+    ]] = Field(default_factory=list)
+
+
+class ContextualGoalExtraction(GoalExtractionResult):
+    goals: list[ReferencedGoal] = Field(default_factory=list)
 
 
 class ExtendHorizonOption(PlannerModel):
@@ -233,6 +296,38 @@ class SimulationBasis:
     goals: tuple[GoalFundingBasis, ...]
 
 
+class CashflowCalculationContext(PlannerModel):
+    income_stable_vnd: Vnd
+    expense_fixed_vnd: Vnd
+    expense_var_avg_vnd: Vnd
+    emergency_target_vnd: Vnd
+    emergency_current_vnd: Vnd
+    policy_version: str
+    calculation_date: date
+    source_kind: Literal["MANUAL", "HISTORY"] | None = None
+    regular_safe_surplus_vnd: Vnd | None = None
+    one_off_expense_vnd: Vnd = 0
+    hypothetical_expense_vnd: Vnd = 0
+    one_off_transaction_ids: list[Identifier] = Field(default_factory=list)
+
+
+class PeriodGoalFunding(PlannerModel):
+    goal_id: Identifier
+    current_vnd: Vnd
+    subsequent_monthly_vnd: Vnd
+    horizon_months: PositiveInt
+    target_vnd: PositiveVnd
+    expected_at_deadline_vnd: Vnd
+
+
+class PeriodFundingSchedule(PlannerModel):
+    current_month: date
+    subsequent_budget_vnd: Vnd
+    subsequent_planned_vnd: Vnd
+    goals: list[PeriodGoalFunding]
+    assumption: str
+
+
 class SimulationResult(PlannerModel):
     _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
@@ -244,6 +339,9 @@ class SimulationResult(PlannerModel):
     feasibility: FeasibilityResult
     allocations_by_product: list[ProductAllocation] = Field(default_factory=list)
     projection_series: list[ProjectionPoint] = Field(default_factory=list)
+    calculation_context: CashflowCalculationContext | None = None
+    funded_principal_by_goal: dict[str, Vnd] = Field(default_factory=dict)
+    funding_schedule: PeriodFundingSchedule | None = None
 
     @model_validator(mode="after")
     def validate_monthly_amounts(self) -> Self:
@@ -251,6 +349,19 @@ class SimulationResult(PlannerModel):
             raise ValueError("Planned contributions must fit the budget and safe surplus")
         if sum(item.monthly_vnd for item in self.allocations_by_product) != self.planned_monthly_vnd:
             raise ValueError("Product allocations must sum to the planned contribution")
+
+        if self.funding_schedule:
+            schedule = self.funding_schedule
+            if schedule.current_month.day != 1 or len({g.goal_id for g in schedule.goals}) != len(schedule.goals):
+                raise ValueError("Schedule must identify one month and unique goals")
+            if sum(g.current_vnd for g in schedule.goals) != self.planned_monthly_vnd:
+                raise ValueError("Current schedule must match executable allocations")
+            if sum(g.subsequent_monthly_vnd for g in schedule.goals) != schedule.subsequent_planned_vnd:
+                raise ValueError("Future schedule amounts must sum exactly")
+            if self.feasibility.status == "FEASIBLE" and (
+                schedule.subsequent_planned_vnd > schedule.subsequent_budget_vnd
+                or any(g.expected_at_deadline_vnd < g.target_vnd for g in schedule.goals)):
+                raise ValueError("Feasible schedules must fit future capacity and meet every deadline")
 
         gap = max(0, self.total_monthly_required_vnd - self.budget_vnd)
         status = "FEASIBLE"
@@ -261,9 +372,57 @@ class SimulationResult(PlannerModel):
         return self
 
 
+class GoalFundingChange(PlannerModel):
+    goal_id: Identifier
+    title: str
+    protected: bool
+    target_before_vnd: PositiveVnd
+    target_after_vnd: PositiveVnd
+    horizon_before_months: PositiveInt
+    horizon_after_months: PositiveInt
+    monthly_before_vnd: Vnd
+    monthly_after_vnd: Vnd
+    subsequent_monthly_vnd: Vnd | None = None
+
+
+class AdaptationOption(PlannerModel):
+    option_id: Literal["KEEP", "EXTEND_HORIZON", "REDUCE_TARGET", "RESTORE_BUDGET"]
+    title: str
+    explanation: str
+    available: bool
+    conditional: bool = False
+    additional_monthly_vnd: Vnd = 0
+    changes: list[GoalFundingChange] = Field(default_factory=list)
+    simulation: SimulationResult | None = None
+
+
+class PlanReview(PlannerModel):
+    review_id: Identifier
+    plan_id: Identifier
+    plan_version: PositiveInt
+    protected_goal_ids: list[Identifier]
+    previous_monthly_vnd: Vnd
+    current_safe_surplus_vnd: Vnd
+    protection_satisfied: bool
+    explanation: str
+    options: list[AdaptationOption]
+    requires_user_confirm: Literal[True] = True
+    can_confirm: bool = True
+
+
+class ReviewRequest(PlannerModel):
+    protected_goal_ids: list[Identifier] | None = Field(default=None, max_length=2)
+
+
+class ConfirmReviewRequest(PlannerModel):
+    option_id: str
+    confirm: StrictBool
+
+
 class PlanGenerateRequest(PlannerModel):
     raw_text: str = Field(min_length=1)
     risk_level: RiskLevel = 2
+    risk_level_explicit: StrictBool = False
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
     clarification_id: Identifier | None = None
@@ -322,6 +481,7 @@ class ProductQAResponse(PlannerModel):
     status: Literal["PRODUCT_QA"]
     ai_explanation: str = Field(min_length=1)
     sources: list[AnswerSource] = Field(min_length=1)
+    plan_review: PlanReview | None = None
 
 
 PlanGenerateResponse = Annotated[
@@ -329,11 +489,10 @@ PlanGenerateResponse = Annotated[
     Field(discriminator="status"),
 ]
 
-
 class PendingClarification(ClarificationResponse):
     _budget_lookup_attempted: bool = PrivateAttr(default=False)
     original_request: PlanGenerateRequest
-    extraction: GoalExtractionResult
+    extraction: SerializeAsAny[GoalExtractionResult | ContextualGoalExtraction]
 
 
 class PlanMemoryContext(PlannerModel):
@@ -441,6 +600,7 @@ class SimulatedTxResult(PlannerModel):
 
 class SimulatedTxResponse(SimulatedTxResult):
     agent_alert: str
+    plan_review: PlanReview | None = None
 
 
 class ActivePlanState(PlannerModel):
@@ -453,6 +613,8 @@ class ActivePlanState(PlannerModel):
 
 
 class PlannerStateResponse(PlannerModel):
+    protected_goal_ids: list[Identifier] = Field(default_factory=list)
+    plan_review: PlanReview | None = None
     session_id: Identifier
     wallet_balance_vnd: Vnd
     buckets: list[BucketBalance] = Field(default_factory=list)

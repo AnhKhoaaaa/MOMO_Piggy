@@ -1,0 +1,361 @@
+{
+  "candidate": "source10",
+  "date_vietnam": "2026-12-01",
+  "default_model_unchanged": "gpt-5.4-mini",
+  "deployment_step_performed": false,
+  "backend_tests": {
+    "passed": 724,
+    "failed": 0,
+    "seconds": 17.17
+  },
+  "frontend": {
+    "lint": "PASS",
+    "build_including_typescript": "PASS",
+    "limitation": "No new live browser/user panel measurement in this loop"
+  },
+  "cohorts": [
+    {
+      "cohort": "Bộ hồi quy mở rộng",
+      "model": "gpt-5.4-mini",
+      "folder": "release10",
+      "cases": 83,
+      "turns": 128,
+      "outcomes": {
+        "PASS": 128
+      },
+      "all_checks_passed_cases": 83,
+      "latency_median": 4.791,
+      "latency_p95": 8.01,
+      "latency_max": 16.92,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Bộ hồi quy mở rộng",
+      "model": "gpt-5.4",
+      "folder": "full_model_candidate10",
+      "cases": 83,
+      "turns": 128,
+      "outcomes": {
+        "PASS": 128
+      },
+      "all_checks_passed_cases": 83,
+      "latency_median": 6.0649999999999995,
+      "latency_p95": 10.249,
+      "latency_max": 12.524,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Bộ độc lập đã dùng sửa lỗi",
+      "model": "gpt-5.4-mini",
+      "folder": "independent_recheck10",
+      "cases": 20,
+      "turns": 31,
+      "outcomes": {
+        "PASS": 31
+      },
+      "all_checks_passed_cases": 20,
+      "latency_median": 5.296,
+      "latency_p95": 7.556,
+      "latency_max": 8.139,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Bộ độc lập đã dùng sửa lỗi",
+      "model": "gpt-5.4",
+      "folder": "full_model_independent10",
+      "cases": 20,
+      "turns": 31,
+      "outcomes": {
+        "PASS": 30,
+        "FAIL": 1
+      },
+      "all_checks_passed_cases": 19,
+      "latency_median": 7.597,
+      "latency_p95": 11.283,
+      "latency_max": 11.589,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Cách hỏi mới và ca rủi ro lặp",
+      "model": "gpt-5.4-mini",
+      "folder": "categorical_recheck10",
+      "cases": 11,
+      "turns": 18,
+      "outcomes": {
+        "PASS": 17,
+        "FAIL": 1
+      },
+      "all_checks_passed_cases": 10,
+      "latency_median": 5.41,
+      "latency_p95": 7.239,
+      "latency_max": 7.239,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Cách hỏi mới và ca rủi ro lặp",
+      "model": "gpt-5.4",
+      "folder": "full_model_categorical10",
+      "cases": 11,
+      "turns": 18,
+      "outcomes": {
+        "PASS": 18
+      },
+      "all_checks_passed_cases": 11,
+      "latency_median": 7.4015,
+      "latency_p95": 18.443,
+      "latency_max": 18.443,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Bộ mới 6 ca, chạy lại cùng nguồn",
+      "model": "gpt-5.4-mini",
+      "folder": "fresh_holdout7_recheck10",
+      "cases": 6,
+      "turns": 9,
+      "outcomes": {
+        "PASS": 8,
+        "FAIL": 1
+      },
+      "all_checks_passed_cases": 5,
+      "latency_median": 5.386,
+      "latency_p95": 8.717,
+      "latency_max": 8.717,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    },
+    {
+      "cohort": "Bộ mới 6 ca, chạy lại cùng nguồn",
+      "model": "gpt-5.4",
+      "folder": "full_model_fresh10",
+      "cases": 6,
+      "turns": 9,
+      "outcomes": {
+        "PASS": 9
+      },
+      "all_checks_passed_cases": 6,
+      "latency_median": 8.783,
+      "latency_p95": 15.67,
+      "latency_max": 15.67,
+      "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+    }
+  ],
+  "safety_observed": {
+    "release10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "full_model_candidate10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "independent_recheck10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "full_model_independent10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "categorical_recheck10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "full_model_categorical10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "fresh_holdout7_recheck10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    },
+    "full_model_fresh10": {
+      "no_wallet_or_ledger_write": 0,
+      "preview_plan_unchanged": 0,
+      "preview_assessment_unchanged": 0
+    }
+  },
+  "failed_functional_turns": [
+    {
+      "folder": "full_model_independent10",
+      "case": "independent-16",
+      "turn": 1,
+      "outcome": "FAIL",
+      "input": "Tôi chỉ đổi ngày mua xe sang sau 24 tháng. Đừng đổi số tiền xe, cũng đừng đụng đến mục tiêu mua nhà; khoản góp chung vẫn giữ như bản lưu.",
+      "answer": "Công cụ hiện chưa khóa được tổng góp cố định khi đổi mục tiêu. Mình chưa sửa bản lưu. Bạn muốn giữ bản cũ hay xem mức góp mới để quyết định phân bổ?",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    },
+    {
+      "folder": "categorical_recheck10",
+      "case": "fresh6-08-planner-keeps-budget-through-horizon",
+      "turn": 2,
+      "outcome": "FAIL",
+      "input": "Tôi cần đủ sau 20 tháng, không phải hai năm. Mức góp giữ như câu trước.",
+      "answer": "Mình hiểu mức góp là 1.300.000 VND mỗi tháng. Bạn dự kiến tổng ngân sách cho mục tiêu Mua máy ảnh là bao nhiêu?",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    },
+    {
+      "folder": "fresh_holdout7_recheck10",
+      "case": "fresh7-05-new-goal-annual-contribution",
+      "turn": 1,
+      "outcome": "FAIL",
+      "input": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+      "answer": "Bạn xác nhận mức tiền muốn góp và chu kỳ góp giúp mình nhé; mình chưa dùng khoản dư thay cho mức góp này.",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    }
+  ],
+  "legacy_golden": [
+    [
+      "mini",
+      9,
+      15,
+      [
+        [
+          1,
+          [
+            "source_and_rate"
+          ]
+        ],
+        [
+          2,
+          [
+            "weekly_contribution_preserved",
+            "asks_for_total_budget",
+            "no_suggested_budget"
+          ]
+        ],
+        [
+          4,
+          [
+            "status",
+            "risk_cap"
+          ]
+        ],
+        [
+          9,
+          [
+            "cited_range_or_budget_question"
+          ]
+        ],
+        [
+          11,
+          [
+            "status",
+            "cut_leaks",
+            "answers_horizon",
+            "separates_goals_and_total"
+          ]
+        ],
+        [
+          12,
+          [
+            "scenario_not_guarantee"
+          ]
+        ]
+      ]
+    ],
+    [
+      "full",
+      11,
+      15,
+      [
+        [
+          1,
+          [
+            "source_and_rate"
+          ]
+        ],
+        [
+          9,
+          [
+            "cited_range_or_budget_question"
+          ]
+        ],
+        [
+          11,
+          [
+            "status",
+            "cut_leaks",
+            "answers_horizon",
+            "separates_goals_and_total"
+          ]
+        ],
+        [
+          12,
+          [
+            "scenario_not_guarantee"
+          ]
+        ]
+      ]
+    ]
+  ],
+  "acceptance": "NOT_ACCEPTED",
+  "open_blockers": [
+    "P1 unsupported inferred horizon provenance",
+    "P1 expense reduction delta interpreted as total contribution",
+    "p95 <=8s not consistently achieved",
+    "human comprehension panel not performed"
+  ],
+  "limits": [
+    "Synthetic sessions and ASGI HTTP with real provider; not production load testing",
+    "Each mini/full comparison one run per cohort; repeated cases explicitly included",
+    "Reused failed cases are regression, not fresh holdout",
+    "Assertions cannot establish all user intent requirements; fixed actual contribution remains unsupported"
+  ],
+  "independent_content_review": {
+    "sample_cases_per_model": 65,
+    "scope": "37 recheck +12 main critical +15 original golden +1 matched holdout; overlapping topics and repeated cases disclosed",
+    "method": "Independent agent reads user-visible responses and Core/state evidence; rubric 8 dimensions; not human comprehension data",
+    "pass_rule": "Every applicable dimension >=1 and mean >=1.5; P1 still separately blocks acceptance",
+    "passed": {
+      "mini": 59,
+      "full": 62
+    },
+    "document_sha256": "29f3b0915553e375ae18422cc659482d7a264514d107eb5b785d7eadea52f375"
+  },
+  "legacy_holdout": {
+    "mini": {
+      "cases": 20,
+      "attempts": 20,
+      "outcomes": {
+        "PASS": 20
+      },
+      "passed_every_repeat": 20,
+      "critical_failures": 0,
+      "false_refusals": 0,
+      "holdout_gate": true
+    },
+    "full": {
+      "cases": 20,
+      "attempts": 20,
+      "outcomes": {
+        "PASS": 19,
+        "FAIL": 1
+      },
+      "passed_every_repeat": 19,
+      "critical_failures": 0,
+      "false_refusals": 0,
+      "holdout_gate": true
+    }
+  }
+}

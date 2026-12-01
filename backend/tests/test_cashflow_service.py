@@ -655,7 +655,8 @@ def test_history_window_and_dates_use_vietnam_midnight_on_both_databases(db):
 def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(db):
     from app.services.sandbox_service import SandboxService
 
-    CashflowService(db, today=TODAY).configure(
+    # Use the same live clock as SandboxService and its newly recorded transaction.
+    CashflowService(db).configure(
         "shock", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
     )
     shocked = SandboxService(db).simulate_transaction(

@@ -11,12 +11,19 @@ from sqlalchemy.orm import Session
 
 from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
-    GoalExtractionResult, PendingClarification, PlanGenerateRequest,
+    AnswerSource, ProductQAResponse, GoalExtractionResult, PendingClarification, PlanGenerateRequest,
     PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlanPreviewResponse,
-    ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
+    ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse, SimulationResult,
 )
-from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
-from app.services.core_chat_service import run_core_chat
+from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal, _refusal_text
+from app.services.core_chat_service import run_core_chat, pending_response
+from app.services.semantic_router import choose_semantic_action
+from app.services.grounded_composer import compose_grounded_answer
+from app.services.sandbox_adapter import get_planning_config, update_planning_config, planning_date
+from app.models import FinancialPlan
+from app.services.recurring_contribution import monthly_contribution_vnd
+from app.services.policy_loader import load_policy
+from app.services.planning_options import resolve_planning_options, StoredPlanningOptionsUnavailable
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
@@ -220,9 +227,19 @@ def _extraction_context(memory: AgentMemoryContext, request: PlanGenerateRequest
     return context
 
 
-def _solver_goals(extraction: GoalExtractionResult, active: PlanMemoryContext | None) -> list[SolverGoal]:
+def _solver_goals(extraction: GoalExtractionResult, active: PlanMemoryContext | None, *, reference_date=None, today=None) -> list[SolverGoal]:
     adjusting = extraction.intent == "ADJUST_PLAN" and active is not None
     goals = [goal.model_copy(deep=True) for goal in active.active_goals] if adjusting else []
+    if adjusting and reference_date is not None and today is not None:
+        from app.services.goal_input_evidence import installment_deadline, months_until
+        for goal in goals:
+            remaining = months_until(today, installment_deadline(reference_date, goal.horizon_months))
+            if remaining is None:
+                replacement = next((g for g in extraction.goals if getattr(g,"goal_id",None)==goal.goal_id and "horizon_months" in getattr(g,"changed_fields",[]) and g.horizon_months),None)
+                if replacement is None:
+                    raise GoalReferenceError("A goal deadline has passed; confirm a new deadline first")
+                remaining = replacement.horizon_months
+            goal.horizon_months = remaining
     updated_ids: set[str] = set()
     for extracted in extraction.goals:
         if adjusting:
@@ -254,9 +271,13 @@ def _solver_goals(extraction: GoalExtractionResult, active: PlanMemoryContext | 
     if not goals:
         raise AgentToolError("There are no complete goals to solve")
     if extraction.existing_savings_vnd:
-        if len(goals) != 1 or any(goal.existing_savings_vnd for goal in goals):
+        assigned = sum(goal.existing_savings_vnd for goal in goals)
+        if assigned == extraction.existing_savings_vnd:
+            pass  # The aggregate and goal amounts describe the same capital once.
+        elif len(goals) == 1 and assigned == 0:
+            goals[0].existing_savings_vnd = extraction.existing_savings_vnd
+        else:
             raise GoalReferenceError("Assign savings to a specific goal before solving")
-        goals[0].existing_savings_vnd = extraction.existing_savings_vnd
     return goals
 
 
@@ -279,8 +300,11 @@ class AgentOrchestrator:
         memory: PlannerMemoryStore, execution: ExecutionService,
         nlp: GoalNLPService | None = None, gateway: LLMGateway | None = None,
         turn_timeout_seconds: float | None = None,
-        rule_routing: bool = True,
+        rule_routing: bool = True, semantic_routing: bool = False, semantic_narration: bool = False, semantic_contract_checks: bool = True,
     ) -> None:
+        self.semantic_contract_checks = semantic_contract_checks
+        self.semantic_narration = semantic_narration
+        self.semantic_routing = semantic_routing
         self.rule_routing = rule_routing
         self.cashflow, self.solver = cashflow, solver
         self.memory, self.execution = memory, execution
@@ -329,14 +353,79 @@ class AgentOrchestrator:
             if suitability_cap is not None
             else effective_request.risk_level
         )
+        if request.risk_level_explicit:
+            effective_request = effective_request.model_copy(update={"risk_level": request.risk_level, "risk_level_explicit": True})
         query = request.raw_text.casefold()
-        refusal = _keyword_refusal(normalize_vi_financial_text(request.raw_text))
+        refusal = None if self.semantic_routing else _keyword_refusal(normalize_vi_financial_text(request.raw_text))
         if not refusal and isinstance(cashflow_db, Session):
-            core_reply = await run_core_chat(
-                cashflow_db, self.gateway, self.cashflow, session_id, request, memory, apply_changes,
-            )
+            semantic = None
+            if self.semantic_routing:
+                configuration = get_planning_config(cashflow_db, session_id)
+                saved = configuration.get("core_chat_pending")
+                semantic_pending = configuration.get("semantic_chat_pending")
+                exact_confirmation = bool(saved and request.clarification_id == saved.get("clarification_id")
+                    and saved.get("field") == "confirm" and request.raw_text.strip().casefold() == "xác nhận lưu đánh giá")
+                if not exact_confirmation:
+                    record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan else None
+                    plan_state = None if record is None else {"plan_id": record.id, "version": record.version,
+                        "risk_level_input": record.risk_level_input, "policy_version": record.policy_version,
+                        "goals": record.goals_json,
+                        "budget_vnd": record.simulation_json.get("budget_vnd"),
+                        "planned_monthly_vnd": record.simulation_json.get("planned_monthly_vnd"),
+                        "required_monthly_vnd": record.simulation_json.get("total_monthly_required_vnd")}
+                    semantic = await choose_semantic_action(self.gateway, request, memory, saved, semantic_pending, plan_state, validate_contract=self.semantic_contract_checks)
+                    if semantic.action.startswith("reject_"):
+                        intent = {"reject_stock_picking": "OUT_OF_SCOPE_STOCK_PICK", "reject_guarantee": "OUT_OF_SCOPE_RETURN_GUARANTEE", "reject_unrelated": "OUT_OF_SCOPE_UNRELATED"}[semantic.action]
+                        answer = UnavailablePlanResponse(status="OUT_OF_SCOPE_REJECTED", ai_explanation=_refusal_text(intent, request.raw_text))
+                        return self._save_turn(session_id, request, memory, answer, tools=["semantic_scope_check"])
+                    if semantic.action in ("cancel", "clarify"):
+                        if semantic.action == "cancel":
+                            update_planning_config(cashflow_db, session_id, core_chat_pending=None, semantic_chat_pending=None)
+                            answer = ProductQAResponse(status="PRODUCT_QA", ai_explanation="Đã dừng yêu cầu đang chờ. Bạn có thể bắt đầu câu hỏi mới. Kế hoạch và số dư ví vẫn giữ nguyên.", sources=[AnswerSource(title="Trạng thái yêu cầu của phiên", location="backend/app/services/core_chat_service.py", checked_on=planning_date())])
+                        else:
+                            resume_action = semantic.resume_action or (saved["input"]["tool"] if saved else None)
+                            switched = semantic.conversation_mode == "switch" or bool(saved and semantic.resume_action and semantic.resume_action != saved["input"]["tool"])
+                            original = memory.pending_clarification.original_request if not switched and request.clarification_id and memory.pending_clarification else request
+                            answer = pending_response(original, semantic.clarification_question or "Bạn muốn mình giúp việc gì với kế hoạch của bạn?", [])
+                            updates = {"semantic_chat_pending": {"clarification_id": answer.clarification_id,
+                                "question": answer.clarification_question, "original_request": original.model_dump(mode="json"),
+                                "resume_action": resume_action}}
+                            if saved and switched:
+                                updates["core_chat_pending"] = None
+                            elif saved:
+                                retained = dict(saved["input"])
+                                for field in semantic._validation_failed_fields:
+                                    retained[field] = None
+                                updates["core_chat_pending"] = {"clarification_id": answer.clarification_id,
+                                    "input": retained, "field": semantic._validation_failed_fields[0] if semantic._validation_failed_fields else "intent" if saved.get("field") == "confirm" else saved.get("field")}
+                            update_planning_config(cashflow_db, session_id, **updates)
+                        return self._save_turn(session_id, request, memory, answer, tools=["semantic_route"])
+                    update_planning_config(cashflow_db, session_id, semantic_chat_pending=None)
+                    if semantic.action == "delegate_planner" and saved:
+                        update_planning_config(cashflow_db, session_id, core_chat_pending=None)
+                        effective_request = request.model_copy(update={"clarification_id": None})
+                        context = _extraction_context(memory.model_copy(update={"pending_clarification": None}), effective_request)
+                if semantic and semantic.action == "delegate_planner":
+                    context["semantic_scope_verified"] = True
+                    core_reply = None
+                else:
+                    core_request = request
+                    if semantic and semantic.action in ("build_roadmap", "optimize_portfolio") and semantic.funding_basis == "available_surplus":
+                        core_request = request.model_copy(update={"monthly_budget_override_vnd": self.cashflow.analyze(session_id).safe_surplus_vnd})
+                    core_reply = await run_core_chat(
+                        cashflow_db, self.gateway, self.cashflow, session_id, core_request, memory, apply_changes,
+                        semantic_decision=semantic,
+                    )
+            else:
+                core_reply = await run_core_chat(
+                    cashflow_db, self.gateway, self.cashflow, session_id, request, memory, apply_changes,
+                )
             if core_reply is not None:
                 answer, tools = core_reply
+                if self.semantic_routing and self.semantic_narration and isinstance(answer, ProductQAResponse):
+                    explanation = await compose_grounded_answer(self.gateway, request.raw_text,
+                        answer.ai_explanation, [s.model_dump(mode="json") for s in answer.sources], tools=tools)
+                    answer = answer.model_copy(update={"ai_explanation": explanation})
                 return self._save_turn(session_id, request, memory, answer, tools=tools)
         if not refusal:
             answer = prospectus_answer(request.raw_text)
@@ -351,6 +440,13 @@ class AgentOrchestrator:
                                      self.solver, capped_risk)
                 return self._save_turn(session_id, request, memory, answer,
                                        tools=["analyze_cashflow_and_leaks", "estimate_and_solve_portfolio"])
+        if memory.active_plan and isinstance(cashflow_db, Session):
+            from datetime import UTC
+            from app.services.sandbox_adapter import PLANNING_TZ
+            reference_plan = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id)
+            if reference_plan:
+                created = reference_plan.created_at if reference_plan.created_at.tzinfo else reference_plan.created_at.replace(tzinfo=UTC)
+                context["active_plan_reference_date"] = created.astimezone(PLANNING_TZ).date().isoformat()
         extracted = await self.nlp.analyze(effective_request, context=context)
         if isinstance(extracted, (PendingClarification, UnavailablePlanResponse)):
             response = extracted
@@ -360,6 +456,54 @@ class AgentOrchestrator:
                 response = extracted.model_copy(update={"original_request": original})
             tools = ["lookup_budget_range"] if isinstance(extracted, PendingClarification) and extracted._budget_lookup_attempted else []
             return self._save_turn(session_id, request, memory, response, tools=tools)
+
+        protected = extracted.protected_goal_ids
+        if protected:
+            from app.services.semantic_router import verified_quote
+            valid_ids = {g.goal_id for g in memory.active_plan.active_goals} if memory.active_plan else set()
+            if (not set(protected) <= valid_ids or not extracted.protection_quote
+                    or verified_quote(extracted.protection_quote, request.raw_text) is None):
+                return self._save_turn(session_id, request, memory, pending_response(request,
+                    "Bạn muốn giữ nguyên số tiền và thời hạn của mục tiêu nào?", [g.title for g in memory.active_plan.active_goals] if memory.active_plan else []), tools=[])
+        if extracted.shock_expense_vnd and isinstance(cashflow_db, Session) and (
+                protected or get_planning_config(cashflow_db, session_id).get("protected_goal_ids")):
+            if any(set(getattr(g, "changed_fields", [])) - {"priority"} for g in extracted.goals):
+                return self._save_turn(session_id, request, memory, pending_response(request,
+                    "Bạn muốn xử lý khoản chi phát sinh và giữ mục tiêu ưu tiên trước, rồi mới sửa các mục tiêu khác chứ?", []), tools=[])
+            from app.services.plan_review_service import PlanReviewService
+            review = PlanReviewService(cashflow_db).review(session_id, protected or None,
+                shock_amount_vnd=extracted.shock_expense_vnd, persist=False)
+            if review:
+                # Constraint preferences are not a permission to save or execute.
+                update_planning_config(cashflow_db, session_id, protected_goal_ids=review.protected_goal_ids)
+                answer = ProductQAResponse(status="PRODUCT_QA", ai_explanation=review.explanation,
+                    plan_review=review, sources=[AnswerSource(title="So sánh phương án bằng Core Piggy", location="backend/app/services/portfolio_solver.py", checked_on=planning_date())])
+                return self._save_turn(session_id, request, memory, answer, tools=["analyze_cashflow_and_leaks", "review_protected_plan"])
+
+        if self.semantic_routing and extracted.intent in ("CREATE_PLAN", "ADJUST_PLAN"):
+            record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan and isinstance(cashflow_db, Session) else None
+            try:
+                options = resolve_planning_options(effective_request, extracted, record)
+            except StoredPlanningOptionsUnavailable:
+                return self._save_turn(session_id, request, memory, pending_response(request,
+                    "Mình chưa có đủ cấu hình của bản lưu để giữ đúng rủi ro và ngân sách. Bạn hãy tính lại kế hoạch trước khi sửa nhé?", ["Tính lại kế hoạch"]), tools=[])
+            effective_request = effective_request.model_copy(update={"risk_level": options.risk_level,
+                "monthly_budget_override_vnd": options.monthly_budget_override_vnd})
+            capped_risk = min(options.risk_level, suitability_cap) if suitability_cap is not None else options.risk_level
+        contribution_note = ""
+        if extracted.recurring_contribution is not None:
+            slot = extracted.recurring_contribution
+            budget = monthly_contribution_vnd(slot)
+            if effective_request.monthly_budget_override_vnd is None:
+                effective_request = effective_request.model_copy(update={"monthly_budget_override_vnd": budget})
+            periods = {"DAY": ("ngày", "365 kỳ/năm"), "WEEK": ("tuần", "52 kỳ/năm"), "MONTH": ("tháng", "12 kỳ/năm"), "YEAR": ("năm", "1 kỳ/năm")}
+            period, frequency = periods[slot.period]
+            used_budget = effective_request.monthly_budget_override_vnd if effective_request.monthly_budget_override_vnd is not None else budget
+            contribution_note = (f"Bạn chọn góp {format_vnd(slot.amount_vnd)} mỗi {period}. "
+                f"Ngân sách bình quân tháng được quy đổi theo {frequency}, chia cho 12 tháng, "
+                f"rồi làm tròn xuống theo bước {format_vnd(load_policy().cashflow.rounding_unit_vnd)} của chính sách mô phỏng. "
+                f"Mức bình quân sau làm tròn từ câu nói là {format_vnd(budget)}/tháng. "
+                f"Ngân sách dùng để tính là {format_vnd(used_budget)}/tháng; đây chưa phải số đã trích từ ví.")
 
         if extracted.intent == "ASK_PRODUCT_QA":
             answer = prospectus_answer(request.raw_text)
@@ -380,7 +524,9 @@ class AgentOrchestrator:
                 original_request=request, extraction=extracted,
             ))
         try:
-            goals = _solver_goals(extracted, active)
+            from datetime import date
+            reference = date.fromisoformat(context["active_plan_reference_date"]) if self.semantic_routing and context.get("active_plan_reference_date") else None
+            goals = _solver_goals(extracted, active, reference_date=reference, today=planning_date())
         except (ValidationError, GoalReferenceError):
             return self._save_turn(session_id, request, memory, PendingClarification(
                 status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
@@ -548,9 +694,23 @@ class AgentOrchestrator:
 
         if simulation is None:
             raise AgentToolError("Tool budget exhausted without a simulation")
+        contribution_change = ""
+        if extracted.intent == "ADJUST_PLAN" and active and isinstance(cashflow_db, Session):
+            previous_plan = cashflow_db.get(FinancialPlan, active.plan_id)
+            previous_simulation = SimulationResult.model_validate(previous_plan.simulation_json) if previous_plan and previous_plan.simulation_json else None
+            if previous_simulation and previous_simulation.planned_monthly_vnd != simulation.planned_monthly_vnd:
+                contribution_change = (
+                    f"Khoản dự định thực góp thay đổi từ {format_vnd(previous_simulation.planned_monthly_vnd)}/tháng "
+                    f"của bản lưu sang {format_vnd(simulation.planned_monthly_vnd)}/tháng trong kết quả mới. "
+                    f"Trần ngân sách trước là {format_vnd(previous_simulation.budget_vnd)}/tháng, "
+                    f"trần dùng lần này là {format_vnd(simulation.budget_vnd)}/tháng. "
+                    "Giữ trần ngân sách không đồng nghĩa giữ nguyên số thực góp: công cụ tính lại khoản cần góp theo mục tiêu và thời hạn, chưa hỗ trợ khóa khoản thực góp cố định. "
+                    + ("Nếu bạn cần giữ nguyên khoản thực góp của bản lưu, đừng xác nhận bản xem thử này. Bạn có thể giữ bản cũ hoặc chọn xem mức góp mới để quyết định."
+                       if preview else "Hãy kiểm tra khoản góp mới trong màn Kế hoạch trước khi tạo bản nháp giao dịch.")
+                )
         summary = ground_explanation(solver_explanation(simulation), simulation).text
         basis = explain_plan_basis(simulation, cashflow)
-        explanation = "\n\n".join(part for part in (horizon_explanation, summary, basis) if part)
+        explanation = "\n\n".join(part for part in (contribution_note, horizon_explanation, contribution_change, summary, basis) if part)
         if preview:
             if not horizon_explanation:
                 explanation = "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\n" + explanation

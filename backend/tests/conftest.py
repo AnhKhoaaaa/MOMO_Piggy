@@ -13,6 +13,13 @@ from app.database.session import create_db_engine, get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def offline_semantic_default(monkeypatch):
+    # Unit/legacy HTTP tests use scripted gateways. Semantic routing has its own
+    # explicit scripted and real-provider suites, avoiding accidental paid calls.
+    monkeypatch.setenv("LLM_SEMANTIC_ROUTING_ENABLED", "false")
+
+
 @pytest.fixture
 def db_engine(tmp_path):
     engine = create_db_engine(

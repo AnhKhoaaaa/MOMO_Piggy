@@ -1,0 +1,160 @@
+{
+  "model": "gpt-5.4-mini",
+  "date": "2026-12-01",
+  "steps": [
+    {
+      "step": "seed",
+      "http": 200,
+      "body": {
+        "session_id": "live-demo",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [],
+        "uncategorized_review_items": [
+          {
+            "tx_id": "f896915f-f6fa-40b7-9533-c5f2f200ceeb",
+            "amount_vnd": 4000000,
+            "date": "2026-12-01",
+            "memo": "",
+            "suggested_options": [
+              "EXPENSE_FIXED",
+              "EXPENSE_OTHER",
+              "ONE_OFF"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step": "cashflow",
+      "http": 200,
+      "body": {
+        "session_id": "live-demo",
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "safe_surplus_vnd": 10000000,
+        "volatility_flag": false,
+        "emergency_fund": {
+          "target_vnd": 27000000,
+          "current_vnd": 45000000,
+          "is_sufficient": true
+        },
+        "leaks": [],
+        "uncategorized_review_items": []
+      }
+    },
+    {
+      "step": "natural_language_two_goals",
+      "http": 200,
+      "body": {
+        "status": "NEEDS_CLARIFICATION",
+        "clarification_id": "dc15e53f7e0b4af39ce57d521abb11eb",
+        "budget_range": {
+          "low": {
+            "amount_vnd": 8000000,
+            "description": "Chuyến du lịch trong nước / Đông Nam Á 4–5 ngày",
+            "source": {
+              "title": "Bảng giá tham chiếu nội bộ Piggy (minh họa khi không tra cứu trực tiếp)",
+              "location": "Piggy Static Reference Table",
+              "checked_on": "2026-12-01",
+              "effective_on": null
+            }
+          },
+          "high": {
+            "amount_vnd": 35000000,
+            "description": "Tour quốc tế 6–7 ngày (Nhật Bản / Hàn Quốc)",
+            "source": {
+              "title": "Bảng giá tham chiếu nội bộ Piggy (minh họa khi không tra cứu trực tiếp)",
+              "location": "Piggy Static Reference Table",
+              "checked_on": "2026-12-01",
+              "effective_on": null
+            }
+          }
+        },
+        "clarification_question": "Để tham khảo cho «Đi Nhật vào cuối năm sau», Piggy đề xuất khoảng 8.000.000 VND đến 35.000.000 VND cho một chuyến du lịch tham khảo, theo bảng giá tham khảo nội bộ của Piggy.\n[1] 8.000.000 VND — Chuyến du lịch trong nước / Đông Nam Á 4–5 ngày.\n[2] 35.000.000 VND — Tour quốc tế 6–7 ngày (Nhật Bản / Hàn Quốc).\nGiá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?",
+        "quick_options": [
+          "8.000.000 VND",
+          "35.000.000 VND",
+          "Nhập số tiền khác"
+        ]
+      }
+    },
+    {
+      "step": "saved_goal_state",
+      "http": 200,
+      "body": {
+        "protected_goal_ids": [],
+        "plan_review": null,
+        "session_id": "live-demo",
+        "wallet_balance_vnd": 20000000,
+        "buckets": [
+          {
+            "product_id": "TUI_THAN_TAI",
+            "balance_vnd": 45000000
+          }
+        ],
+        "active_plan": null
+      }
+    }
+  ],
+  "source_sha256": {
+    "app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "app/api/routes/planner.py": "9bd30069e5c799283281ecc978e526cf555f6b361923822321f8b64aeaf1e6f2",
+    "app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+    "app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+    "app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+    "app/main.py": "dcab99e745ed6c1c21512239c30e1f3f7d82757210e797b859a44dc3d5c2f114",
+    "app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+    "app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+    "app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+    "app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+    "app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+    "app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+    "app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+    "app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+    "app/schemas/planner.py": "1145a7040f601944f47155a3d016cd784cb7aeb363667d410b85912768342e71",
+    "app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "app/services/agent_orchestrator.py": "fbc7d87ee6a3c8014e04132bdbea0bee4c4835bdd7b83f7e654156d360cdd3e6",
+    "app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+    "app/services/budget_reference.py": "7db862049e57f4a62a6dc42867d27242225fc560e3988ab49756ea0f104ad0d2",
+    "app/services/cashflow_service.py": "08c508c5530b47977019a6cbdeb655f03913405374798091704a1976226a3e49",
+    "app/services/core_chat_service.py": "2ca560fd7434cc2715c64644f2b3f65318b18dfbabe9362fe6c4810e8c01283c",
+    "app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+    "app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+    "app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+    "app/services/execution_service.py": "dfe3f9db0febe2d2b6be438c3ecf15eb064b331044b477e3c6e3e48e4ba52130",
+    "app/services/goal_nlp_service.py": "2d382d37e9f5a8fdd608791a705beac638fcd1768c047fd559b4737163978aa9",
+    "app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+    "app/services/grounding_validator.py": "ea8e85d2ae411c352641e369dda6bf78136fca96880142f9858af487f5b32faf",
+    "app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+    "app/services/llm_gateway.py": "19d8ecb5b5786af17bc4d1fb079ff61d69bbae7c202fe2753c8d0d736fdffd2c",
+    "app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+    "app/services/persona_seed.py": "258ba955e3a13a9ad735c7b60556a19e2df092e6adcaf00df91736b934b9d92e",
+    "app/services/plan_review_service.py": "c64c4f0a653f290ebc2e53379e338a8d921ff0e0197c473e3f003a33872f1a95",
+    "app/services/planner_contracts.py": "f8eafc004a8d5eaeb699888f838e71770999d74298c0509dd39a88634cc7b4a5",
+    "app/services/planning_options.py": "5a7553d833a023674292d240cdb9006438474bd1be5ad0177439f07772d44cd5",
+    "app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+    "app/services/portfolio_solver.py": "503fc1324705f7ac0ccfbdf2bac760f83ce21035f49eec9cc1f961ca60fb1fed",
+    "app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+    "app/services/recurring_contribution.py": "f5493ab75679d9910344bae89ebec8dbe4a3e3545f8bdf6aa92a032409e79fb8",
+    "app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+    "app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+    "app/services/sandbox_service.py": "5d7eef9aff8b8b07262eccce17854a0bc13723e98837d2e4a1043349ea79ea79",
+    "app/services/semantic_router.py": "8221f687f58dadc45a504d76e6c17ff48ea014ad2567a364b8667edd6a5d673c",
+    "app/services/suitability_service.py": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075",
+    "app/services/vi_financial_itn.py": "8f8998ce2496578940e0c19165021b19e9b01cb16a4e500bcd28191caead7503",
+    "app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  }
+}

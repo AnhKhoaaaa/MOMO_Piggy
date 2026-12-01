@@ -1,0 +1,19 @@
+# Vòng tiếp theo sau source10 – chưa nghiệm thu
+
+Không hạ tiêu chí để đóng vòng. Source10 đã sửa và đo lại nhiều lớp, nhưng hai P1 vẫn chặn nghiệm thu; model lớn cũng tái hiện lỗi tiền tăng thêm.
+
+| Ưu tiên | Việc cần làm | Điều kiện đóng bằng chứng |
+|---|---|---|
+| P1 – horizon | Field-level provenance cho deadline: user hiện tại, pending đã bind, bản lưu hay đề xuất; tách thời hạn với chu kỳ góp/độ dài chuyến đi. Backend kiểm chứng và tính duration/calendar/relative theo ngày tham chiếu. Thiếu thì hỏi đúng horizon, giữ target/budget | Câu27triệu+1,3triệu/tháng không tạo21tháng; control calendar, một năm rưỡi, nửa năm, đi7ngày, qua năm mới, nhiều goal và sửaý không suy giảm. Không coi quote-only hoặc regexabsence là đủ. HORIZON_PROVENANCE_REVIEW.md có thiết kế |
+| P1 – cashflow delta | Hợp đồng typed tách tổng góp, khoản góp thêm, chi giảm/tăng, biến cố thực/giả định và goal nhận tác động. AI trích vai trò/nguồn; Core cộng delta và tìm hạn, backend giữ goal khác | Golden11 và paraphrase giảm ăn ngoài/tiếtkiệmthêm xử lý delta, không monthly_budget1triệu tổng; missingdelta hỏi số, absolute/zero controls đúng; phép cộng/tìmhạn không do AI làm. Không vá chỉ cụm cắt bớt |
+| P2 – draft memory | Goal nháp có ID, giá trị/nguồn từng trường, trường đang hỏi, thay đổi được chỉ định; backend merge có kiểm soát | Nói target27m/rate1,3m rồihorizon20 không hỏi lại target/rate; hai goal cùngtên, đổiý/hủy/switch không trộn dữ liệu, 10–20lượt không mất constraints |
+| P2 – verifier | Verdict phải echo đúng candidate hiện tại và giá trị/semanticID có căn cứ. Khi candidate=supported không báo lỗi; không nhầm collected cũ | Candidateq1=2 không bị báo đang4; một wrongfield không xóa field khác; lỗi verifier được tách khỏi lỗi input, không bỏ review để dễ xanh |
+| P2 – quote | Chuẩn hóa có bản đồ nguồn hoặc boundedrepair chỉ quote đã trích, giữ role/amount/period, không fuzzymatch số/đổi phủ định | 500cành/tuần,750nghìn,24triệu/năm có câu phủđịnhtháng không bịhỏi lại. 2triệutừ12triệu vẫn bị chặn |
+| Chức năng – actual | Chốt hợp đồng giữ tổng thực góp/attribution khi goal/horizon đổi, xử lý tiền vượt mức cần và thiếu ở goal khác, rồi bổ sung Core | Không đổi budgetcap thành lời hứaactual; tổng/phân bổ/feasibility đúng. Chưa hỗ trợ thì nói rõ và không tự lưu |
+| Chức năng – downside | Action phân tích đúng giỏ/phiên bản/kỳ nhìn, tách so sánh tối ưu với stress12tháng; không gọi scenario là maximumloss | Golden12 và biến thể năm sau so đúngbasis/horizon, giữ nguồn/drawdownassumptions, không bảođảm trầnlỗ |
+| Nguồn | Kiểm chứng tài liệu công khai của đơn vị phát hành, có ngày, phát biểu và trang hỗ trợ; chỉ search public product terms | Bảng nội bộ không bị gọi là báo giá đã xác minh, không dùng policy mô phỏng làm pháp lý/thuế thật; không gửi chat/ví cá nhân lên websearch |
+| Diễn giải | Một kết luận đúng nhu cầu, lý do/ý nghĩa số, đánh đổi và bước tiếp; giảm disclaimer lặp, giải thích thuật ngữ còn lại | Tám chiều >=90% trên mẫu ghi rõ, mọi P1/chấm thấp được đọc; không lấy ngôn ngữ trôi chảy che sai premise |
+| Hiệu năng | Đo lại source cố định sau sửa correctness; phân biệt provider latency/retry/load/UI | p95<=8giây hoặc báo khôngđạt, không loại tail/rerunchỉlấyngàyđẹp |
+| Nghiệm thu | Ba lần cho mọi ca chặn, bộ rộng, người viết câu mới trước output; sau đó panel5người×5ca | Không P0/P1, >=95%chức năng/từngnhóm>=90%, nội dung>=90%, panel>=20/25 hiểu đúng4ý vàkhônghiểu nhầm tiền/quyền |
+
+Ghi thành ba kết quả riêng: (1) tool/Core/permissions đúng, (2) đáp án đáp ứng đúng nhu cầu và có căn cứ, (3) người dùng thật hiểu. Các lần dùng case để sửa trở thành regression. Mọi assertion cũ phải adjudicate theo policy và ý nghĩa; không tự sửa để báo allgreen. Ưu tiên sửa hợp đồng dữ liệu và trạng thái, không tích thêm danh sách câu mẫu hay framework khi chưa có lợi ích đo được.

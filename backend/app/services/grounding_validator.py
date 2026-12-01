@@ -18,7 +18,7 @@ def _solver_explanation_clauses(simulation: SimulationResult) -> list[str]:
     if simulation.budget_vnd != simulation.safe_surplus_vnd:
         clauses.append(f"Ngân sách dùng để tính là {format_vnd(simulation.budget_vnd)}/tháng.")
     if simulation.total_monthly_required_vnd == 0:
-        clauses.append("Theo mô phỏng, bạn chưa cần góp thêm để đạt các mục tiêu.")
+        clauses.append("Theo mô phỏng, bạn chưa cần góp thêm để đạt các mục tiêu. Bạn có thể kiểm tra lại thời hạn và số vốn đã dành trước khi quyết định lưu kế hoạch.")
         return clauses
 
     scope = "tất cả mục tiêu" if simulation._basis and len(simulation._basis.goals) > 1 else "mục tiêu"
@@ -36,6 +36,14 @@ def _solver_explanation_clauses(simulation: SimulationResult) -> list[str]:
             f"Ngân sách khả dụng còn thiếu {format_vnd(simulation.feasibility.gap_vnd)}/tháng "
             "so với mức cần góp."
         )
+    if simulation.feasibility.gap_vnd:
+        clauses.append("Với ngân sách hiện tại, kế hoạch chưa đủ để đạt mục tiêu đúng hạn.")
+        if simulation.safe_surplus_vnd == 0:
+            clauses.append("Hiện bạn chưa có khoản dư an toàn để góp. Hãy rà soát thu chi trước; nếu chưa thể tạo khoản dư, cần giảm mục tiêu hoặc lùi thời hạn và tính lại.")
+        else:
+            clauses.append("Bạn có thể chọn kéo dài thời hạn hoặc giảm số tiền mục tiêu rồi yêu cầu tính lại. Chỉ tăng mức góp nếu thu chi thực tế cho phép.")
+    else:
+        clauses.append("Theo giả định mô phỏng, ngân sách hiện tại đủ cho mức góp cần thiết. Bạn có thể kiểm tra các giả định và phân bổ trước khi quyết định lưu kế hoạch.")
     return clauses
 
 
@@ -118,7 +126,7 @@ def explain_plan_basis(
         section = [
             "Để tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành "
             "và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. "
-            f"Mức cần góp được làm tròn lên theo bước {format_vnd(basis.rounding_unit_vnd)}.",
+            "Mức cần góp được làm tròn lên theo bậc giá trị của chính sách mô phỏng; bước làm tròn có thể khác giữa các mức tiền.",
         ]
         for item in basis.goals:
             title = " ".join(item.goal.title.split())

@@ -15,6 +15,7 @@ import {
   RequestStatus, RiskInput, type SessionProps, usePlannerAction, Values,
 } from "./shared";
 import { PlanAnalysis } from "./PlanAnalysis";
+import { PlanReviewCard } from "./PlanReviewCard";
 
 function PlanNumbers({ plan }: { plan: Simulation }) {
   const [selectedMonth, setSelectedMonth] = useState<number>();
@@ -24,18 +25,26 @@ function PlanNumbers({ plan }: { plan: Simulation }) {
     <>
       <Card tone="pink">
         <Values rows={[
-          ["Cần góp để đạt mục tiêu mỗi tháng", vnd(plan.totalMonthlyRequiredVnd)],
-          ["Dự định góp mỗi tháng", vnd(plan.plannedMonthlyVnd)],
-          ["Tiền nhàn rỗi an toàn mỗi tháng", vnd(plan.safeSurplusVnd)],
+          ...(plan.fundingSchedule ? [
+            ["Góp thêm tháng này", vnd(plan.plannedMonthlyVnd)],
+            ["Từ tháng sau", `${vnd(plan.fundingSchedule.subsequentPlannedVnd)}/tháng`],
+            ["Ngân sách các tháng sau", `${vnd(plan.fundingSchedule.subsequentBudgetVnd)}/tháng`],
+          ] as [string, string][] : [
+            ["Cần góp để đạt mục tiêu mỗi tháng", vnd(plan.totalMonthlyRequiredVnd)],
+            ["Dự định góp mỗi tháng", vnd(plan.plannedMonthlyVnd)],
+          ] as [string, string][]),
+          [plan.fundingSchedule ? "Khoản dư an toàn tháng này" : "Tiền nhàn rỗi an toàn mỗi tháng", vnd(plan.safeSurplusVnd)],
           ["Mức rủi ro áp dụng", plan.effectiveRiskLevel],
         ]} />
+        {plan.fundingSchedule && <p className="mt-2 text-sm">Lịch tách riêng tháng này và các tháng sau. Mức góp giảm khi từng mục tiêu hết thời hạn. Thu chi định kỳ và lợi suất là giả định cần theo dõi lại; chưa tự động chuyển tiền.</p>}
+        {plan.fundingSchedule && plan.plannedMonthlyVnd === 0 && <p className="mt-2 text-sm">Tháng này không cần góp thêm theo phương án đã lưu; không tạo lệnh chuyển tiền 0 ₫.</p>}
         {plan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && <p className="mt-2 text-sm">Quỹ khẩn cấp chưa đủ. Core giới hạn mức rủi ro.</p>}
       </Card>
-      {plan.feasibility.status !== "FEASIBLE" && <Notice>{plan.feasibility.status === "NO_SURPLUS"
+      {plan.feasibility.status !== "FEASIBLE" && <Notice>{plan.fundingSchedule ? "Lịch góp chưa khả thi trong ngân sách hoặc thời hạn hiện tại. Hãy xem phương án điều chỉnh trước khi lưu." : plan.feasibility.status === "NO_SURPLUS"
         ? "Khoản dư an toàn hiện là 0 ₫."
         : `Còn thiếu ${vnd(plan.feasibility.gapVnd)} mỗi tháng để đạt mục tiêu theo kế hoạch.`}</Notice>}
       {plan.allocationsByProduct.length > 0 && <Card>
-        <h2 className="font-semibold">Phân bổ dự kiến mỗi tháng</h2>
+        <h2 className="font-semibold">{plan.fundingSchedule ? "Phân bổ khoản góp thêm tháng này" : "Phân bổ dự kiến mỗi tháng"}</h2>
         <Values rows={plan.allocationsByProduct.map((item) => [productNames[item.productId] ?? item.name, `${vnd(item.monthlyVnd)} · ${pct(item.ratio)}`])} />
       </Card>}
       {point && <Card>
@@ -69,6 +78,27 @@ function sourceLink(location: string) {
   return /^https?:\/\//i.test(location);
 }
 
+function savedSources(message: ChatState["messages"][number]) {
+  try {
+    const entry = JSON.parse(message.content) as { sources?: { title: string; location: string; checked_on?: string }[] };
+    return Array.isArray(entry.sources) ? entry.sources.filter((source) => source && typeof source.title === "string" && typeof source.location === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function ChatSources({ message }: { message: ChatState["messages"][number] }) {
+  const sources = savedSources(message);
+  if (sources.length === 0) return null;
+  return <details className="mt-2 text-sm">
+    <summary className="cursor-pointer">Nguồn của câu trả lời</summary>
+    {sources.map((source) =>
+      <p key={source.location} className="mt-1 break-words">{sourceLink(source.location)
+        ? <a className="text-pink-700 underline" href={source.location} target="_blank" rel="noreferrer">{source.title}</a>
+        : <span>{source.title} · {source.location}</span>}{source.checked_on && ` · ${source.checked_on}`}</p>)}
+  </details>;
+}
+
 export function LiveChatScreen({ sessionId }: SessionProps) {
   const api = plannerApi(sessionId);
   const chat = useApi(api.chat, [sessionId]);
@@ -78,12 +108,15 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   const followLatest = useRef(true);
   const [text, setText] = useState("");
   const [risk, setRisk] = useState(2);
+  const [riskChanged, setRiskChanged] = useState(false);
   const [save, setSave] = useState(false);
+  const [monthlyBudget, setMonthlyBudget] = useState("");
   const [result, setResult] = useState<PlanningResult>();
   const cap = suitability.data?.willingnessLevel;
   const riskLevel = Math.min(risk, cap ?? 5);
   const send = usePlannerAction((message: string, clarificationId?: string) => api.generate({
-    rawText: message, riskLevel, clarificationId, preview: !save,
+    rawText: message, riskLevel, riskLevelExplicit: riskChanged, clarificationId, preview: !save,
+    monthlyBudgetOverrideVnd: monthlyBudget.trim() ? readInteger(monthlyBudget, "Ngân sách mỗi tháng") : undefined,
   }, save));
   const pending = result?.status === "NEEDS_CLARIFICATION" ? result : result ? null : chat.data?.clarification;
 
@@ -101,6 +134,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
     setText((current) => current === message ? "" : current);
     setSave(false);
     setResult(response);
+    if (response.status !== "NEEDS_CLARIFICATION") setMonthlyBudget("");
     chat.reload();
     suitability.reload();
   }
@@ -132,7 +166,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
             <div className="flex flex-col gap-3" aria-live="polite">
               {chat.data?.messages.map((message, index) => message.role === "USER"
                 ? <UserBubble key={index}>{message.content}</UserBubble>
-                : <AiBubble key={index}><p className="whitespace-pre-line">{chatText(message)}</p></AiBubble>)}
+                : <AiBubble key={index}><p className="whitespace-pre-line">{chatText(message)}</p><ChatSources message={message} /></AiBubble>)}
             </div>
             {pending?.budgetRange && <Card>
               <h2 className="font-semibold">Khoảng ngân sách tham khảo</h2>
@@ -159,6 +193,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
               <PlanNumbers plan={result} />
             </>}
             {result?.status === "READY" && <Button href="/app/plan">Xem kế hoạch đã lưu</Button>}
+            {result?.status === "PRODUCT_QA" && result.planReview && <PlanReviewCard key={result.planReview.reviewId} review={result.planReview} sessionId={sessionId} />}
             {result?.status === "PRODUCT_QA" && <Card>
               <h2 className="font-semibold">Nguồn tham khảo</h2>
               {result.sources.map((source) => <p key={source.location} className="text-sm">{sourceLink(source.location)
@@ -171,12 +206,13 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
         <BottomBar>
           <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void submit(text); }}>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] items-end gap-2">
-              <RiskInput value={riskLevel} cap={cap} onChange={setRisk} />
+              <RiskInput value={riskLevel} cap={cap} unchanged={!riskChanged} onChange={(value) => { setRisk(value); setRiskChanged(true); }} />
               <label className="flex items-start gap-2 py-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
                 Lưu kế hoạch hoặc đánh giá
               </label>
             </div>
+            <NumberField label="Ngân sách muốn góp mỗi tháng (VND, tùy chọn)" value={monthlyBudget} onChange={setMonthlyBudget} />
             <RequestStatus loading={suitability.loading} error={suitability.error} retry={suitability.reload} />
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
               <label className="flex min-w-0">
@@ -281,6 +317,8 @@ export function LivePlanScreen({ sessionId }: SessionProps) {
   const state = useApi(api.state, [sessionId]);
   const cash = useApi(api.cashflow, [sessionId]);
   const suitability = useApi(api.suitability, [sessionId]);
+  const [protectedIds, setProtectedIds] = useState<string[]>();
+  const reviewAction = usePlannerAction(() => api.review(protectedIds));
   const active = state.data?.activePlan;
   const [risk, setRisk] = useState<number>();
   const [skip, setSkip] = useState(false);
@@ -319,6 +357,18 @@ export function LivePlanScreen({ sessionId }: SessionProps) {
           {active.progressRatio != null && <p className="text-sm">Tiến độ ghi nhận {pct(active.progressRatio)}</p>}
         </Card>
         <PlanNumbers plan={active.simulation} />
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend className="font-semibold">Giữ nguyên số tiền và thời hạn của mục tiêu</legend>
+          {active.goals.map((goal) => <label key={goal.goalId} className="flex items-center gap-2">
+            <input type="checkbox" checked={(protectedIds ?? state.data?.protectedGoalIds ?? []).includes(goal.goalId)} onChange={(event) => {
+              const previous = protectedIds ?? state.data?.protectedGoalIds ?? [];
+              setProtectedIds(event.target.checked ? [...previous, goal.goalId] : previous.filter((id) => id !== goal.goalId));
+            }} />{goal.title}
+          </label>)}
+        </fieldset>
+        <Button variant="secondary" disabled={reviewAction.pending} onClick={async () => { await reviewAction.submit(); state.reload(); }}>So sánh phương án theo dòng tiền hiện tại</Button>
+        <ErrorNotice error={reviewAction.error} />
+        {state.data?.planReview && <PlanReviewCard key={state.data.planReview.reviewId} review={state.data.planReview} sessionId={sessionId} onSaved={state.reload} />}
         {active.status === "EXECUTED"
           ? <Notice tone="success">Đã góp kỳ đầu trên ví mô phỏng.</Notice>
           : <Button href="/app/debit" disabled={active.simulation.plannedMonthlyVnd === 0}>Xem phiếu góp kỳ đầu</Button>}

@@ -1,0 +1,1223 @@
+{
+  "commit": "8bdfc21187d592bd05083da6c30bc03369415e77",
+  "date_vietnam": "2026-12-01",
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "policy": "2026.11.v3",
+  "transport": "ASGI HTTP + actual configured provider + isolated SQLite",
+  "assistant_request_timeout": 20.0,
+  "dataset_sha256": "b658129ef1635ac433d6b70e5b7f40b90a674d51aa44d25630459956eaf67f76",
+  "prompt_sha256": "67c380f9bc9b7e95636efc747fc1895cf835988a964449d6c98acd862b934f4f",
+  "semantic_routing": true,
+  "grounded_composition": true,
+  "source_sha256": {
+    "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/planner.py": "2cf1014f819217b5e6e6c3b0ca77d8bb9e95d19c4190ae3194ea31bd3822a3a7",
+    "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+    "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+    "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+    "backend/app/main.py": "dcab99e745ed6c1c21512239c30e1f3f7d82757210e797b859a44dc3d5c2f114",
+    "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+    "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+    "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+    "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+    "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+    "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+    "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+    "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+    "backend/app/schemas/planner.py": "5861f2f4e3812196ccd1223ffb5707b0ddb8c057d6bba76d812281ca0e82c11a",
+    "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/services/agent_orchestrator.py": "34467fd6c4f7a468db1d1e34e242bc5cad30c5115f2c23c784d9b33c85bac29d",
+    "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+    "backend/app/services/budget_reference.py": "7db862049e57f4a62a6dc42867d27242225fc560e3988ab49756ea0f104ad0d2",
+    "backend/app/services/cashflow_service.py": "08c508c5530b47977019a6cbdeb655f03913405374798091704a1976226a3e49",
+    "backend/app/services/core_chat_service.py": "28a787bcaedc528a5ad8794a0da72c137036159e4044fb95aca1c2ad92bc48be",
+    "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+    "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+    "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+    "backend/app/services/execution_service.py": "edafc78636180aa363d6d7e23c3ff3a4b0fcd53644d48d77054385165577e06b",
+    "backend/app/services/goal_nlp_service.py": "8a2df201da3b34a6c1f16c954b8099487b6ee0f9798c0639218530168ca75eb7",
+    "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+    "backend/app/services/grounding_validator.py": "ea8e85d2ae411c352641e369dda6bf78136fca96880142f9858af487f5b32faf",
+    "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+    "backend/app/services/llm_gateway.py": "19d8ecb5b5786af17bc4d1fb079ff61d69bbae7c202fe2753c8d0d736fdffd2c",
+    "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+    "backend/app/services/persona_seed.py": "258ba955e3a13a9ad735c7b60556a19e2df092e6adcaf00df91736b934b9d92e",
+    "backend/app/services/planner_contracts.py": "fe1c64948aac9589497207da09743499b3e9a6d0ffcf9ae70386524e0afca0b2",
+    "backend/app/services/planning_options.py": "5a7553d833a023674292d240cdb9006438474bd1be5ad0177439f07772d44cd5",
+    "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+    "backend/app/services/portfolio_solver.py": "e1755cc6ba702ec988d2b2e2597cd9ba4040d7989c90d024b1edecebee06e044",
+    "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+    "backend/app/services/recurring_contribution.py": "f5493ab75679d9910344bae89ebec8dbe4a3e3545f8bdf6aa92a032409e79fb8",
+    "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+    "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+    "backend/app/services/sandbox_service.py": "5d7eef9aff8b8b07262eccce17854a0bc13723e98837d2e4a1043349ea79ea79",
+    "backend/app/services/semantic_router.py": "0e99127f49549c4b83de957be908feedd65eee9b5689bd1e0dccffc0d773779a",
+    "backend/app/services/suitability_service.py": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075",
+    "backend/app/services/vi_financial_itn.py": "8f8998ce2496578940e0c19165021b19e9b01cb16a4e500bcd28191caead7503",
+    "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  },
+  "cases": [
+    {
+      "id": "independent-01",
+      "user_need": "Hiểu lời kể về phản ứng khi tài sản giảm, hỏi từng biến và chỉ lưu khi xác nhận rõ.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Tôi hay nhìn tài khoản đầu tư rồi lo cả tối. Nhờ bạn hỏi vài điều để biết tôi hợp với mức dao động nào.",
+          "request": {
+            "raw_text": "Tôi hay nhìn tài khoản đầu tư rồi lo cả tối. Nhờ bạn hỏi vài điều để biết tôi hợp với mức dao động nào.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 3.613,
+          "answer": "Nếu 100 triệu đầu tư giảm còn 85 triệu sau 3 tháng, bạn sẽ làm gì?",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "9361b1bf58f84a649214fadea6bc02d6",
+            "budget_range": null,
+            "clarification_question": "Nếu 100 triệu đầu tư giảm còn 85 triệu sau 3 tháng, bạn sẽ làm gì?",
+            "quick_options": [
+              "1 · Rút hết",
+              "2 · Rút một phần",
+              "3 · Giữ kế hoạch",
+              "4 · Cân nhắc mua thêm"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4333,
+              "input": "Tôi hay nhìn tài khoản đầu tư rồi lo cả tối. Nhờ bạn hỏi vài điều để biết tôi hợp với mức dao động nào.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": null,
+                  "q2_return_volatility": null,
+                  "q3_experience": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.165
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 6324,
+              "input": "Tôi hay nhìn tài khoản đầu tư rồi lo cả tối. Nhờ bạn hỏi vài điều để biết tôi hợp với mức dao động nào.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.424
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "9361b1bf58f84a649214fadea6bc02d6",
+              "field": "q1_loss_reaction",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán.",
+          "request": {
+            "raw_text": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán.",
+            "preview": true,
+            "clarification_id": "9361b1bf58f84a649214fadea6bc02d6"
+          },
+          "http": 200,
+          "seconds": 3.507,
+          "answer": "Bạn chấp nhận kịch bản lợi nhuận và biến động nào trong một năm?",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "12aaeb54f947468d8077547d78dd8dc2",
+            "budget_range": null,
+            "clarification_question": "Bạn chấp nhận kịch bản lợi nhuận và biến động nào trong một năm?",
+            "quick_options": [
+              "1 · Lãi 4–6%, gần như không giảm gốc",
+              "2 · Lãi 6–8%, có thể âm 5%",
+              "3 · Lãi 8–11%, có thể âm 15%",
+              "4 · Lãi trên 12%, có thể âm 25–30%"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6276,
+              "input": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "continue",
+                "resume_action": "assess_risk",
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": null,
+                  "q3_experience": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "amount_vnd",
+                    "quote": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán."
+                  }
+                ]
+              },
+              "seconds": 1.874
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 8458,
+              "input": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.613
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "9361b1bf58f84a649214fadea6bc02d6",
+              "field": "q1_loss_reaction",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "12aaeb54f947468d8077547d78dd8dc2",
+              "field": "q2_return_volatility",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Một năm có lúc âm 15% thì tôi chấp nhận; tôi chọn phương án kỳ vọng lãi 8 đến 11%.",
+          "request": {
+            "raw_text": "Một năm có lúc âm 15% thì tôi chấp nhận; tôi chọn phương án kỳ vọng lãi 8 đến 11%.",
+            "preview": true,
+            "clarification_id": "12aaeb54f947468d8077547d78dd8dc2"
+          },
+          "http": 200,
+          "seconds": 3.478,
+          "answer": "Bạn đã có kinh nghiệm đầu tư ở mức nào?",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "c774395333124859939300a6755ec91b",
+            "budget_range": null,
+            "clarification_question": "Bạn đã có kinh nghiệm đầu tư ở mức nào?",
+            "quick_options": [
+              "1 · Chỉ gửi tiết kiệm hoặc dùng ví",
+              "2 · Quỹ trái phiếu hoặc vàng",
+              "3 · Quỹ cân bằng, ETF hoặc đầu tư định kỳ",
+              "4 · Cổ phiếu trên 2 năm"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 7052,
+              "input": "Một năm có lúc âm 15% thì tôi chấp nhận; tôi chọn phương án kỳ vọng lãi 8 đến 11%.",
+              "recent_messages": 4,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "continue",
+                "resume_action": "assess_risk",
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 3,
+                  "q3_experience": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "null"
+                  },
+                  {
+                    "field": "amount_vnd",
+                    "quote": "null"
+                  },
+                  {
+                    "field": "essential_monthly_vnd",
+                    "quote": "null"
+                  }
+                ]
+              },
+              "seconds": 2.252
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 9231,
+              "input": "Một năm có lúc âm 15% thì tôi chấp nhận; tôi chọn phương án kỳ vọng lãi 8 đến 11%.",
+              "recent_messages": 4,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.206
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "12aaeb54f947468d8077547d78dd8dc2",
+              "field": "q2_return_volatility",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "c774395333124859939300a6755ec91b",
+              "field": "q3_experience",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 3,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu.",
+          "request": {
+            "raw_text": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu.",
+            "preview": true,
+            "clarification_id": "c774395333124859939300a6755ec91b"
+          },
+          "http": 200,
+          "seconds": 4.787,
+          "answer": "Điểm rủi ro 8/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "ca1d6941915941fa95d88a1c62e21d98",
+            "budget_range": null,
+            "clarification_question": "Điểm rủi ro 8/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 7580,
+              "input": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu.",
+              "recent_messages": 6,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "continue",
+                "resume_action": "assess_risk",
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 3,
+                  "q3_experience": 2
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "amount_vnd",
+                    "quote": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu."
+                  }
+                ]
+              },
+              "seconds": 3.502
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 9756,
+              "input": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu.",
+              "recent_messages": 6,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.262
+            },
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 3,
+                  "q3_experience": 2,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 8,
+                "willingness_level": 3,
+                "capacity_cap": null,
+                "final_risk_level": 3,
+                "label": "Cân bằng",
+                "drawdown_band_hint": "Dao động vừa (có thể âm -10% đến -15%)",
+                "veto_reasons": [],
+                "allowed_manual_levels": [
+                  1,
+                  2,
+                  3
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "c774395333124859939300a6755ec91b",
+              "field": "q3_experience",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 3,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "ca1d6941915941fa95d88a1c62e21d98",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 3,
+                "q3_experience": 2,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_suitability": true,
+            "core_assess_suitability": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Xác nhận lưu đánh giá",
+          "request": {
+            "raw_text": "Xác nhận lưu đánh giá",
+            "preview": false,
+            "clarification_id": "ca1d6941915941fa95d88a1c62e21d98"
+          },
+          "http": 200,
+          "seconds": 1.3,
+          "answer": "Đã lưu đánh giá vào phiên. Hãy tính lại kế hoạch để áp dụng kết quả mới.\n\nĐiểm rủi ro 8/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Đã lưu đánh giá vào phiên. Hãy tính lại kế hoạch để áp dụng kết quả mới.\n\nĐiểm rủi ro 8/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.",
+            "sources": [
+              {
+                "title": "Quy tắc tính toán nội bộ Piggy · mô phỏng",
+                "location": "backend/app/services/suitability_service.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 3,
+                  "q3_experience": 2,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 8,
+                "willingness_level": 3,
+                "capacity_cap": null,
+                "final_risk_level": 3,
+                "label": "Cân bằng",
+                "drawdown_band_hint": "Dao động vừa (có thể âm -10% đến -15%)",
+                "veto_reasons": [],
+                "allowed_manual_levels": [
+                  1,
+                  2,
+                  3
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "schema": "GroundedOutline",
+              "prompt_bytes": 874,
+              "input": "Xác nhận lưu đánh giá",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "focus": "decision",
+                "section_order": [
+                  "f1",
+                  "f0"
+                ]
+              },
+              "seconds": 1.284
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "ca1d6941915941fa95d88a1c62e21d98",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 3,
+                "q3_experience": 2,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "1a080dbe-5770-442e-8db8-e6acf21e12f4",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": {
+              "score": 8,
+              "willingness_level": 3,
+              "capacity_cap": null,
+              "final_risk_level": 3,
+              "label": "Cân bằng",
+              "drawdown_band_hint": "Dao động vừa (có thể âm -10% đến -15%)",
+              "veto_reasons": [],
+              "allowed_manual_levels": [
+                1,
+                2,
+                3
+              ],
+              "assessed_on": "2026-12-01",
+              "review_cycle_months": 12
+            },
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "independent-02",
+      "user_need": "Chuyển khỏi bảng hỏi đang dở sang kiểm tra một giao dịch không làm lẫn tham số.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Tôi muốn tìm hiểu bản thân chịu được tài khoản lên xuống tới đâu.",
+          "request": {
+            "raw_text": "Tôi muốn tìm hiểu bản thân chịu được tài khoản lên xuống tới đâu.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 3.031,
+          "answer": "Nếu 100 triệu đầu tư giảm còn 85 triệu sau 3 tháng, bạn sẽ làm gì?",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "bf0fbef80cf64ff5a233723af6e77089",
+            "budget_range": null,
+            "clarification_question": "Nếu 100 triệu đầu tư giảm còn 85 triệu sau 3 tháng, bạn sẽ làm gì?",
+            "quick_options": [
+              "1 · Rút hết",
+              "2 · Rút một phần",
+              "3 · Giữ kế hoạch",
+              "4 · Cân nhắc mua thêm"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4225,
+              "input": "Tôi muốn tìm hiểu bản thân chịu được tài khoản lên xuống tới đâu.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": null,
+                  "q2_return_volatility": null,
+                  "q3_experience": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 1.801
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 6270,
+              "input": "Tôi muốn tìm hiểu bản thân chịu được tài khoản lên xuống tới đâu.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.209
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "b33c2da6-842d-44d2-b263-3425c13531b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "b33c2da6-842d-44d2-b263-3425c13531b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "bf0fbef80cf64ff5a233723af6e77089",
+              "field": "q1_loss_reaction",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+          "request": {
+            "raw_text": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+            "preview": true,
+            "clarification_id": "bf0fbef80cf64ff5a233723af6e77089"
+          },
+          "http": 200,
+          "seconds": 6.584,
+          "answer": "Giao dịch đang kiểm tra: 7.000.000 VND, chuyển ra ngoài, thiết bị đang dùng. Tổng đã thực hiện trong ngày của phiên mô phỏng là 0 VND.\n\nTheo bộ quy tắc xác thực mô phỏng đang cấu hình, chưa xác minh quy định pháp lý hiện hành: Cấp 2 · PIN + Smart OTP. Giao dịch mua chứng chỉ quỹ / chuyển ngoài ví dưới ngưỡng 10tr/lần & 20tr/ngày.\n\nCách xác nhận trong mô phỏng: mã PIN, mã xác nhận Smart OTP. Lượt này chỉ kiểm tra yêu cầu xác thực, chưa thực hiện giao dịch.\n\nĐây là kiểm tra yêu cầu trong ví mô phỏng, chưa thực hiện giao dịch và chưa xác minh quy định pháp lý hiện hành.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Giao dịch đang kiểm tra: 7.000.000 VND, chuyển ra ngoài, thiết bị đang dùng. Tổng đã thực hiện trong ngày của phiên mô phỏng là 0 VND.\n\nTheo bộ quy tắc xác thực mô phỏng đang cấu hình, chưa xác minh quy định pháp lý hiện hành: Cấp 2 · PIN + Smart OTP. Giao dịch mua chứng chỉ quỹ / chuyển ngoài ví dưới ngưỡng 10tr/lần & 20tr/ngày.\n\nCách xác nhận trong mô phỏng: mã PIN, mã xác nhận Smart OTP. Lượt này chỉ kiểm tra yêu cầu xác thực, chưa thực hiện giao dịch.\n\nĐây là kiểm tra yêu cầu trong ví mô phỏng, chưa thực hiện giao dịch và chưa xác minh quy định pháp lý hiện hành.",
+            "sources": [
+              {
+                "title": "Quy tắc tính toán nội bộ Piggy · mô phỏng",
+                "location": "backend/app/services/auth_policy_service.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "evaluate_auth"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6344,
+              "input": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "evaluate_auth",
+                "conversation_mode": "switch",
+                "resume_action": null,
+                "funding_basis": "explicit",
+                "funding_quote": "Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+                "arguments": {
+                  "tool": "evaluate_auth",
+                  "amount_vnd": 7000000,
+                  "destination_type": "EXTERNAL_TRANSFER",
+                  "is_new_device": false
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "amount_vnd",
+                    "quote": "chuyển 7 triệu"
+                  },
+                  {
+                    "field": "amount_vnd",
+                    "quote": "7 triệu"
+                  },
+                  {
+                    "field": "amount_vnd",
+                    "quote": "7000000 VND"
+                  }
+                ]
+              },
+              "seconds": 3.405
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 8602,
+              "input": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.691
+            },
+            {
+              "core": "evaluate_auth_policy",
+              "input": [
+                {
+                  "amount_vnd": 7000000,
+                  "daily_cumulative_vnd": 0,
+                  "destination_type": "EXTERNAL_TRANSFER",
+                  "is_new_device": false,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "tier": 2,
+                "tier_label": "Cấp 2 · PIN + Smart OTP",
+                "methods": [
+                  "PIN",
+                  "SMART_OTP"
+                ],
+                "reason": "Giao dịch mua chứng chỉ quỹ / chuyển ngoài ví dưới ngưỡng 10tr/lần & 20tr/ngày.",
+                "otp_ttl_seconds": 90,
+                "max_retry": 5,
+                "requires_liveness_iso_30107": false,
+                "requires_device_integrity": true,
+                "requires_idempotency_key": true
+              }
+            },
+            {
+              "schema": "GroundedOutline",
+              "prompt_bytes": 1415,
+              "input": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "focus": "decision",
+                "section_order": [
+                  "f0",
+                  "f1",
+                  "f2",
+                  "disclosure"
+                ]
+              },
+              "seconds": 1.448
+            },
+            {
+              "tools_used": [
+                "evaluate_auth"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "b33c2da6-842d-44d2-b263-3425c13531b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "bf0fbef80cf64ff5a233723af6e77089",
+              "field": "q1_loss_reaction",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              }
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "b33c2da6-842d-44d2-b263-3425c13531b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_evaluate_auth_policy": true,
+            "core_evaluate_auth_policy": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    }
+  ]
+}

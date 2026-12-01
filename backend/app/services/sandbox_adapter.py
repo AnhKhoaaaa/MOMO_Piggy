@@ -164,7 +164,8 @@ class SandboxAdapter:
     ) -> str:
         digest = hashlib.sha256(
             json.dumps(
-                [r.model_dump(mode="json") for r in rows], sort_keys=True
+                [dict(r.model_dump(mode="json", exclude={"one_off", "request_id"}),
+                      **({"one_off": True} if r.one_off else {})) for r in rows], sort_keys=True
             ).encode()
         ).hexdigest()
         source = source or "IMPORT:" + digest
@@ -179,6 +180,7 @@ class SandboxAdapter:
         if exists:
             return source
         clearing = self.account(session_id, "INTERNAL_SETTLEMENT")
+        marked = []
         for row in rows:
             require_vnd(row.amount_vnd, positive=True)
             account = self.account(session_id, row.account_type)
@@ -187,19 +189,24 @@ class SandboxAdapter:
                 if row.direction == "INFLOW"
                 else (account.id, clearing.id)
             )
-            self.db.add(
-                Transaction(
-                    demo_session_id=session_id,
-                    source_account_id=source_id,
-                    destination_account_id=destination_id,
-                    amount_vnd=row.amount_vnd,
-                    memo=row.memo,
-                    cashflow_source=source,
-                    status="IMPORTED",
-                    created_at=datetime.combine(row.date, datetime.min.time(), UTC),
-                )
+            transaction = Transaction(
+                demo_session_id=session_id,
+                source_account_id=source_id,
+                destination_account_id=destination_id,
+                amount_vnd=row.amount_vnd,
+                memo=row.memo,
+                cashflow_source=source,
+                status="IMPORTED",
+                created_at=datetime.combine(row.date, datetime.min.time(), UTC),
             )
+            self.db.add(transaction)
+            if row.one_off:
+                marked.append(transaction)
         self.db.flush()
+        if marked:
+            config = get_planning_config(self.db, session_id)
+            update_planning_config(self.db, session_id, one_off_transaction_ids=sorted(
+                set(config.get("one_off_transaction_ids", [])) | {tx.id for tx in marked}))
         return source
 
     def history(

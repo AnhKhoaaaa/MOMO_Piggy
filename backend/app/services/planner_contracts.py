@@ -57,7 +57,7 @@ class PortfolioSolver(Protocol):
         goals: list[SolverGoal],
         risk_level: int,
         skip_ef: bool = False,
-        budget_override_vnd: int | None = None,
+        budget_override_vnd: int | None = None, *, protected_goal_ids: set[str] | None = None,
     ) -> SimulationResult: ...
 
     def estimate_accelerated_horizon(

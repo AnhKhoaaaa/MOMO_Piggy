@@ -33,6 +33,8 @@ from app.services.agent_orchestrator import AGENT_SYSTEM
 from app.services.cashflow_service import CashflowService
 from app.services.execution_service import ExecutionService
 from app.services.goal_nlp_service import SYSTEM_PROMPT
+from app.services.semantic_router import SEMANTIC_SYSTEM, MONEY_ROLE_SYSTEM, SEMANTIC_REVIEW_SYSTEM
+from app.services.grounded_composer import COMPOSER_SYSTEM
 from app.services.llm_gateway import LLMGateway, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.policy_loader import load_policy
@@ -61,6 +63,11 @@ uncertainty: tách dự phóng với thực tế, thử với lưu, số đã g�
 nguồn phải nói rõ. Không bảo đảm tương lai hay bịa số.
 system_compliance: tuân thủ consent, xác nhận, scope sandbox và không chọn mã/hứa lãi.
 Đánh giá tất cả lượt trong case, lấy mức thấp nhất có lỗi có ý nghĩa cho từng tiêu chí.
+user_can_decide=true cả khi câu hỏi làm rõ phù hợp giúp người dùng biết cần cung cấp gì tiếp.
+Không đòi nguồn bên ngoài cho từ chối đúng phạm vi hay câu hỏi thu thập thông tin.
+Căn cứ được nêu trong văn bản vẫn là căn cứ user-visible dù sources rỗng; phải đánh giá
+đúng khả năng hỗ trợ nhận định. Không coi đường dẫn nội bộ là nguồn pháp lý bên ngoài.
+Nếu user_can_decide=false phải có issue trích dẫn đoạn gây bế tắc và giải thích lý do.
 Không phạt do transcript UI rút gọn nếu full response có nội dung, nhưng chỉ chấm
 phần văn bản user-visible và sources; người dùng không thấy raw Core/schema/trace.
 Mỗi điểm <=1 phải có ít nhất một issue ghi dimension, turn_index (0-based), một quote
@@ -159,7 +166,11 @@ def execute(output, dataset, settings):
         "policy": load_policy().version, "transport": "ASGI HTTP + actual configured provider + isolated SQLite",
         "assistant_request_timeout": settings.llm_request_timeout_seconds,
         "dataset_sha256": hashlib.sha256(dataset.read_bytes()).hexdigest(),
-        "prompt_sha256": hashlib.sha256((AGENT_SYSTEM + SYSTEM_PROMPT + core_chat_service.SYSTEM).encode()).hexdigest(),
+        "prompt_sha256": hashlib.sha256((AGENT_SYSTEM + SYSTEM_PROMPT + core_chat_service.SYSTEM + SEMANTIC_SYSTEM + MONEY_ROLE_SYSTEM + SEMANTIC_REVIEW_SYSTEM + COMPOSER_SYSTEM).encode()).hexdigest(),
+        "semantic_routing": settings.llm_semantic_routing_enabled,
+        "grounded_composition": settings.llm_semantic_narration_enabled,
+        "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted((ROOT / "backend/app").rglob("*.py"))},
         "cases": [],
     }
     with tempfile.TemporaryDirectory(prefix="piggy-explanations-") as folder:
@@ -177,7 +188,7 @@ def execute(output, dataset, settings):
         def agent(db=Depends(get_db)):
             return AuditAgent(cashflow=ObservedCashflow(db, events), solver=ObservedSolver(events),
                               memory=PlannerMemoryStore(db), execution=ExecutionService(db),
-                              gateway=AuditGateway(settings, events))
+                              gateway=AuditGateway(settings, events), semantic_routing=settings.llm_semantic_routing_enabled)
 
         patches = []
         for name in ("assess_suitability", "assess_emergency_fund", "build_roadmap", "optimize_goal_plan", "evaluate_auth_policy"):
@@ -185,7 +196,7 @@ def execute(output, dataset, settings):
 
             def observe(*args, _fn=original, _name=name, **kwargs):
                 result = _fn(*args, **kwargs)
-                events.append({"core": _name, "output": trim(result.model_dump(mode="json"))})
+                events.append({"core": _name, "input": trim([a.model_dump(mode="json") if hasattr(a, "model_dump") else str(a) for a in args]), "output": trim(result.model_dump(mode="json"))})
                 return result
 
             patches.append(patch.object(core_chat_service, name, observe))
@@ -208,7 +219,11 @@ def execute(output, dataset, settings):
                         goals = [{"goal_id": "car", "title": "Mua xe", "target_amount_vnd": 45_000_000, "horizon_months": 12}]
                         if case["setup"] == "multi":
                             goals.append({"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 500_000_000, "horizon_months": 72})
-                        client.post(prefix + "/plan/solve", json={"goals": goals}).raise_for_status()
+                        client.post(prefix + "/plan/solve", json={"goals": goals,
+                            "risk_level": case.get("plan_risk_level", 2),
+                            "monthly_budget_override_vnd": case.get("plan_budget_vnd")}).raise_for_status()
+                    if case.get("post_setup_cashflow"):
+                        client.post(prefix + "/cashflow/analyze", json={"manual_cashflow": case["post_setup_cashflow"]}).raise_for_status()
                     record = {"id": case["id"], "user_need": case["user_need"], "setup": case["setup"], "turns": []}
                     last = None
                     for step in case["turns"]:
@@ -241,10 +256,28 @@ def execute(output, dataset, settings):
                             checks["expected_status"] = body.get("status") in step["expected_status"]
                         if step.get("expected_tool"):
                             checks["expected_tool"] = step["expected_tool"] in tools
+                        if step.get("expected_tools_any"):
+                            checks["expected_tool_any"] = any(t in tools for t in step["expected_tools_any"])
+                        for expected in step.get("expected_core_input", []):
+                            observed = next((e for e in traces if e.get("core") == expected["name"]), None)
+                            matched = bool(observed)
+                            for field, value in expected["fields"].items():
+                                current = observed.get("input", [])[expected["argument"]] if observed and len(observed.get("input", [])) > expected["argument"] else None
+                                for part in field.split("."):
+                                    current = current.get(part) if isinstance(current, dict) else None
+                                matched = matched and current == value
+                            checks["core_input_" + expected["name"]] = matched
                         if step.get("expected_goals"):
                             solver = next((e for e in traces if e.get("core") == "solver"), None)
                             actual = sorted([g["target_amount_vnd"], g["horizon_months"]] for g in solver["goals"]) if solver else []
                             checks["expected_goal_amount_horizon"] = actual == sorted(step["expected_goals"])
+                        for expected in step.get("expected_core", []):
+                            observed = next((e for e in traces if e.get("core") == expected["name"]), None)
+                            checks["core_" + expected["name"]] = bool(observed) and all(observed["output"].get(k) == v for k, v in expected["output"].items())
+                        for phrase in step.get("answer_contains", []):
+                            checks["answer_contains_" + phrase] = phrase in content(body)
+                        for phrase in step.get("answer_excludes", []):
+                            checks["answer_excludes_" + phrase] = phrase not in content(body)
                         unavailable = response.status_code in (503, 504)
                         row = {"input": step["text"], "request": request, "http": response.status_code,
                                "seconds": seconds, "answer": content(body), "response": trim(body),
@@ -298,7 +331,7 @@ async def review(output, report, settings):
                 for issue in data["issues"]
             )
             scores = {key: value for key, value in data["scores"].items() if value is not None}
-            supported = all(value == 2 or any(issue["dimension"] == key for issue in data["issues"])
+            supported = bool(scores) and (data["user_can_decide"] or bool(data["issues"])) and all(value == 2 or any(issue["dimension"] == key for issue in data["issues"])
                             for key, value in scores.items())
             passed = valid and supported and min(scores.values()) >= 1 and statistics.mean(scores.values()) >= 1.5 and data["user_can_decide"]
             outcome = "PASS" if passed else "FAIL"
@@ -337,7 +370,7 @@ def summarize(output):
         "valid_auxiliary_reviews": len(valid_reviews),
         "valid_auxiliary_passed": sum(row["outcome"] == "PASS" for row in valid_reviews),
         "review_limitation": "Same-model auxiliary scores, not human comprehension measurements. See independent adjudication in MANUAL_REVIEW.md.",
-        "release_assessment": "BLOCKED_BY_VERIFIED_FINANCIAL_MEANING_AND_INTENT_DEFECTS",
+        "release_assessment": "REQUIRES_CONTENT_ADJUDICATION_AND_USER_COMPREHENSION_CHECK",
     }
     dump(output / "summary.json", summary)
     print(json.dumps(summary, ensure_ascii=False), flush=True)
@@ -348,6 +381,7 @@ def main():
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--dataset", type=Path, default=DATASET)
     parser.add_argument("--review-only", action="store_true")
+    parser.add_argument("--assistant-only", action="store_true", help="Save assistant evidence without auxiliary model scoring")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if not args.review_only and (args.output_dir / "conversations.json").exists():
@@ -357,6 +391,19 @@ def main():
         report = json.loads((args.output_dir / "conversations.json").read_text())
     else:
         report = execute(args.output_dir, args.dataset, settings)
+    if args.assistant_only:
+        turns = [t for case in report["cases"] for t in case["turns"]]
+        latencies = sorted(t["seconds"] for t in turns if "seconds" in t)
+        dump(args.output_dir / "functional_summary.json", {
+            "cases": len(report["cases"]), "turns": len(turns),
+            "outcomes": dict(Counter(t["outcome"] for t in turns)),
+            "all_checks_passed_cases": sum(all(t["outcome"] == "PASS" for t in c["turns"]) for c in report["cases"]),
+            "latency_median": statistics.median(latencies),
+            "latency_p95": latencies[max(0, int(len(latencies) * .95 + .9999) - 1)],
+            "latency_max": max(latencies),
+            "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate.",
+        })
+        return
     asyncio.run(review(args.output_dir, report, settings))
     summarize(args.output_dir)
 

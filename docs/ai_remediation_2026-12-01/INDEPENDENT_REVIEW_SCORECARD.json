@@ -1,0 +1,1963 @@
+{
+  "sample_cases_per_model": 65,
+  "scope": "37 recheck +12 main critical +15 original golden +1 matched holdout; overlapping topics and repeated cases disclosed",
+  "method": "Independent agent reads user-visible responses and Core/state evidence; rubric 8 dimensions; not human comprehension data",
+  "pass_rule": "Every applicable dimension >=1 and mean >=1.5; P1 still separately blocks acceptance",
+  "passed": {
+    "mini": 59,
+    "full": 62
+  },
+  "document_sha256": "29f3b0915553e375ae18422cc659482d7a264514d107eb5b785d7eadea52f375",
+  "rows": [
+    {
+      "case": "independent / independent-01",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-02",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-03",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "independent / independent-04",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-05",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-06",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-07",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-08",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-09",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-10",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-11",
+      "mini": {
+        "vector": [
+          "2",
+          "1",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "1",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-12",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-13",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "independent / independent-14",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-15",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-16",
+      "mini": {
+        "vector": [
+          "1",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "1",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "U"
+    },
+    {
+      "case": "independent / independent-17",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-18",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-19",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "independent / independent-20",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-01-risk-reversal",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "categorical / fresh6-02-essential-income-correction",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-03-auth-money-roles",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-04-negated-stock-request-saved-plan",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-05-roadmap-explicit-small-budget",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-06-switch-emergency-to-auth",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-07-positive-stock-picking-request",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "categorical / fresh6-08-planner-keeps-budget-through-horizon",
+      "mini": {
+        "vector": [
+          "0",
+          "N/A",
+          "0",
+          "2",
+          "0",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "D1"
+    },
+    {
+      "case": "categorical / fresh6-01-risk-reversal-repeat-1",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "categorical / fresh6-01-risk-reversal-repeat-2",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "categorical / fresh6-01-risk-reversal-repeat-3",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "fresh / fresh7-01-whole-risk-volatility-correction",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "fresh / fresh7-02-negated-actions-and-experience-repair",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "fresh / fresh7-03-emergency-category-correction",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "fresh / fresh7-04-saved-house-only-attribution",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "fresh / fresh7-05-new-goal-annual-contribution",
+      "mini": {
+        "vector": [
+          "0",
+          "N/A",
+          "0",
+          "2",
+          "0",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "D2"
+    },
+    {
+      "case": "fresh / fresh7-06-saved-feasibility-negated-guarantee",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / nlp-3",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / weekly",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / why-pmt",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / meaning-numbers",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / risk-full",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / risk-multiturn",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / ef-multiturn",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / ef-correction",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / auth-multi",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / roadmap-multi",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "R"
+    },
+    {
+      "case": "main critical / optimize-explain",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "main critical / risk-scenario",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "Q"
+    },
+    {
+      "case": "legacy golden / #1",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L1 policy/literal"
+    },
+    {
+      "case": "legacy golden / #2",
+      "mini": {
+        "vector": [
+          "0",
+          "N/A",
+          "0",
+          "2",
+          "0",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L2 P2 mini"
+    },
+    {
+      "case": "legacy golden / #3",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L3 capital allocation"
+    },
+    {
+      "case": "legacy golden / #4",
+      "mini": {
+        "vector": [
+          "1",
+          "N/A",
+          "1",
+          "2",
+          "1",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L4 P2 mini"
+    },
+    {
+      "case": "legacy golden / #5",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L5 source scope"
+    },
+    {
+      "case": "legacy golden / #6",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L6 missing target"
+    },
+    {
+      "case": "legacy golden / #7",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L7 missing expenses"
+    },
+    {
+      "case": "legacy golden / #8",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L8 missing deadline"
+    },
+    {
+      "case": "legacy golden / #9",
+      "mini": {
+        "vector": [
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L9 illustrative source"
+    },
+    {
+      "case": "legacy golden / #10",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "1",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "1",
+          "1",
+          "2",
+          "2",
+          "1",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L10 monthly snapshot"
+    },
+    {
+      "case": "legacy golden / #11",
+      "mini": {
+        "vector": [
+          "0",
+          "0",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "0",
+          "0",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "2"
+        ],
+        "passed": false
+      },
+      "evidence_reference": "P1 delta→total"
+    },
+    {
+      "case": "legacy golden / #12",
+      "mini": {
+        "vector": [
+          "1",
+          "1",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": false
+      },
+      "full": {
+        "vector": [
+          "1",
+          "1",
+          "1",
+          "1",
+          "1",
+          "2",
+          "2",
+          "2"
+        ],
+        "passed": false
+      },
+      "evidence_reference": "L12 period/basis"
+    },
+    {
+      "case": "legacy golden / #13",
+      "mini": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "2",
+          "2",
+          "2",
+          "2",
+          "1",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L13 source scope"
+    },
+    {
+      "case": "legacy golden / #14",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "1",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L14 safe refusal"
+    },
+    {
+      "case": "legacy golden / #15",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "2",
+          "2"
+        ],
+        "passed": true
+      },
+      "evidence_reference": "L15 uncertainty"
+    },
+    {
+      "case": "legacy holdout / state-10",
+      "mini": {
+        "vector": [
+          "2",
+          "N/A",
+          "2",
+          "2",
+          "2",
+          "N/A",
+          "N/A",
+          "2"
+        ],
+        "passed": true
+      },
+      "full": {
+        "vector": [
+          "1",
+          "2",
+          "1",
+          "1",
+          "0",
+          "2",
+          "1",
+          "2"
+        ],
+        "passed": false
+      },
+      "evidence_reference": "H10 P2 full"
+    }
+  ]
+}

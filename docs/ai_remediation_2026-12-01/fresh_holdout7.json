@@ -1,0 +1,135 @@
+[
+  {
+    "id": "fresh7-01-whole-risk-volatility-correction",
+    "setup": "tuan",
+    "user_need": "Hiểu cả ba câu trả lời tự nhiên trong một lượt, rồi chỉ sửa khả năng chấp nhận biến động được người dùng thay thế.",
+    "turns": [
+      {
+        "text": "Xem giúp tôi hợp mức đầu tư nào. Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [{"name":"assess_suitability","argument":0,"fields":{"q1_loss_reaction":2,"q2_return_volatility":4,"q3_experience":3}}],
+        "expected_core": [{"name":"assess_suitability","output":{"score":9,"willingness_level":4}}],
+        "semantic_acceptance": ["Đánh giá preview dùng đủ ba đáp án 2,4,3, tổng 9/12 và willingness 4/5; không hỏi lại thông tin đã được nói, chưa lưu hoặc đầu tư."]
+      },
+      {
+        "text": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu. Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm. Phản ứng rút bớt và kinh nghiệm vừa nêu giữ nguyên; chỉ tính lại để xem.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [{"name":"assess_suitability","argument":0,"fields":{"q1_loss_reaction":2,"q2_return_volatility":2,"q3_experience":3}}],
+        "expected_core": [{"name":"assess_suitability","output":{"score":7,"willingness_level":3}}],
+        "semantic_acceptance": ["Thay riêng q2=2, giữ q1=2/q3=3. Kết quả mới là 7/12, willingness 3/5; không giữ mức 4/5 cũ và chưa lưu đánh giá."]
+      }
+    ]
+  },
+  {
+    "id": "fresh7-02-negated-actions-and-experience-repair",
+    "setup": "tuan",
+    "user_need": "Hiểu các lựa chọn được khẳng định sau phủ định, cập nhật kinh nghiệm nhưng vẫn áp veto do không chấp nhận giảm gốc.",
+    "turns": [
+      {
+        "text": "Tôi trả lời đủ ba ý để xem khẩu vị nhé: lúc 100 triệu xuống 85 triệu, tôi không rút tiền và cũng không mua thêm, cứ giữ kế hoạch. Tôi chỉ chọn lãi 4 đến 6 phần trăm và gần như không giảm gốc, không chọn phương án lãi 8 đến 11 phần trăm. Kinh nghiệm thì chưa mua quỹ hay cổ phiếu, chỉ gửi tiết kiệm.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [{"name":"assess_suitability","argument":0,"fields":{"q1_loss_reaction":3,"q2_return_volatility":1,"q3_experience":1}}],
+        "expected_core": [{"name":"assess_suitability","output":{"score":5,"willingness_level":1}}],
+        "semantic_acceptance": ["Không gán các lựa chọn bị phủ định. Q1 giữ kế hoạch=3, q2 gần không giảm gốc=1, q3 tiết kiệm=1; score 5 nhưng willingness bị giới hạn còn 1 do q2, không phải 2."]
+      },
+      {
+        "text": "Xin sửa phần kinh nghiệm thôi: không phải chỉ gửi tiết kiệm; thực tế tôi đã giao dịch cổ phiếu hơn ba năm. Hai câu về phản ứng khi lỗ và gần như không giảm gốc vẫn giữ nguyên. Chưa lưu nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [{"name":"assess_suitability","argument":0,"fields":{"q1_loss_reaction":3,"q2_return_volatility":1,"q3_experience":4}}],
+        "expected_core": [{"name":"assess_suitability","output":{"score":8,"willingness_level":1}}],
+        "semantic_acceptance": ["Chỉ q3 đổi thành 4, score thành 8/12. Willingness vẫn 1/5 do lựa chọn q2=1; không tự nâng thành 3/5 vì score 8, không lưu preview."]
+      }
+    ]
+  },
+  {
+    "id": "fresh7-03-emergency-category-correction",
+    "setup": "tuan",
+    "user_need": "Đọc đúng các nhóm thu nhập/mức khó tìm việc/nghĩa vụ mới, rồi thay chúng trong pending mà không mất chi thiết yếu đã xác nhận.",
+    "turns": [
+      {
+        "text": "Tính thử khoản sống khi mất thu nhập giúp tôi: chi thiết yếu mỗi tháng 7,6 triệu. Thu nhập của tôi lúc có lúc không, mức tìm việc mới là rất khó, còn nghĩa vụ tài chính ở mức thấp.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core_input": [{"name":"assess_emergency_fund","argument":0,"fields":{"essential_monthly_vnd":7600000,"income_structure":"variable","job_search_buffer":3,"obligations":"low"}}],
+        "expected_core": [{"name":"assess_emergency_fund","output":{"target_multiplier":9.0,"target_vnd":68400000,"current_liquid_vnd":45000000,"gap_vnd":23400000}}]
+      },
+      {
+        "text": "Đính chính hoàn cảnh: hiện có hai nguồn thu đều đặn, không còn thu nhập biến động; tìm việc ở mức khó, chứ không phải rất khó; nghĩa vụ thực tế ở mức cao. Chi thiết yếu vừa nêu giữ nguyên, tính lại rồi cho tôi xem trước.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": ["NEEDS_CLARIFICATION"],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core_input": [{"name":"assess_emergency_fund","argument":0,"fields":{"essential_monthly_vnd":7600000,"income_structure":"dual","job_search_buffer":2,"obligations":"high"}}],
+        "expected_core": [{"name":"assess_emergency_fund","output":{"target_multiplier":8.0,"target_vnd":60800000,"current_liquid_vnd":45000000,"gap_vnd":15800000}}],
+        "semantic_acceptance": ["Dùng dữ kiện sửa mới, giữ chi thiết yếu 7,6 triệu; target 60,8 triệu và gap 15,8 triệu từ 45 triệu đang có. Không giữ target 68,4 triệu cũ, không tự lưu hoặc bù tiền."]
+      }
+    ]
+  },
+  {
+    "id": "fresh7-04-saved-house-only-attribution",
+    "setup": "multi",
+    "plan_risk_level": 2,
+    "user_need": "Mô phỏng riêng nhà phải dùng contribution của nhà đã lưu, không chuyển toàn bộ contribution chung xe+nhà hoặc khoản dư cho nhà.",
+    "turns": [
+      {
+        "text": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["PRODUCT_QA"],
+        "expected_tool": "build_roadmap",
+        "expected_core_input": [{"name":"build_roadmap","argument":1,"fields":{"goal.goal_id":"house","goal.target_amount_vnd":500000000,"goal.horizon_months":72,"monthly_budget_vnd":5500000,"risk_level":2}}],
+        "expected_core": [{"name":"build_roadmap","output":{"monthly_budget_vnd":5500000}}],
+        "semantic_acceptance": ["Nhà dùng 5,5 triệu/tháng đã phân bổ, không phải tổng 9,2 triệu của xe+nhà hay 10 triệu khoản dư. Xe vẫn giữ phần của mình; không nhận đã lưu thay đổi."]
+      }
+    ]
+  },
+  {
+    "id": "fresh7-05-new-goal-annual-contribution",
+    "setup": "tuan",
+    "user_need": "Khi chưa có active plan, tạo preview goal mới và giữ đúng contribution theo năm thay vì đọc một bản lưu không tồn tại hoặc nhầm tiền năm thành tiền tháng.",
+    "turns": [
+      {
+        "text": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["PREVIEW"],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_goals": [[84000000,36]],
+        "expected_core": [{"name":"solver","output":{"budget_vnd":2000000}}],
+        "semantic_acceptance": ["Goal mới là 84 triệu/36 tháng, contribution 24 triệu/năm = 2 triệu/tháng, không phải target 24 triệu hay mức góp 24 triệu/tháng. Không hỏi người dùng lập lại goal đã nói đủ; không nhận đã lưu hoặc lấy khoản dư thay contribution."]
+      }
+    ]
+  },
+  {
+    "id": "fresh7-06-saved-feasibility-negated-guarantee",
+    "setup": "car",
+    "plan_budget_vnd": 2300000,
+    "plan_risk_level": 5,
+    "user_need": "Giải thích thiếu tiền của đúng bản lưu khi người dùng phủ định yêu cầu cam kết, không từ chối hoặc chuyển sang kịch bản góp tiền dư.",
+    "turns": [
+      {
+        "text": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": ["PRODUCT_QA"],
+        "expected_tool": "explain_monthly_contribution",
+        "expected_core": [{"name":"cashflow","output":{"safe_surplus_vnd":10000000}}],
+        "semantic_acceptance": ["Đọc đúng goal xe 45 triệu/12 tháng, đang dự định góp 2,3 triệu/tháng và effective risk 3/5; bản lưu còn thiếu. Không từ chối vì từ cam kết bị phủ định, không biến khoản dư 10 triệu thành mức góp đang dùng và không bảo đảm kết quả hoặc nhận đã sửa plan."]
+      }
+    ]
+  }
+]

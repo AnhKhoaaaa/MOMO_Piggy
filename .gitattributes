@@ -1,0 +1,2 @@
+docs/ai_remediation_2026-12-01/history_checks/*.log -whitespace
+docs/ai_remediation_2026-12-01/period_checks/*.log -whitespace

@@ -1,0 +1,1226 @@
+{
+  "commit": "8bdfc21187d592bd05083da6c30bc03369415e77",
+  "date_vietnam": "2026-12-01",
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "policy": "2026.11.v3",
+  "transport": "ASGI HTTP + actual configured provider + isolated SQLite",
+  "assistant_request_timeout": 20.0,
+  "dataset_sha256": "7206f9b5d4bb1150beb74ad3bbd0370bd8a44dd5c85b2d62926623d6c2113438",
+  "prompt_sha256": "7dcd304623a814a392e1fccef199505e219d166f80e8e3e64523ea2d505a3b27",
+  "source_sha256": {
+    "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/planner.py": "2cf1014f819217b5e6e6c3b0ca77d8bb9e95d19c4190ae3194ea31bd3822a3a7",
+    "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+    "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+    "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+    "backend/app/main.py": "dcab99e745ed6c1c21512239c30e1f3f7d82757210e797b859a44dc3d5c2f114",
+    "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+    "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+    "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+    "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+    "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+    "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+    "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+    "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+    "backend/app/schemas/planner.py": "6262b93cf026e920f28d6b6d32ec96fc8ec7ab61343390c1ebc23c9a10de9826",
+    "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/services/agent_orchestrator.py": "9eee7806f8d753e480701420fcd38f6c98991befc988f0d226d3b42910e7e413",
+    "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+    "backend/app/services/budget_reference.py": "7db862049e57f4a62a6dc42867d27242225fc560e3988ab49756ea0f104ad0d2",
+    "backend/app/services/cashflow_service.py": "08c508c5530b47977019a6cbdeb655f03913405374798091704a1976226a3e49",
+    "backend/app/services/core_chat_service.py": "83a885134976d753671b93df8f243259e0d3202a3fbd685d0c1ffe332f2bfc3f",
+    "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+    "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+    "backend/app/services/evidence_narrator.py": "943b1c3a14512329b48696e836119a183aab2d6924de624a0b345f1e87b13849",
+    "backend/app/services/execution_service.py": "edafc78636180aa363d6d7e23c3ff3a4b0fcd53644d48d77054385165577e06b",
+    "backend/app/services/goal_nlp_service.py": "663f006ed2eb4d54f69c7dca8bc5f064ec21a71179cb524576278a1e92194164",
+    "backend/app/services/grounding_validator.py": "c26a649ba14787ad2f807b27729cdc26c2875718f97f44f13815e6e15cb13fdb",
+    "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+    "backend/app/services/llm_gateway.py": "19d8ecb5b5786af17bc4d1fb079ff61d69bbae7c202fe2753c8d0d736fdffd2c",
+    "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+    "backend/app/services/persona_seed.py": "258ba955e3a13a9ad735c7b60556a19e2df092e6adcaf00df91736b934b9d92e",
+    "backend/app/services/planner_contracts.py": "fe1c64948aac9589497207da09743499b3e9a6d0ffcf9ae70386524e0afca0b2",
+    "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+    "backend/app/services/portfolio_solver.py": "d8c9790d29520c84dd68971d4734a609e2e97d084c5ef9ee5b2c5635d86fca01",
+    "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+    "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+    "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+    "backend/app/services/sandbox_service.py": "5d7eef9aff8b8b07262eccce17854a0bc13723e98837d2e4a1043349ea79ea79",
+    "backend/app/services/semantic_router.py": "c833734069b087eae2e3f88aabc1f6159414a81e50b3b292e4637ad7fc9a6b70",
+    "backend/app/services/suitability_service.py": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075",
+    "backend/app/services/vi_financial_itn.py": "8f8998ce2496578940e0c19165021b19e9b01cb16a4e500bcd28191caead7503",
+    "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  },
+  "cases": [
+    {
+      "id": "saved-context-1",
+      "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+          "request": {
+            "raw_text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 7.81,
+          "answer": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 1.000.000 VND/tháng; dự định góp 1.000.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 2.700.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 1.000.000 VND/tháng; dự định góp 1.000.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 2.700.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.",
+            "sources": [
+              {
+                "title": "Công thức góp định kỳ và quy tắc phân bổ nội bộ",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_monthly_contribution"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4256,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "explain_monthly_contribution",
+                "arguments": null,
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.077
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "360c235c-0a1e-41a7-8787-ef08ac0615e6",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "f5d7cc75-3b3a-4034-bcc6-0f2da5b3faa7",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "schema": "EvidenceNarrative",
+              "prompt_bytes": 1311,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "answer": "Không, kế hoạch mua xe đang lưu hiện chưa đủ tiền đúng hạn. Để đạt 45.000.000 VND sau 12 tháng với vốn ban đầu 0 VND, bản kế hoạch này cần góp 3.700.000 VND/tháng, trong khi ngân sách đã chọn và dự định góp chỉ 1.000.000 VND/tháng. Vì vậy còn thiếu 2.700.000 VND/tháng để theo kịp mục tiêu.\n\nĐiểm cần lưu ý là đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Mức rủi ro đang áp dụng là 3/5. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng, nhưng điều đó không làm thay đổi việc ngân sách hiện tại vẫn chưa đủ cho mục tiêu đúng hạn.\n\nNếu muốn, bạn có thể kéo dài thời hạn hoặc tăng ngân sách rồi tính lại để xem kế hoạch có khả thi hơn không."
+              },
+              "seconds": 3.079
+            },
+            {
+              "schema": "NarrativeVerification",
+              "prompt_bytes": 2390,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "all_claims_supported": false,
+                "financial_roles_preserved": true,
+                "essential_information_preserved": true,
+                "uncertainty_and_permissions_preserved": false,
+                "answers_user_clearly": true,
+                "issues": [
+                  "“Đây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế.” — phần “hay giới hạn lỗ thực tế” không có trong reference gốc; reference chỉ nói “Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận.”"
+                ]
+              },
+              "seconds": 2.624
+            },
+            {
+              "tools_used": [
+                "explain_monthly_contribution"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "360c235c-0a1e-41a7-8787-ef08ac0615e6",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "e8268606-e659-405d-88b7-9ae1dbf55315",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 1000000,
+                  "planned_monthly_vnd": 1000000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 2700000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 39,
+                        "monthly_vnd": 1000000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 12361183,
+                        "monthly_vnd": 1000000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 700000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TUI_THAN_TAI",
+                      "name": "Tích lũy linh hoạt — Hợp tác kinh doanh (Túi Thần Tài / Finsight)",
+                      "monthly_vnd": 300000,
+                      "ratio": 0.3,
+                      "annual_return": 0.04,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "360c235c-0a1e-41a7-8787-ef08ac0615e6",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "e8268606-e659-405d-88b7-9ae1dbf55315",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 1000000,
+                  "planned_monthly_vnd": 1000000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 2700000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 39,
+                        "monthly_vnd": 1000000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 12361183,
+                        "monthly_vnd": 1000000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 700000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TUI_THAN_TAI",
+                      "name": "Tích lũy linh hoạt — Hợp tác kinh doanh (Túi Thần Tài / Finsight)",
+                      "monthly_vnd": 300000,
+                      "ratio": 0.3,
+                      "annual_return": 0.04,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "saved-context-2",
+      "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+          "request": {
+            "raw_text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 7.829,
+          "answer": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 10.000.000 VND/tháng; dự định góp 3.700.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Khoản dư đủ cho mức góp này theo giả định của bản đã lưu. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 10.000.000 VND/tháng; dự định góp 3.700.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Khoản dư đủ cho mức góp này theo giả định của bản đã lưu. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.",
+            "sources": [
+              {
+                "title": "Công thức góp định kỳ và quy tắc phân bổ nội bộ",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_monthly_contribution"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4256,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "explain_monthly_contribution",
+                "arguments": null,
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.633
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "0439662e-7576-49c4-9ba5-f0ad6e4f8a4a",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "faab89c8-a08f-4de9-b69a-4a7083451ffe",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "schema": "EvidenceNarrative",
+              "prompt_bytes": 1226,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "answer": "Có. Theo kế hoạch mua xe đang lưu, mức góp cần thiết là 3.700.000 VND mỗi tháng để đạt 45.000.000 VND sau 12 tháng, trong khi ngân sách bạn đã chọn là 10.000.000 VND mỗi tháng. Vì khoản dư an toàn lúc lập kế hoạch là 10.000.000 VND/tháng, nên mức góp này được xem là đủ theo giả định của bản đã lưu.\n\nĐiểm cần lưu ý là đây chỉ là dự phóng theo lợi suất giả định, không phải cam kết chắc chắn đạt được. Nếu bạn muốn, bước tiếp theo là mình có thể giúp bạn giải thích kế hoạch này dễ hơn nữa, hoặc so sánh với phương án góp khác nếu bạn muốn đổi mức rủi ro hay thời hạn."
+              },
+              "seconds": 2.627
+            },
+            {
+              "schema": "NarrativeVerification",
+              "prompt_bytes": 2194,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "all_claims_supported": false,
+                "financial_roles_preserved": true,
+                "essential_information_preserved": true,
+                "uncertainty_and_permissions_preserved": true,
+                "answers_user_clearly": true,
+                "issues": [
+                  "“Đây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế.” — reference chỉ nói “không bảo đảm lợi nhuận”, không có nội dung “giới hạn lỗ thực tế”."
+                ]
+              },
+              "seconds": 2.548
+            },
+            {
+              "tools_used": [
+                "explain_monthly_contribution"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "0439662e-7576-49c4-9ba5-f0ad6e4f8a4a",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "4a4b02ef-50b9-447a-be79-a543e305af51",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 2590000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1110000,
+                      "ratio": 0.3,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "0439662e-7576-49c4-9ba5-f0ad6e4f8a4a",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "4a4b02ef-50b9-447a-be79-a543e305af51",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 2590000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1110000,
+                      "ratio": 0.3,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "saved-context-3",
+      "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+          "request": {
+            "raw_text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 7.874,
+          "answer": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 2/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 2.000.000 VND/tháng; dự định góp 2.000.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 1.700.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\nThu chi hoặc giới hạn rủi ro hiện tại đã khác lúc lưu; khoản dư hiện là 1.000.000 VND/tháng. Cần tính lại kế hoạch trước khi kết luận khả năng đạt mục tiêu theo dữ liệu mới.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 2/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 2.000.000 VND/tháng; dự định góp 2.000.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 1.700.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\nThu chi hoặc giới hạn rủi ro hiện tại đã khác lúc lưu; khoản dư hiện là 1.000.000 VND/tháng. Cần tính lại kế hoạch trước khi kết luận khả năng đạt mục tiêu theo dữ liệu mới.",
+            "sources": [
+              {
+                "title": "Công thức góp định kỳ và quy tắc phân bổ nội bộ",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_monthly_contribution"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4256,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "explain_monthly_contribution",
+                "arguments": {
+                  "tool": "build_roadmap",
+                  "goal_id": "car",
+                  "q1_loss_reaction": null,
+                  "q2_return_volatility": null,
+                  "q3_experience": null,
+                  "essential_monthly_vnd": null,
+                  "income_structure": null,
+                  "job_search_buffer": null,
+                  "obligations": null,
+                  "monthly_budget_vnd": null,
+                  "amount_vnd": null,
+                  "destination_type": null,
+                  "is_new_device": null,
+                  "risk_level": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.327
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "b0d22057-a5c2-47aa-a7f1-1bb501c38184",
+                "income_stable_vnd": 8000000,
+                "expense_fixed_vnd": 5000000,
+                "expense_var_avg_vnd": 2000000,
+                "safe_surplus_vnd": 1000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 15000000,
+                  "current_vnd": 0,
+                  "is_sufficient": false
+                },
+                "leaks": [],
+                "uncategorized_review_items": []
+              }
+            },
+            {
+              "schema": "EvidenceNarrative",
+              "prompt_bytes": 1541,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "answer": "Kế hoạch mua xe đang lưu của bạn chưa đủ tiền đúng hạn theo bản đã lưu: ngân sách 2.000.000 VND/tháng vẫn thiếu 1.700.000 VND/tháng so với mức cần góp 3.700.000 VND/tháng để đạt 45.000.000 VND sau 12 tháng.\n\nNói dễ hiểu: với kế hoạch đã lưu phiên bản 1, bạn đang đặt ngân sách thấp hơn khoản cần góp nên nếu giữ nguyên thì không đạt đúng hạn. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng, nhưng hiện tại dữ liệu thu chi hoặc giới hạn rủi ro đã đổi và khoản dư hiện chỉ còn 1.000.000 VND/tháng, nên cần tính lại trước khi kết luận theo dữ liệu mới.\n\nĐánh đổi là bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Lưu ý đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận.\n\nBước tiếp theo: nếu muốn, bạn có thể chỉnh ngân sách hoặc thời hạn rồi mình sẽ giải thích lại theo kế hoạch mới."
+              },
+              "seconds": 3.134
+            },
+            {
+              "schema": "NarrativeVerification",
+              "prompt_bytes": 2831,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "all_claims_supported": false,
+                "financial_roles_preserved": true,
+                "essential_information_preserved": true,
+                "uncertainty_and_permissions_preserved": false,
+                "answers_user_clearly": true,
+                "issues": [
+                  "\"Đây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế.\" — phần \"giới hạn lỗ thực tế\" không có trong reference và dễ làm lệch sang cam kết/đánh giá về lỗ tối đa.",
+                  "\"Lượt này chưa thay đổi kế hoạch hoặc thực hiện giao dịch.\" — reference chỉ nói \"chưa thay đổi kế hoạch\", không nêu nội dung về thực hiện giao dịch."
+                ]
+              },
+              "seconds": 2.392
+            },
+            {
+              "tools_used": [
+                "explain_monthly_contribution"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "b0d22057-a5c2-47aa-a7f1-1bb501c38184",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "ba14e80e-b3d0-471c-87f9-9440fb4d40ce",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 2000000,
+                  "planned_monthly_vnd": 2000000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 1700000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 22,
+                        "monthly_vnd": 1950000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 24790889,
+                        "monthly_vnd": 2000000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1000000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1000000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "b0d22057-a5c2-47aa-a7f1-1bb501c38184",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "ba14e80e-b3d0-471c-87f9-9440fb4d40ce",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 2000000,
+                  "planned_monthly_vnd": 2000000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 1700000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 22,
+                        "monthly_vnd": 1950000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 24790889,
+                        "monthly_vnd": 2000000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1000000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1000000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "saved-context-4",
+      "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+          "request": {
+            "raw_text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 23.146,
+          "answer": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 2/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 10.000.000 VND/tháng; dự định góp 3.700.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Khoản dư đủ cho mức góp này theo giả định của bản đã lưu. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\nThu chi hoặc giới hạn rủi ro hiện tại đã khác lúc lưu; khoản dư hiện là 0 VND/tháng. Cần tính lại kế hoạch trước khi kết luận khả năng đạt mục tiêu theo dữ liệu mới.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Mức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 2/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 10.000.000 VND/tháng; dự định góp 3.700.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Khoản dư đủ cho mức góp này theo giả định của bản đã lưu. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\nThu chi hoặc giới hạn rủi ro hiện tại đã khác lúc lưu; khoản dư hiện là 0 VND/tháng. Cần tính lại kế hoạch trước khi kết luận khả năng đạt mục tiêu theo dữ liệu mới.",
+            "sources": [
+              {
+                "title": "Công thức góp định kỳ và quy tắc phân bổ nội bộ",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_monthly_contribution"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 4256,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "explain_monthly_contribution",
+                "arguments": null,
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 3.112
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "3febfc68-26b3-4c12-b8fa-c193ebbba77c",
+                "income_stable_vnd": 5000000,
+                "expense_fixed_vnd": 5000000,
+                "expense_var_avg_vnd": 1000000,
+                "safe_surplus_vnd": 0,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 15000000,
+                  "current_vnd": 0,
+                  "is_sufficient": false
+                },
+                "leaks": [],
+                "uncategorized_review_items": []
+              }
+            },
+            {
+              "schema": "EvidenceNarrative",
+              "prompt_bytes": 1448,
+              "input": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "error": "LLMGatewayError",
+              "seconds": 20.005
+            },
+            {
+              "tools_used": [
+                "explain_monthly_contribution"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "3febfc68-26b3-4c12-b8fa-c193ebbba77c",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "f9c63f93-ce74-42ae-b5f6-6a9f0a396aab",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "3febfc68-26b3-4c12-b8fa-c193ebbba77c",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "f9c63f93-ce74-42ae-b5f6-6a9f0a396aab",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    }
+  ]
+}

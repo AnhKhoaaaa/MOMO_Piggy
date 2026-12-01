@@ -1,0 +1,1 @@
+Diagnostic run interrupted to avoid continuing on a superseded implementation. Semantic v2 exposed quoted-evidence delimiters, missing normalized input and a too-narrow grader for an equivalent goal-clarification path. V3 strengthened monetary-role validation. Final validation uses semantic_v4; do not count these partial runs as final pass rates.

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
+    ConfirmReviewRequest, ReviewRequest, PlanReview, ExpenseTreatmentRequest,
     CashflowAnalyzeRequest,
     CashflowAnalyzeResponse,
     CashflowSetupResponse,
@@ -30,6 +31,7 @@ from app.services.auth_policy_service import (
     evaluate_auth_policy,
 )
 from app.services.cashflow_service import CashflowService
+from app.services.plan_review_service import PlanReviewService
 from app.services.emergency_fund_service import (
     EmergencyFundAssessRequest,
     EmergencyFundAssessResponse,
@@ -39,7 +41,7 @@ from app.services.emergency_fund_service import (
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import explain_plan_basis, solver_explanation
 from app.services.ledger_service import lock_session
-from app.services.llm_gateway import LLMGatewayError
+from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.roadmap_service import (
@@ -123,7 +125,8 @@ def import_cashflow_csv(
 def get_agent(db: DatabaseSession) -> AgentOrchestrator:
     return AgentOrchestrator(
         cashflow=CashflowService(db), solver=PortfolioSolver(),
-        memory=PlannerMemoryStore(db), execution=ExecutionService(db),
+        memory=PlannerMemoryStore(db), execution=ExecutionService(db), semantic_routing=LLMSettings().llm_semantic_routing_enabled,
+        semantic_narration=LLMSettings().llm_semantic_narration_enabled,
     )
 
 
@@ -178,6 +181,20 @@ def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatRespons
     )
 
 
+@router.post("/sessions/{session_id}/plan/review", response_model=PlanReview | None)
+def review_current_plan(session_id: str, payload: ReviewRequest, db: DatabaseSession):
+    result = PlanReviewService(db).review(session_id, payload.protected_goal_ids)
+    db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/plan/review/{review_id}/confirm", response_model=ReadyPlanResponse)
+def confirm_plan_review(session_id: str, review_id: str, payload: ConfirmReviewRequest, db: DatabaseSession):
+    result = PlanReviewService(db).confirm(session_id, review_id, payload.option_id, payload.confirm)
+    db.commit()
+    return result
+
+
 @router.post(
     "/sessions/{session_id}/plan/{plan_id}/simulate-event",
     response_model=SimulateEventResponse,
@@ -224,12 +241,53 @@ def simulate_sandbox_transaction(
     session_id: str, payload: SimulateTransactionRequest, db: DatabaseSession
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
+    review_service = PlanReviewService(db)
+    active = review_service._active(session_id)
+    if payload.protected_goal_ids and (not active or set(payload.protected_goal_ids) - {g["goal_id"] for g in active.goals_json}):
+        from app.services.errors import DomainValidationError
+        raise DomainValidationError("Protected goals must belong to this session's active plan")
     result = SandboxService(db).simulate_transaction(session_id, payload)
+    from app.services.errors import DomainValidationError
+    review_error = None
+    try:
+        review = review_service.review(session_id, payload.protected_goal_ids)
+    except DomainValidationError:
+        # A valid ledger operation is not undone just because an old plan needs
+        # clarification (expired deadline, missing funding attribution, etc.).
+        review = None
+        from app.services.sandbox_adapter import update_planning_config
+        update_planning_config(db, session_id, plan_review_pending=None)
+        review_error = "Đã ghi giao dịch; bản kế hoạch cần kiểm tra lại số dư mục tiêu và thời hạn trước khi đề xuất phương án mới."
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. Tính lại kế hoạch để xem phương án phù hợp.",
+        plan_review=review,
+        agent_alert=review_error or (f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. " + ("Đã tính lại phương án; chờ bạn chọn và xác nhận, chưa đổi kế hoạch." if review else "Hãy lập hoặc kiểm tra lại kế hoạch để xem phương án phù hợp.")),
     )
+
+
+@router.post("/sessions/{session_id}/cashflow/transactions/{tx_id}/treatment", response_model=SimulatedTxResponse)
+def classify_historical_expense(session_id: str, tx_id: str, payload: ExpenseTreatmentRequest, db: DatabaseSession):
+    """Change interpretation of one existing expense; never record or debit it again."""
+    from app.services.errors import DomainValidationError
+    from app.services.sandbox_adapter import SandboxAdapter, update_planning_config
+    service = PlanReviewService(db)
+    active = service._active(session_id)
+    if payload.protected_goal_ids and (not active or set(payload.protected_goal_ids) - {g["goal_id"] for g in active.goals_json}):
+        raise DomainValidationError("Protected goals must belong to this session's active plan")
+    cash = CashflowService(db).set_expense_treatment(session_id, tx_id, one_off=payload.one_off, confirm=payload.confirm)
+    error = None
+    try:
+        review = service.review(session_id, payload.protected_goal_ids)
+    except DomainValidationError:
+        review = None
+        update_planning_config(db, session_id, plan_review_pending=None)
+        error = "Đã phân loại giao dịch; cần kiểm tra lại số dư mục tiêu và thời hạn trước khi tính phương án mới."
+    result = SimulatedTxResponse(transaction_id=tx_id, updated_cashflow=cash,
+        new_wallet_balance_vnd=SandboxAdapter(db).wallet_balance(session_id), plan_review=review,
+        agent_alert=error or "Đã cập nhật cách tính của giao dịch hiện có; không ghi thêm giao dịch hoặc trừ thêm tiền. Kế hoạch chỉ đổi khi bạn xác nhận phương án.")
+    db.commit()
+    return result
 
 
 @router.post("/sessions/{session_id}/plan/solve", response_model=PlanGenerateResponse)

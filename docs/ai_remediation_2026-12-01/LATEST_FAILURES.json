@@ -1,0 +1,51 @@
+{
+  "candidate": "source10",
+  "failures": [
+    {
+      "folder": "full_model_independent10",
+      "case": "independent-16",
+      "turn": 1,
+      "outcome": "FAIL",
+      "input": "Tôi chỉ đổi ngày mua xe sang sau 24 tháng. Đừng đổi số tiền xe, cũng đừng đụng đến mục tiêu mua nhà; khoản góp chung vẫn giữ như bản lưu.",
+      "answer": "Công cụ hiện chưa khóa được tổng góp cố định khi đổi mục tiêu. Mình chưa sửa bản lưu. Bạn muốn giữ bản cũ hay xem mức góp mới để quyết định phân bổ?",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    },
+    {
+      "folder": "categorical_recheck10",
+      "case": "fresh6-08-planner-keeps-budget-through-horizon",
+      "turn": 2,
+      "outcome": "FAIL",
+      "input": "Tôi cần đủ sau 20 tháng, không phải hai năm. Mức góp giữ như câu trước.",
+      "answer": "Mình hiểu mức góp là 1.300.000 VND mỗi tháng. Bạn dự kiến tổng ngân sách cho mục tiêu Mua máy ảnh là bao nhiêu?",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    },
+    {
+      "folder": "fresh_holdout7_recheck10",
+      "case": "fresh7-05-new-goal-annual-contribution",
+      "turn": 1,
+      "outcome": "FAIL",
+      "input": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+      "answer": "Bạn xác nhận mức tiền muốn góp và chu kỳ góp giúp mình nhé; mình chưa dùng khoản dư thay cho mức góp này.",
+      "failed_checks": [
+        "expected_status",
+        "expected_tool",
+        "expected_goal_amount_horizon",
+        "core_solver"
+      ]
+    }
+  ],
+  "known_open_p1": [
+    "horizon provenance from source9 remains unresolved; goal_nlp source unchanged",
+    "expense cut as total monthly contribution, actual source10 mini and full golden11"
+  ]
+}

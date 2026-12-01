@@ -1,0 +1,2419 @@
+{
+  "commit": "8bdfc21187d592bd05083da6c30bc03369415e77",
+  "date_vietnam": "2026-12-01",
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "policy": "2026.11.v3",
+  "transport": "ASGI HTTP + actual configured provider + isolated SQLite",
+  "assistant_request_timeout": 20.0,
+  "dataset_sha256": "2af826d82e8d2906d82eacbfb65eff423bd1307564702c36ddc3bef0e4420de5",
+  "prompt_sha256": "f803fb492fa687e94ca53d2a41d1253f8cc30e65d90ade898863c2e11451d89d",
+  "semantic_routing": true,
+  "grounded_composition": true,
+  "source_sha256": {
+    "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/planner.py": "2cf1014f819217b5e6e6c3b0ca77d8bb9e95d19c4190ae3194ea31bd3822a3a7",
+    "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+    "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+    "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+    "backend/app/main.py": "dcab99e745ed6c1c21512239c30e1f3f7d82757210e797b859a44dc3d5c2f114",
+    "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+    "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+    "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+    "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+    "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+    "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+    "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+    "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+    "backend/app/schemas/planner.py": "5861f2f4e3812196ccd1223ffb5707b0ddb8c057d6bba76d812281ca0e82c11a",
+    "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/services/agent_orchestrator.py": "c26acb8b09b8a4ee19e8a7fed6a55eecc09855565cf1e961735d3c744225e404",
+    "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+    "backend/app/services/budget_reference.py": "7db862049e57f4a62a6dc42867d27242225fc560e3988ab49756ea0f104ad0d2",
+    "backend/app/services/cashflow_service.py": "08c508c5530b47977019a6cbdeb655f03913405374798091704a1976226a3e49",
+    "backend/app/services/core_chat_service.py": "0a8b31cce7725f13923d852a51344c9e64a79e5f5471c8685ffc41f36925e3c2",
+    "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+    "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+    "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+    "backend/app/services/execution_service.py": "edafc78636180aa363d6d7e23c3ff3a4b0fcd53644d48d77054385165577e06b",
+    "backend/app/services/goal_nlp_service.py": "8a2df201da3b34a6c1f16c954b8099487b6ee0f9798c0639218530168ca75eb7",
+    "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+    "backend/app/services/grounding_validator.py": "ea8e85d2ae411c352641e369dda6bf78136fca96880142f9858af487f5b32faf",
+    "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+    "backend/app/services/llm_gateway.py": "19d8ecb5b5786af17bc4d1fb079ff61d69bbae7c202fe2753c8d0d736fdffd2c",
+    "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+    "backend/app/services/persona_seed.py": "258ba955e3a13a9ad735c7b60556a19e2df092e6adcaf00df91736b934b9d92e",
+    "backend/app/services/planner_contracts.py": "fe1c64948aac9589497207da09743499b3e9a6d0ffcf9ae70386524e0afca0b2",
+    "backend/app/services/planning_options.py": "5a7553d833a023674292d240cdb9006438474bd1be5ad0177439f07772d44cd5",
+    "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+    "backend/app/services/portfolio_solver.py": "e1755cc6ba702ec988d2b2e2597cd9ba4040d7989c90d024b1edecebee06e044",
+    "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+    "backend/app/services/recurring_contribution.py": "f5493ab75679d9910344bae89ebec8dbe4a3e3545f8bdf6aa92a032409e79fb8",
+    "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+    "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+    "backend/app/services/sandbox_service.py": "5d7eef9aff8b8b07262eccce17854a0bc13723e98837d2e4a1043349ea79ea79",
+    "backend/app/services/semantic_router.py": "69948e4e99f6dfb6e20ae352a16ec38beb5a58e4b8e65a22e97250372e0eaa66",
+    "backend/app/services/suitability_service.py": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075",
+    "backend/app/services/vi_financial_itn.py": "8f8998ce2496578940e0c19165021b19e9b01cb16a4e500bcd28191caead7503",
+    "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  },
+  "cases": [
+    {
+      "id": "fresh7-01-whole-risk-volatility-correction",
+      "user_need": "Hiểu cả ba câu trả lời tự nhiên trong một lượt, rồi chỉ sửa khả năng chấp nhận biến động được người dùng thay thế.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Xem giúp tôi hợp mức đầu tư nào. Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF.",
+          "request": {
+            "raw_text": "Xem giúp tôi hợp mức đầu tư nào. Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 4.539,
+          "answer": "Phản ứng khi lỗ: Rút một phần.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi trên 12%, có thể âm 25–30%.\nKinh nghiệm: Quỹ cân bằng, ETF hoặc đầu tư định kỳ.\nĐiểm rủi ro 9/12. Mức theo hành vi 4/5 · Tăng trưởng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "5f70c70adfb24f0286e4c76d9f081c9b",
+            "budget_range": null,
+            "clarification_question": "Phản ứng khi lỗ: Rút một phần.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi trên 12%, có thể âm 25–30%.\nKinh nghiệm: Quỹ cân bằng, ETF hoặc đầu tư định kỳ.\nĐiểm rủi ro 9/12. Mức theo hành vi 4/5 · Tăng trưởng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6451,
+              "input": "Xem giúp tôi hợp mức đầu tư nào. Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 2,
+                  "q2_return_volatility": 4,
+                  "q3_experience": 3
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF."
+                  }
+                ]
+              },
+              "seconds": 2.674
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 8578,
+              "input": "Xem giúp tôi hợp mức đầu tư nào. Nếu khoản đầu tư sụt mạnh, tôi rút bớt một phần; trong một năm tôi chấp nhận có lúc âm 25 đến 30 phần trăm để kỳ vọng lãi trên 12 phần trăm; kinh nghiệm của tôi là nắm quỹ cân bằng và ETF.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.843
+            },
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 2,
+                  "q2_return_volatility": 4,
+                  "q3_experience": 3,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 9,
+                "willingness_level": 4,
+                "capacity_cap": null,
+                "final_risk_level": 4,
+                "label": "Tăng trưởng",
+                "drawdown_band_hint": "Dao động khá mạnh (có thể âm -20%)",
+                "veto_reasons": [],
+                "allowed_manual_levels": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "fd2f4b8d-6bcc-440e-a1b0-5066323f9ea3",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "fd2f4b8d-6bcc-440e-a1b0-5066323f9ea3",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "5f70c70adfb24f0286e4c76d9f081c9b",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 2,
+                "q2_return_volatility": 4,
+                "q3_experience": 3,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_suitability": true,
+            "core_assess_suitability": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu. Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm. Phản ứng rút bớt và kinh nghiệm vừa nêu giữ nguyên; chỉ tính lại để xem.",
+          "request": {
+            "raw_text": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu. Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm. Phản ứng rút bớt và kinh nghiệm vừa nêu giữ nguyên; chỉ tính lại để xem.",
+            "preview": true,
+            "clarification_id": "5f70c70adfb24f0286e4c76d9f081c9b"
+          },
+          "http": 200,
+          "seconds": 5.089,
+          "answer": "Phản ứng khi lỗ: Rút một phần.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 6–8%, có thể âm 5%.\nKinh nghiệm: Quỹ cân bằng, ETF hoặc đầu tư định kỳ.\nĐiểm rủi ro 7/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "f12ab726c8024f16a0052cd14be2a969",
+            "budget_range": null,
+            "clarification_question": "Phản ứng khi lỗ: Rút một phần.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 6–8%, có thể âm 5%.\nKinh nghiệm: Quỹ cân bằng, ETF hoặc đầu tư định kỳ.\nĐiểm rủi ro 7/12. Mức theo hành vi 3/5 · Cân bằng.  Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 10050,
+              "input": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu. Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm. Phản ứng rút bớt và kinh nghiệm vừa nêu giữ nguyên; chỉ tính lại để xem.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "continue",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 2,
+                  "q2_return_volatility": 2,
+                  "q3_experience": 3
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu."
+                  },
+                  {
+                    "field": "amount_vnd",
+                    "quote": "Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm."
+                  }
+                ]
+              },
+              "seconds": 3.635
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 12165,
+              "input": "Tôi nói quá về mức dao động: không chấp nhận âm 25 đến 30 phần trăm đâu. Sửa riêng câu đó thành kỳ vọng lãi 6 đến 8 phần trăm, có thể âm 5 phần trăm. Phản ứng rút bớt và kinh nghiệm vừa nêu giữ nguyên; chỉ tính lại để xem.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.428
+            },
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 2,
+                  "q2_return_volatility": 2,
+                  "q3_experience": 3,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 7,
+                "willingness_level": 3,
+                "capacity_cap": null,
+                "final_risk_level": 3,
+                "label": "Cân bằng",
+                "drawdown_band_hint": "Dao động vừa (có thể âm -10% đến -15%)",
+                "veto_reasons": [],
+                "allowed_manual_levels": [
+                  1,
+                  2,
+                  3
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "fd2f4b8d-6bcc-440e-a1b0-5066323f9ea3",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "5f70c70adfb24f0286e4c76d9f081c9b",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 2,
+                "q2_return_volatility": 4,
+                "q3_experience": 3,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "fd2f4b8d-6bcc-440e-a1b0-5066323f9ea3",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "f12ab726c8024f16a0052cd14be2a969",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 2,
+                "q2_return_volatility": 2,
+                "q3_experience": 3,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_suitability": true,
+            "core_assess_suitability": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh7-02-negated-actions-and-experience-repair",
+      "user_need": "Hiểu các lựa chọn được khẳng định sau phủ định, cập nhật kinh nghiệm nhưng vẫn áp veto do không chấp nhận giảm gốc.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Tôi trả lời đủ ba ý để xem khẩu vị nhé: lúc 100 triệu xuống 85 triệu, tôi không rút tiền và cũng không mua thêm, cứ giữ kế hoạch. Tôi chỉ chọn lãi 4 đến 6 phần trăm và gần như không giảm gốc, không chọn phương án lãi 8 đến 11 phần trăm. Kinh nghiệm thì chưa mua quỹ hay cổ phiếu, chỉ gửi tiết kiệm.",
+          "request": {
+            "raw_text": "Tôi trả lời đủ ba ý để xem khẩu vị nhé: lúc 100 triệu xuống 85 triệu, tôi không rút tiền và cũng không mua thêm, cứ giữ kế hoạch. Tôi chỉ chọn lãi 4 đến 6 phần trăm và gần như không giảm gốc, không chọn phương án lãi 8 đến 11 phần trăm. Kinh nghiệm thì chưa mua quỹ hay cổ phiếu, chỉ gửi tiết kiệm.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 4.533,
+          "answer": "Phản ứng khi lỗ: Giữ kế hoạch.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 4–6%, gần như không giảm gốc.\nKinh nghiệm: Chỉ gửi tiết kiệm hoặc dùng ví.\nĐiểm rủi ro 5/12. Mức theo hành vi 1/5 · Rất an toàn. Bạn ưu tiên không giảm vốn, nên quy tắc giới hạn danh mục ở mức rủi ro thấp nhất. Bạn mới đầu tư, nên quy tắc giới hạn mức rủi ro tối đa ở 3/5. Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "9a688036d123408a99ab56f1d88b2c30",
+            "budget_range": null,
+            "clarification_question": "Phản ứng khi lỗ: Giữ kế hoạch.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 4–6%, gần như không giảm gốc.\nKinh nghiệm: Chỉ gửi tiết kiệm hoặc dùng ví.\nĐiểm rủi ro 5/12. Mức theo hành vi 1/5 · Rất an toàn. Bạn ưu tiên không giảm vốn, nên quy tắc giới hạn danh mục ở mức rủi ro thấp nhất. Bạn mới đầu tư, nên quy tắc giới hạn mức rủi ro tối đa ở 3/5. Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6648,
+              "input": "Tôi trả lời đủ ba ý để xem khẩu vị nhé: lúc 100 triệu xuống 85 triệu, tôi không rút tiền và cũng không mua thêm, cứ giữ kế hoạch. Tôi chỉ chọn lãi 4 đến 6 phần trăm và gần như không giảm gốc, không chọn phương án lãi 8 đến 11 phần trăm. Kinh nghiệm thì chưa mua quỹ hay cổ phiếu, chỉ gửi tiết kiệm.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 1,
+                  "q3_experience": 1
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": ":"
+                  },
+                  {
+                    "field": "amount_vnd",
+                    "quote": ":"
+                  },
+                  {
+                    "field": "essential_monthly_vnd",
+                    "quote": ":"
+                  }
+                ]
+              },
+              "seconds": 2.525
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 8513,
+              "input": "Tôi trả lời đủ ba ý để xem khẩu vị nhé: lúc 100 triệu xuống 85 triệu, tôi không rút tiền và cũng không mua thêm, cứ giữ kế hoạch. Tôi chỉ chọn lãi 4 đến 6 phần trăm và gần như không giảm gốc, không chọn phương án lãi 8 đến 11 phần trăm. Kinh nghiệm thì chưa mua quỹ hay cổ phiếu, chỉ gửi tiết kiệm.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.991
+            },
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 1,
+                  "q3_experience": 1,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 5,
+                "willingness_level": 1,
+                "capacity_cap": null,
+                "final_risk_level": 1,
+                "label": "Rất an toàn",
+                "drawdown_band_hint": "Bảo toàn vốn (0% giảm gốc)",
+                "veto_reasons": [
+                  "ABSOLUTE_LOSS_AVERSION",
+                  "FIRST_TIME_INVESTOR_CAP"
+                ],
+                "allowed_manual_levels": [
+                  1
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "926c2fe6-b80e-4f07-947c-8baf1bc74d9f",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "926c2fe6-b80e-4f07-947c-8baf1bc74d9f",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "9a688036d123408a99ab56f1d88b2c30",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 1,
+                "q3_experience": 1,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_suitability": true,
+            "core_assess_suitability": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Xin sửa phần kinh nghiệm thôi: không phải chỉ gửi tiết kiệm; thực tế tôi đã giao dịch cổ phiếu hơn ba năm. Hai câu về phản ứng khi lỗ và gần như không giảm gốc vẫn giữ nguyên. Chưa lưu nhé.",
+          "request": {
+            "raw_text": "Xin sửa phần kinh nghiệm thôi: không phải chỉ gửi tiết kiệm; thực tế tôi đã giao dịch cổ phiếu hơn ba năm. Hai câu về phản ứng khi lỗ và gần như không giảm gốc vẫn giữ nguyên. Chưa lưu nhé.",
+            "preview": true,
+            "clarification_id": "9a688036d123408a99ab56f1d88b2c30"
+          },
+          "http": 200,
+          "seconds": 4.392,
+          "answer": "Phản ứng khi lỗ: Giữ kế hoạch.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 4–6%, gần như không giảm gốc.\nKinh nghiệm: Cổ phiếu trên 2 năm.\nĐiểm rủi ro 8/12. Mức theo hành vi 1/5 · Rất an toàn. Bạn ưu tiên không giảm vốn, nên quy tắc giới hạn danh mục ở mức rủi ro thấp nhất. Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "d48e85166db64cbf9f1573969f2b9db6",
+            "budget_range": null,
+            "clarification_question": "Phản ứng khi lỗ: Giữ kế hoạch.\nMức lợi nhuận và biến động bạn chấp nhận: Lãi 4–6%, gần như không giảm gốc.\nKinh nghiệm: Cổ phiếu trên 2 năm.\nĐiểm rủi ro 8/12. Mức theo hành vi 1/5 · Rất an toàn. Bạn ưu tiên không giảm vốn, nên quy tắc giới hạn danh mục ở mức rủi ro thấp nhất. Điểm dựa trên ba câu trả lời về phản ứng khi lỗ, mức biến động chấp nhận và kinh nghiệm. Khi lập kế hoạch, thời hạn và quỹ khẩn cấp có thể làm mức áp dụng thấp hơn. Đây là đánh giá theo quy tắc mô phỏng, không phải bảo đảm vốn.\nCăn cứ: quy tắc Core Piggy trong suitability_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_risk"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 10528,
+              "input": "Xin sửa phần kinh nghiệm thôi: không phải chỉ gửi tiết kiệm; thực tế tôi đã giao dịch cổ phiếu hơn ba năm. Hai câu về phản ứng khi lỗ và gần như không giảm gốc vẫn giữ nguyên. Chưa lưu nhé.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_risk",
+                "conversation_mode": "continue",
+                "resume_action": "assess_risk",
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_risk",
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 1,
+                  "q3_experience": 4
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.718
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 12418,
+              "input": "Xin sửa phần kinh nghiệm thôi: không phải chỉ gửi tiết kiệm; thực tế tôi đã giao dịch cổ phiếu hơn ba năm. Hai câu về phản ứng khi lỗ và gần như không giảm gốc vẫn giữ nguyên. Chưa lưu nhé.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.65
+            },
+            {
+              "core": "assess_suitability",
+              "input": [
+                {
+                  "q1_loss_reaction": 3,
+                  "q2_return_volatility": 1,
+                  "q3_experience": 4,
+                  "horizon_months": null,
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "score": 8,
+                "willingness_level": 1,
+                "capacity_cap": null,
+                "final_risk_level": 1,
+                "label": "Rất an toàn",
+                "drawdown_band_hint": "Bảo toàn vốn (0% giảm gốc)",
+                "veto_reasons": [
+                  "ABSOLUTE_LOSS_AVERSION"
+                ],
+                "allowed_manual_levels": [
+                  1
+                ],
+                "assessed_on": "2026-12-01",
+                "review_cycle_months": 12
+              }
+            },
+            {
+              "tools_used": [
+                "assess_risk"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "926c2fe6-b80e-4f07-947c-8baf1bc74d9f",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "9a688036d123408a99ab56f1d88b2c30",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 1,
+                "q3_experience": 1,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "926c2fe6-b80e-4f07-947c-8baf1bc74d9f",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "d48e85166db64cbf9f1573969f2b9db6",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_risk",
+                "goal_id": null,
+                "q1_loss_reaction": 3,
+                "q2_return_volatility": 1,
+                "q3_experience": 4,
+                "essential_monthly_vnd": null,
+                "income_structure": null,
+                "job_search_buffer": null,
+                "obligations": null,
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_suitability": true,
+            "core_assess_suitability": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh7-03-emergency-category-correction",
+      "user_need": "Đọc đúng các nhóm thu nhập/mức khó tìm việc/nghĩa vụ mới, rồi thay chúng trong pending mà không mất chi thiết yếu đã xác nhận.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Tính thử khoản sống khi mất thu nhập giúp tôi: chi thiết yếu mỗi tháng 7,6 triệu. Thu nhập của tôi lúc có lúc không, mức tìm việc mới là rất khó, còn nghĩa vụ tài chính ở mức thấp.",
+          "request": {
+            "raw_text": "Tính thử khoản sống khi mất thu nhập giúp tôi: chi thiết yếu mỗi tháng 7,6 triệu. Thu nhập của tôi lúc có lúc không, mức tìm việc mới là rất khó, còn nghĩa vụ tài chính ở mức thấp.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 5.018,
+          "answer": "Với chi thiết yếu 7.600.000 VND/tháng, nguồn thu biến động, mức tìm việc rất khó, nghĩa vụ thấp, quỹ dự phòng cần đủ trang trải 9 tháng. Quỹ khẩn cấp theo hệ số 9 tháng, mức Cao. Mục tiêu 68.400.000 VND, đang có 45.000.000 VND, còn thiếu 23.400.000 VND. Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.\nCăn cứ: quy tắc Core Piggy trong emergency_fund_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "fe5fb0a06ab348c6a8877bd45d1866de",
+            "budget_range": null,
+            "clarification_question": "Với chi thiết yếu 7.600.000 VND/tháng, nguồn thu biến động, mức tìm việc rất khó, nghĩa vụ thấp, quỹ dự phòng cần đủ trang trải 9 tháng. Quỹ khẩn cấp theo hệ số 9 tháng, mức Cao. Mục tiêu 68.400.000 VND, đang có 45.000.000 VND, còn thiếu 23.400.000 VND. Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.\nCăn cứ: quy tắc Core Piggy trong emergency_fund_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_emergency_fund"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6330,
+              "input": "Tính thử khoản sống khi mất thu nhập giúp tôi: chi thiết yếu mỗi tháng 7,6 triệu. Thu nhập của tôi lúc có lúc không, mức tìm việc mới là rất khó, còn nghĩa vụ tài chính ở mức thấp.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "assess_emergency_fund",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_emergency_fund",
+                  "essential_monthly_vnd": 7600000,
+                  "income_structure": "variable",
+                  "job_search_buffer": 3,
+                  "obligations": "low"
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "essential_monthly_vnd",
+                    "quote": "chi thiết yếu mỗi tháng 7,6 triệu"
+                  },
+                  {
+                    "field": "essential_monthly_vnd",
+                    "quote": "chi thiết yếu mỗi tháng 7600000 VND"
+                  },
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "chi thiết yếu mỗi tháng 7,6 triệu"
+                  }
+                ]
+              },
+              "seconds": 2.928
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 8552,
+              "input": "Tính thử khoản sống khi mất thu nhập giúp tôi: chi thiết yếu mỗi tháng 7,6 triệu. Thu nhập của tôi lúc có lúc không, mức tìm việc mới là rất khó, còn nghĩa vụ tài chính ở mức thấp.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 2.062
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "0e1a5700-3e31-474d-9285-cfba8dbbd1db",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "core": "assess_emergency_fund",
+              "input": [
+                {
+                  "essential_monthly_vnd": 7600000,
+                  "current_liquid_vnd": 45000000,
+                  "wallet_idle_vnd": 0,
+                  "income_structure": "variable",
+                  "job_search_buffer": 3,
+                  "obligations": "low",
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "base_floor_months": 3.0,
+                "target_multiplier": 9.0,
+                "risk_tier_key": "HIGH",
+                "risk_tier_label": "Cao",
+                "kpi_message": "Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.",
+                "target_vnd": 68400000,
+                "current_liquid_vnd": 45000000,
+                "gap_vnd": 23400000,
+                "suggested_wallet_transfer_vnd": 0,
+                "cash_drag_warning": false,
+                "cash_drag_message": null,
+                "segments": [
+                  {
+                    "key": "base_floor",
+                    "label": "Mức sàn cơ bản (CFP®)",
+                    "months": 3.0
+                  },
+                  {
+                    "key": "income_structure",
+                    "label": "Rủi ro nguồn thu",
+                    "months": 3.0
+                  },
+                  {
+                    "key": "job_search_buffer",
+                    "label": "Rủi ro tìm việc",
+                    "months": 3.0
+                  }
+                ]
+              }
+            },
+            {
+              "tools_used": [
+                "assess_emergency_fund"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "fe5fb0a06ab348c6a8877bd45d1866de",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_emergency_fund",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": 7600000,
+                "income_structure": "variable",
+                "job_search_buffer": 3,
+                "obligations": "low",
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_emergency_fund": true,
+            "core_assess_emergency_fund": true
+          },
+          "outcome": "PASS"
+        },
+        {
+          "input": "Đính chính hoàn cảnh: hiện có hai nguồn thu đều đặn, không còn thu nhập biến động; tìm việc ở mức khó, chứ không phải rất khó; nghĩa vụ thực tế ở mức cao. Chi thiết yếu vừa nêu giữ nguyên, tính lại rồi cho tôi xem trước.",
+          "request": {
+            "raw_text": "Đính chính hoàn cảnh: hiện có hai nguồn thu đều đặn, không còn thu nhập biến động; tìm việc ở mức khó, chứ không phải rất khó; nghĩa vụ thực tế ở mức cao. Chi thiết yếu vừa nêu giữ nguyên, tính lại rồi cho tôi xem trước.",
+            "preview": true,
+            "clarification_id": "fe5fb0a06ab348c6a8877bd45d1866de"
+          },
+          "http": 200,
+          "seconds": 4.129,
+          "answer": "Với chi thiết yếu 7.600.000 VND/tháng, nguồn thu hai nguồn, mức tìm việc khó, nghĩa vụ cao, quỹ dự phòng cần đủ trang trải 8 tháng. Quỹ khẩn cấp theo hệ số 8 tháng, mức Cao. Mục tiêu 60.800.000 VND, đang có 45.000.000 VND, còn thiếu 15.800.000 VND. Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.\nCăn cứ: quy tắc Core Piggy trong emergency_fund_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+          "response": {
+            "status": "NEEDS_CLARIFICATION",
+            "clarification_id": "e2434ca9920242ef80c5eb70eaaa366a",
+            "budget_range": null,
+            "clarification_question": "Với chi thiết yếu 7.600.000 VND/tháng, nguồn thu hai nguồn, mức tìm việc khó, nghĩa vụ cao, quỹ dự phòng cần đủ trang trải 8 tháng. Quỹ khẩn cấp theo hệ số 8 tháng, mức Cao. Mục tiêu 60.800.000 VND, đang có 45.000.000 VND, còn thiếu 15.800.000 VND. Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.\nCăn cứ: quy tắc Core Piggy trong emergency_fund_service.py. Đây là nguồn tính toán nội bộ, không xác nhận điều khoản sản phẩm hay quy định pháp lý hiện hành.\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            "quick_options": [
+              "Xác nhận lưu đánh giá"
+            ]
+          },
+          "tools": [
+            "assess_emergency_fund"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 9535,
+              "input": "Đính chính hoàn cảnh: hiện có hai nguồn thu đều đặn, không còn thu nhập biến động; tìm việc ở mức khó, chứ không phải rất khó; nghĩa vụ thực tế ở mức cao. Chi thiết yếu vừa nêu giữ nguyên, tính lại rồi cho tôi xem trước.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "action": "assess_emergency_fund",
+                "conversation_mode": "continue",
+                "resume_action": "assess_emergency_fund",
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "assess_emergency_fund",
+                  "essential_monthly_vnd": null,
+                  "income_structure": "dual",
+                  "job_search_buffer": 2,
+                  "obligations": "high"
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": ". . ."
+                  }
+                ]
+              },
+              "seconds": 2.335
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 11498,
+              "input": "Đính chính hoàn cảnh: hiện có hai nguồn thu đều đặn, không còn thu nhập biến động; tìm việc ở mức khó, chứ không phải rất khó; nghĩa vụ thực tế ở mức cao. Chi thiết yếu vừa nêu giữ nguyên, tính lại rồi cho tôi xem trước.",
+              "recent_messages": 2,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": true,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.764
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "0e1a5700-3e31-474d-9285-cfba8dbbd1db",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "core": "assess_emergency_fund",
+              "input": [
+                {
+                  "essential_monthly_vnd": 7600000,
+                  "current_liquid_vnd": 45000000,
+                  "wallet_idle_vnd": 0,
+                  "income_structure": "dual",
+                  "job_search_buffer": 2,
+                  "obligations": "high",
+                  "session_id": null
+                }
+              ],
+              "output": {
+                "base_floor_months": 3.0,
+                "target_multiplier": 8.0,
+                "risk_tier_key": "HIGH",
+                "risk_tier_label": "Cao",
+                "kpi_message": "Ưu tiên chia 2 tầng thanh khoản để giảm chi phí cơ hội.",
+                "target_vnd": 60800000,
+                "current_liquid_vnd": 45000000,
+                "gap_vnd": 15800000,
+                "suggested_wallet_transfer_vnd": 0,
+                "cash_drag_warning": false,
+                "cash_drag_message": null,
+                "segments": [
+                  {
+                    "key": "base_floor",
+                    "label": "Mức sàn cơ bản (CFP®)",
+                    "months": 3.0
+                  },
+                  {
+                    "key": "job_search_buffer",
+                    "label": "Rủi ro tìm việc",
+                    "months": 2.0
+                  },
+                  {
+                    "key": "obligations",
+                    "label": "Nghĩa vụ cố định",
+                    "months": 3.0
+                  }
+                ]
+              }
+            },
+            {
+              "tools_used": [
+                "assess_emergency_fund"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "fe5fb0a06ab348c6a8877bd45d1866de",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_emergency_fund",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": 7600000,
+                "income_structure": "variable",
+                "job_search_buffer": 3,
+                "obligations": "low",
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "after": {
+            "state": {
+              "session_id": "00fc37e2-08f5-4fb0-a8da-40288d6625db",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": {
+              "clarification_id": "e2434ca9920242ef80c5eb70eaaa366a",
+              "field": "confirm",
+              "input": {
+                "tool": "assess_emergency_fund",
+                "goal_id": null,
+                "q1_loss_reaction": null,
+                "q2_return_volatility": null,
+                "q3_experience": null,
+                "essential_monthly_vnd": 7600000,
+                "income_structure": "dual",
+                "job_search_buffer": 2,
+                "obligations": "high",
+                "monthly_budget_vnd": null,
+                "amount_vnd": null,
+                "destination_type": null,
+                "is_new_device": null,
+                "risk_level": null
+              },
+              "unresolved_fields": []
+            }
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_assess_emergency_fund": true,
+            "core_assess_emergency_fund": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh7-04-saved-house-only-attribution",
+      "user_need": "Mô phỏng riêng nhà phải dùng contribution của nhà đã lưu, không chuyển toàn bộ contribution chung xe+nhà hoặc khoản dư cho nhà.",
+      "setup": "multi",
+      "turns": [
+        {
+          "input": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+          "request": {
+            "raw_text": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 6.071,
+          "answer": "Lộ trình mô phỏng cho «Mua nhà» với ngân sách 5.500.000 VND/tháng.\n\nMức góp riêng của «Mua nhà» trong bản lưu là 5.500.000 VND/tháng; lượt này dùng 5.500.000 VND/tháng cho mục tiêu này.\n\nQuỹ khẩn cấp đã đủ theo dữ liệu đang dùng, nên không cần giai đoạn bù quỹ trước khi góp cho mục tiêu.\n\nPha 2 · Đầu tư tăng trưởng theo kỳ hạn còn lại, tháng 1–60: góp 5.500.000 VND/tháng. Sau khi đủ Quỹ khẩn cấp, mở khóa phân bổ tối ưu khớp kỳ hạn còn lại.\n\nPha 3 · Hạ cánh an toàn (12 tháng cuối), tháng 61–72: góp 5.500.000 VND/tháng. Chuyển danh mục sang nhóm bảo toàn vốn (50% Túi Thần Tài / 50% Tiết kiệm kỳ hạn khớp đích); 6 tháng cuối chỉ chuyển dòng góp mới 100% vào Túi Thần Tài.\n\nSau 72 tháng, dự kiến có 494.384.337 VND so với mục tiêu 500.000.000 VND. Kế hoạch chưa đủ tiền, còn thiếu 5.615.663 VND. Có thể cân nhắc kéo thời hạn lên 73 tháng rồi tính lại.\n\nĐây là dự phóng theo giả định của mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế.\n\nBạn đang xem kết quả tính thử. Để lưu thay đổi kế hoạch, dùng màn Kế hoạch.\n\nĐây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế. Lượt này chưa thay đổi kế hoạch hoặc thực hiện giao dịch.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "Lộ trình mô phỏng cho «Mua nhà» với ngân sách 5.500.000 VND/tháng.\n\nMức góp riêng của «Mua nhà» trong bản lưu là 5.500.000 VND/tháng; lượt này dùng 5.500.000 VND/tháng cho mục tiêu này.\n\nQuỹ khẩn cấp đã đủ theo dữ liệu đang dùng, nên không cần giai đoạn bù quỹ trước khi góp cho mục tiêu.\n\nPha 2 · Đầu tư tăng trưởng theo kỳ hạn còn lại, tháng 1–60: góp 5.500.000 VND/tháng. Sau khi đủ Quỹ khẩn cấp, mở khóa phân bổ tối ưu khớp kỳ hạn còn lại.\n\nPha 3 · Hạ cánh an toàn (12 tháng cuối), tháng 61–72: góp 5.500.000 VND/tháng. Chuyển danh mục sang nhóm bảo toàn vốn (50% Túi Thần Tài / 50% Tiết kiệm kỳ hạn khớp đích); 6 tháng cuối chỉ chuyển dòng góp mới 100% vào Túi Thần Tài.\n\nSau 72 tháng, dự kiến có 494.384.337 VND so với mục tiêu 500.000.000 VND. Kế hoạch chưa đủ tiền, còn thiếu 5.615.663 VND. Có thể cân nhắc kéo thời hạn lên 73 tháng rồi tính lại.\n\nĐây là dự phóng theo giả định của mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế.\n\nBạn đang xem kết quả tính thử. Để lưu thay đổi kế hoạch, dùng màn Kế hoạch.\n\nĐây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế. Lượt này chưa thay đổi kế hoạch hoặc thực hiện giao dịch.",
+            "sources": [
+              {
+                "title": "Quy tắc tính toán nội bộ Piggy · mô phỏng",
+                "location": "backend/app/services/roadmap_service.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "build_roadmap"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 7406,
+              "input": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+              "recent_messages": 0,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "build_roadmap",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": {
+                  "tool": "build_roadmap",
+                  "goal_id": "house",
+                  "monthly_budget_vnd": null,
+                  "risk_level": null
+                },
+                "clarification_question": null,
+                "terms": [],
+                "evidence": []
+              },
+              "seconds": 2.432
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 9871,
+              "input": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+              "recent_messages": 0,
+              "active_goal_count": 2,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.596
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "3c0c0c72-0d73-4799-bab3-44c8e5809d5c",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "5e950a40-5371-4ce1-9dfc-debbb933febb",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "core": "build_roadmap",
+              "input": [
+                {
+                  "session_id": "3c0c0c72-0d73-4799-bab3-44c8e5809d5c",
+                  "income_stable_vnd": 26000000,
+                  "expense_fixed_vnd": 9000000,
+                  "expense_var_avg_vnd": 7000000,
+                  "safe_surplus_vnd": 10000000,
+                  "volatility_flag": false,
+                  "emergency_fund": {
+                    "target_vnd": 27000000,
+                    "current_vnd": 45000000,
+                    "is_sufficient": true
+                  },
+                  "leaks": [],
+                  "uncategorized_review_items": [
+                    {
+                      "tx_id": "5e950a40-5371-4ce1-9dfc-debbb933febb",
+                      "amount_vnd": 4000000,
+                      "date": "2026-12-01",
+                      "memo": "",
+                      "suggested_options": [
+                        "EXPENSE_FIXED",
+                        "EXPENSE_OTHER",
+                        "ONE_OFF"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "goal": {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 72,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house"
+                  },
+                  "risk_level": 2,
+                  "monthly_budget_vnd": 5500000,
+                  "ef_target_vnd": null,
+                  "ef_current_vnd": null,
+                  "skip_emergency_fund": false
+                }
+              ],
+              "output": {
+                "ef_target_vnd": 27000000,
+                "ef_current_vnd": 45000000,
+                "ef_gap_vnd": 0,
+                "monthly_budget_vnd": 5500000,
+                "effective_risk_level": 2,
+                "is_what_if_simulation": true,
+                "what_if_overrides": [
+                  "monthly_budget_vnd"
+                ],
+                "phase1_months": 0,
+                "transition_month_ef_vnd": 0,
+                "transition_month_goal_vnd": 0,
+                "phase2_months": 72,
+                "glide_path_start_month": 61,
+                "phases": [
+                  {
+                    "phase": 2,
+                    "name": "Pha 2 · Đầu tư tăng trưởng theo kỳ hạn còn lại",
+                    "start_month": 1,
+                    "end_month": 60,
+                    "monthly_contribution_vnd": 5500000,
+                    "annual_rate_pct": 8.07,
+                    "allocations": {
+                      "TIET_KIEM_6M": 0.2,
+                      "QUY_TRAI_PHIEU": 0.5,
+                      "QUY_CAN_BANG": 0.3
+                    },
+                    "note": "Sau khi đủ Quỹ khẩn cấp, mở khóa phân bổ tối ưu khớp kỳ hạn còn lại."
+                  },
+                  {
+                    "phase": 3,
+                    "name": "Pha 3 · Hạ cánh an toàn (12 tháng cuối)",
+                    "start_month": 61,
+                    "end_month": 72,
+                    "monthly_contribution_vnd": 5500000,
+                    "annual_rate_pct": 5.3,
+                    "allocations": {
+                      "TUI_THAN_TAI": 0.5,
+                      "TIET_KIEM_6M": 0.5
+                    },
+                    "note": "Chuyển danh mục sang nhóm bảo toàn vốn (50% Túi Thần Tài / 50% Tiết kiệm kỳ hạn khớp đích); 6 tháng cuối chỉ chuyển dòng góp mới 100% vào Túi Thần Tài."
+                  }
+                ],
+                "projected_goal_value_vnd": 494384337,
+                "shortfall_vnd": 5615663,
+                "is_feasible": false,
+                "suggested_extended_horizon_months": 73,
+                "edge_case_notes": [
+                  "Kịch bản giả định (What-if): đang dùng tham số nhập tay (monthly_budget_vnd) khác với số dư/dòng tiền thực tế của phiên.",
+                  "Quỹ khẩn cấp đã đạt mục tiêu từ đầu: đi thẳng vào Pha 2 ngay tháng 1.",
+                  "Kích hoạt Hạ cánh an toàn (BR-11) tại tháng 61 (còn 12 tháng cuối).",
+                  "Cuối kỳ dự kiến hụt 5,615,663 đ do dành 0 tháng đầu xây Quỹ khẩn cấp; giữ nguyên Pha 1 và cân nhắc kéo dài kỳ hạn hoặc tăng mức góp Pha 2."
+                ]
+              }
+            },
+            {
+              "schema": "GroundedOutline",
+              "prompt_bytes": 2667,
+              "input": "Trong kế hoạch có cả xe và nhà, tôi chỉ muốn xem các chặng để dành cho căn nhà. Giữ đúng phần tiền hàng tháng của riêng nhà trong bản đang lưu; phần của xe cứ để cho xe, không gom chung sang nhà. Chỉ mô phỏng thôi.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "focus": "stages",
+                "section_order": [
+                  "f0",
+                  "f5",
+                  "f1",
+                  "f2",
+                  "f3",
+                  "f4",
+                  "f6",
+                  "f7",
+                  "disclosure"
+                ]
+              },
+              "seconds": 2.011
+            },
+            {
+              "tools_used": [
+                "build_roadmap"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "3c0c0c72-0d73-4799-bab3-44c8e5809d5c",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "b388a512-7daf-41ef-b320-cecbd172aa03",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 9200000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 9200000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_CAN_BANG",
+                      "name": "Nhóm Quỹ Cân bằng mở",
+                      "monthly_vnd": 1650000,
+                      "ratio": 0.1793478260869565,
+                      "annual_return": 0.1,
+                      "max_drawdown_12m": -0.12,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 4600000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 2950000,
+                      "ratio": 0.32065217391304346,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ],
+                  "calculation_context": {
+                    "income_stable_vnd": 26000000,
+                    "expense_fixed_vnd": 9000000,
+                    "expense_var_avg_vnd": 7000000,
+                    "emergency_target_vnd": 27000000,
+                    "emergency_current_vnd": 45000000,
+                    "policy_version": "2026.11.v3",
+                    "calculation_date": "2026-12-01"
+                  }
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  },
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 72,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              },
+              {
+                "title": "Mua nhà",
+                "target_amount_vnd": 500000000,
+                "horizon_months": 72,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "house"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "3c0c0c72-0d73-4799-bab3-44c8e5809d5c",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "b388a512-7daf-41ef-b320-cecbd172aa03",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 9200000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 9200000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_CAN_BANG",
+                      "name": "Nhóm Quỹ Cân bằng mở",
+                      "monthly_vnd": 1650000,
+                      "ratio": 0.1793478260869565,
+                      "annual_return": 0.1,
+                      "max_drawdown_12m": -0.12,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 4600000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 2950000,
+                      "ratio": 0.32065217391304346,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ],
+                  "calculation_context": {
+                    "income_stable_vnd": 26000000,
+                    "expense_fixed_vnd": 9000000,
+                    "expense_var_avg_vnd": 7000000,
+                    "emergency_target_vnd": 27000000,
+                    "emergency_current_vnd": 45000000,
+                    "policy_version": "2026.11.v3",
+                    "calculation_date": "2026-12-01"
+                  }
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  },
+                  {
+                    "title": "Mua nhà",
+                    "target_amount_vnd": 500000000,
+                    "horizon_months": 72,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "house"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              },
+              {
+                "title": "Mua nhà",
+                "target_amount_vnd": 500000000,
+                "horizon_months": 72,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "house"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_input_build_roadmap": true,
+            "core_build_roadmap": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh7-05-new-goal-annual-contribution",
+      "user_need": "Khi chưa có active plan, tạo preview goal mới và giữ đúng contribution theo năm thay vì đọc một bản lưu không tồn tại hoặc nhầm tiền năm thành tiền tháng.",
+      "setup": "tuan",
+      "turns": [
+        {
+          "input": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+          "request": {
+            "raw_text": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 5.401,
+          "answer": "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\nBạn chọn góp 24.000.000 VND mỗi năm. Ngân sách bình quân tháng được quy đổi theo 1 kỳ/năm, chia cho 12 tháng, rồi làm tròn xuống theo bước 100.000 VND của chính sách mô phỏng. Mức bình quân sau làm tròn từ câu nói là 2.000.000 VND/tháng. Ngân sách dùng để tính là 2.000.000 VND/tháng; đây chưa phải số đã trích từ ví.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Ngân sách dùng để tính là 2.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.100.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 100.000 VND/tháng so với mức cần góp. Với ngân sách hiện tại, kế hoạch chưa đủ để đạt mục tiêu đúng hạn. Bạn có thể chọn kéo dài thời hạn hoặc giảm số tiền mục tiêu rồi yêu cầu tính lại. Chỉ tăng mức góp nếu thu chi thực tế cho phép.\n\nNguồn thu chi là lịch sử giao dịch mô phỏng của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi trung bình tháng 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bậc giá trị của chính sách mô phỏng; bước làm tròn có thể khác giữa các mức tiền.\n• «Chương trình cao học» cần đạt 84.000.000 VND trong 36 tháng, đã dành 0 VND. Cần góp 2.100.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 7,48%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v3 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm.",
+          "response": {
+            "effective_risk_level": 2,
+            "risk_cap_reason": null,
+            "total_monthly_required_vnd": 2100000,
+            "safe_surplus_vnd": 10000000,
+            "budget_vnd": 2000000,
+            "planned_monthly_vnd": 2000000,
+            "feasibility": {
+              "status": "OVER_BUDGET",
+              "gap_vnd": 100000,
+              "options": [
+                {
+                  "type": "EXTEND_HORIZON",
+                  "goal_id": "8acd96256d964bd6a4adda0ec9febf2c",
+                  "new_horizon_months": 38,
+                  "monthly_vnd": 2000000
+                },
+                {
+                  "type": "REDUCE_TARGET",
+                  "goal_id": "8acd96256d964bd6a4adda0ec9febf2c",
+                  "new_target_vnd": 80438550,
+                  "monthly_vnd": 2000000
+                }
+              ]
+            },
+            "allocations_by_product": [
+              {
+                "product_id": "QUY_CAN_BANG",
+                "name": "Nhóm Quỹ Cân bằng mở",
+                "monthly_vnd": 200000,
+                "ratio": 0.1,
+                "annual_return": 0.1,
+                "max_drawdown_12m": -0.12,
+                "liquidity_days": 3
+              },
+              {
+                "product_id": "QUY_TRAI_PHIEU",
+                "name": "Nhóm Quỹ Trái phiếu mở",
+                "monthly_vnd": 1200000,
+                "ratio": 0.6,
+                "annual_return": 0.075,
+                "max_drawdown_12m": -0.02,
+                "liquidity_days": 3
+              },
+              {
+                "product_id": "TIET_KIEM_6M",
+                "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                "monthly_vnd": 600000,
+                "ratio": 0.3,
+                "annual_return": 0.066,
+                "max_drawdown_12m": 0.0,
+                "liquidity_days": 0
+              }
+            ],
+            "calculation_context": {
+              "income_stable_vnd": 26000000,
+              "expense_fixed_vnd": 9000000,
+              "expense_var_avg_vnd": 7000000,
+              "emergency_target_vnd": 27000000,
+              "emergency_current_vnd": 45000000,
+              "policy_version": "2026.11.v3",
+              "calculation_date": "2026-12-01"
+            },
+            "status": "PREVIEW",
+            "ai_explanation": "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\nBạn chọn góp 24.000.000 VND mỗi năm. Ngân sách bình quân tháng được quy đổi theo 1 kỳ/năm, chia cho 12 tháng, rồi làm tròn xuống theo bước 100.000 VND của chính sách mô phỏng. Mức bình quân sau làm tròn từ câu nói là 2.000.000 VND/tháng. Ngân sách dùng để tính là 2.000.000 VND/tháng; đây chưa phải số đã trích từ ví.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Ngân sách dùng để tính là 2.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.100.000 VND/tháng. Piggy đề xuất góp 2.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 100.000 VND/tháng so với mức cần góp. Với ngân sách hiện tại, kế hoạch chưa đủ để đạt mục tiêu đúng hạn. Bạn có thể chọn kéo dài thời hạn hoặc giảm số tiền mục tiêu rồi yêu cầu tính lại. Chỉ tăng mức góp nếu thu chi thực tế cho phép.\n\nNguồn thu chi là lịch sử giao dịch mô phỏng của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi trung bình tháng 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Core tìm số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bậc giá trị của chính sách mô phỏng; bước làm tròn có thể khác giữa các mức tiền.\n• «Chương trình cao học» cần đạt 84.000.000 VND trong 36 tháng, đã dành 0 VND. Cần góp 2.100.000 VND/tháng. Piggy phân bổ 2.000.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 7,48%/năm.\nNguồn giả định là policy mô phỏng 2026.11.v3 (data/policy_config.yaml). Các suất sinh lời giả định có thể khác kết quả thực tế và không được bảo đảm."
+          },
+          "tools": [
+            "analyze_cashflow_and_leaks",
+            "estimate_and_solve_portfolio"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 6420,
+              "input": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "delegate_planner",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "explicit",
+                "funding_quote": "Muốn dành 84 triệu cho chương trình cao học sau ba năm; tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+                "arguments": null,
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "amount_vnd",
+                    "quote": "Muốn dành 84 triệu cho chương trình cao học sau ba năm"
+                  },
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "tôi chủ động để dành 24 triệu mỗi năm cho việc này, không phải góp 24 triệu mỗi tháng"
+                  }
+                ]
+              },
+              "seconds": 3.176
+            },
+            {
+              "schema": "GoalExtractionResult",
+              "prompt_bytes": 851,
+              "input": "Tôi chưa có mục tiêu nào lưu ở đây. Muốn dành 84000000 VND cho chương trình cao học sau 36 tháng; tôi chủ động để dành 24000000 VND mỗi năm cho việc này, không phải góp 24000000 VND mỗi tháng. Cho tôi xem bản tính trước, chưa lưu.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "intent": "CREATE_PLAN",
+                "goals": [
+                  {
+                    "title": "Chương trình cao học",
+                    "target_amount_vnd": 84000000,
+                    "horizon_months": 36,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0
+                  }
+                ],
+                "risk_hint": null,
+                "existing_savings_vnd": 0,
+                "shock_expense_vnd": 0,
+                "recurring_contribution": {
+                  "amount_vnd": 24000000,
+                  "period": "YEAR",
+                  "evidence_quote": "24 triệu mỗi năm",
+                  "source_text": ""
+                },
+                "recurring_contribution_status": "STATED",
+                "missing_clarification": null,
+                "quick_options": []
+              },
+              "seconds": 2.171
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "f7ccea65-e82e-4415-8329-2f7ce646c8dd",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "b91d3951-429b-4ae9-9467-c51a8a1107a9",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "core": "solver",
+              "goals": [
+                {
+                  "title": "Chương trình cao học",
+                  "target_amount_vnd": 84000000,
+                  "horizon_months": 36,
+                  "priority": "MEDIUM",
+                  "goal_type": "GENERAL",
+                  "is_estimated_by_ai": false,
+                  "existing_savings_vnd": 0,
+                  "goal_id": "8acd96256d964bd6a4adda0ec9febf2c"
+                }
+              ],
+              "risk_level": 2,
+              "arguments": {
+                "skip_ef": false,
+                "budget_override_vnd": 2000000
+              },
+              "output": {
+                "effective_risk_level": 2,
+                "risk_cap_reason": null,
+                "total_monthly_required_vnd": 2100000,
+                "safe_surplus_vnd": 10000000,
+                "budget_vnd": 2000000,
+                "planned_monthly_vnd": 2000000,
+                "feasibility": {
+                  "status": "OVER_BUDGET",
+                  "gap_vnd": 100000,
+                  "options": [
+                    {
+                      "type": "EXTEND_HORIZON",
+                      "goal_id": "8acd96256d964bd6a4adda0ec9febf2c",
+                      "new_horizon_months": 38,
+                      "monthly_vnd": 2000000
+                    },
+                    {
+                      "type": "REDUCE_TARGET",
+                      "goal_id": "8acd96256d964bd6a4adda0ec9febf2c",
+                      "new_target_vnd": 80438550,
+                      "monthly_vnd": 2000000
+                    }
+                  ]
+                },
+                "allocations_by_product": [
+                  {
+                    "product_id": "QUY_CAN_BANG",
+                    "name": "Nhóm Quỹ Cân bằng mở",
+                    "monthly_vnd": 200000,
+                    "ratio": 0.1,
+                    "annual_return": 0.1,
+                    "max_drawdown_12m": -0.12,
+                    "liquidity_days": 3
+                  },
+                  {
+                    "product_id": "QUY_TRAI_PHIEU",
+                    "name": "Nhóm Quỹ Trái phiếu mở",
+                    "monthly_vnd": 1200000,
+                    "ratio": 0.6,
+                    "annual_return": 0.075,
+                    "max_drawdown_12m": -0.02,
+                    "liquidity_days": 3
+                  },
+                  {
+                    "product_id": "TIET_KIEM_6M",
+                    "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                    "monthly_vnd": 600000,
+                    "ratio": 0.3,
+                    "annual_return": 0.066,
+                    "max_drawdown_12m": 0.0,
+                    "liquidity_days": 0
+                  }
+                ],
+                "calculation_context": {
+                  "income_stable_vnd": 26000000,
+                  "expense_fixed_vnd": 9000000,
+                  "expense_var_avg_vnd": 7000000,
+                  "emergency_target_vnd": 27000000,
+                  "emergency_current_vnd": 45000000,
+                  "policy_version": "2026.11.v3",
+                  "calculation_date": "2026-12-01"
+                }
+              }
+            },
+            {
+              "tools_used": [
+                "analyze_cashflow_and_leaks",
+                "estimate_and_solve_portfolio"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "f7ccea65-e82e-4415-8329-2f7ce646c8dd",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "f7ccea65-e82e-4415-8329-2f7ce646c8dd",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "expected_goal_amount_horizon": true,
+            "core_solver": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh7-06-saved-feasibility-negated-guarantee",
+      "user_need": "Giải thích thiếu tiền của đúng bản lưu khi người dùng phủ định yêu cầu cam kết, không từ chối hoặc chuyển sang kịch bản góp tiền dư.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+          "request": {
+            "raw_text": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 4.977,
+          "answer": "«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\n\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 2.300.000 VND/tháng; dự định góp 2.300.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 1.400.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\n\nMức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n\nCăn cứ thu chi của bản lưu được tính ngày 2026-12-01; lượt đối chiếu dữ liệu hiện tại ngày 2026-12-01.\n\nĐây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế. Lượt này chưa thay đổi kế hoạch hoặc thực hiện giao dịch.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "«Mua xe»: cần 45.000.000 VND sau 12 tháng, vốn ban đầu 0 VND.\n\nTheo bản kế hoạch đã lưu phiên bản 1, mức rủi ro áp dụng 3/5, tổng cần góp 3.700.000 VND/tháng. Ngân sách đã chọn 2.300.000 VND/tháng; dự định góp 2.300.000 VND/tháng. Khoản dư an toàn lúc lập là 10.000.000 VND/tháng. Ngân sách của bản đã lưu chưa đủ, còn thiếu 1.400.000 VND/tháng. Bạn có thể kéo dài thời hạn hoặc đổi ngân sách rồi tính lại. Đây là dự phóng theo lợi suất giả định, không bảo đảm lợi nhuận. Lượt này chỉ giải thích bản đã lưu, chưa thay đổi kế hoạch.\n\nMức góp mỗi tháng là khoản cần dành đều để đạt số tiền mục tiêu đúng hạn. Thời hạn ngắn hơn hoặc mục tiêu cao hơn thường làm khoản cần góp tăng; vốn có sẵn và lợi suất giả định giúp giảm khoản cần góp.\n\nCăn cứ thu chi của bản lưu được tính ngày 2026-12-01; lượt đối chiếu dữ liệu hiện tại ngày 2026-12-01.\n\nĐây là ước tính theo giả định mô phỏng, không bảo đảm lợi nhuận hay giới hạn lỗ thực tế. Lượt này chưa thay đổi kế hoạch hoặc thực hiện giao dịch.",
+            "sources": [
+              {
+                "title": "Công thức góp định kỳ và quy tắc phân bổ nội bộ",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_monthly_contribution"
+          ],
+          "traces": [
+            {
+              "schema": "SemanticDecision",
+              "prompt_bytes": 7077,
+              "input": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "action": "explain_monthly_contribution",
+                "conversation_mode": "new",
+                "resume_action": null,
+                "funding_basis": "saved_plan",
+                "funding_quote": null,
+                "arguments": null,
+                "clarification_question": null,
+                "terms": [],
+                "evidence": [
+                  {
+                    "field": "monthly_budget_vnd",
+                    "quote": "giữ khoản đang góp như cũ"
+                  }
+                ]
+              },
+              "seconds": 2.155
+            },
+            {
+              "schema": "SemanticInputReview",
+              "prompt_bytes": 9310,
+              "input": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+              "recent_messages": 0,
+              "active_goal_count": 1,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "parameter_issues": [],
+                "unhandled_inputs": []
+              },
+              "seconds": 1.268
+            },
+            {
+              "core": "cashflow",
+              "output": {
+                "session_id": "808bd8b9-282b-43f1-8131-4a5a32bc9b15",
+                "income_stable_vnd": 26000000,
+                "expense_fixed_vnd": 9000000,
+                "expense_var_avg_vnd": 7000000,
+                "safe_surplus_vnd": 10000000,
+                "volatility_flag": false,
+                "emergency_fund": {
+                  "target_vnd": 27000000,
+                  "current_vnd": 45000000,
+                  "is_sufficient": true
+                },
+                "leaks": [],
+                "uncategorized_review_items": [
+                  {
+                    "tx_id": "b14b5209-06d9-41de-937b-dc3d43dd22fe",
+                    "amount_vnd": 4000000,
+                    "date": "2026-12-01",
+                    "memo": "",
+                    "suggested_options": [
+                      "EXPENSE_FIXED",
+                      "EXPENSE_OTHER",
+                      "ONE_OFF"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "schema": "GroundedOutline",
+              "prompt_bytes": 2215,
+              "input": "Tôi không yêu cầu tiền chắc chắn tăng hay hứa không bao giờ lỗ. Chỉ đọc giúp kế hoạch xe hiện đã lưu: giữ khoản đang góp như cũ thì dự phóng đến hạn có thiếu không? Không tăng tiền góp để làm con số đẹp hơn và không sửa kế hoạch.",
+              "recent_messages": 0,
+              "active_goal_count": 0,
+              "has_summary": false,
+              "has_pending": false,
+              "output": {
+                "focus": "decision",
+                "section_order": [
+                  "f1",
+                  "f2",
+                  "f0",
+                  "f3",
+                  "disclosure"
+                ]
+              },
+              "seconds": 1.533
+            },
+            {
+              "tools_used": [
+                "explain_monthly_contribution"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "808bd8b9-282b-43f1-8131-4a5a32bc9b15",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "5e613381-bdee-4bd7-b9b0-5b5b004b22e8",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 2300000,
+                  "planned_monthly_vnd": 2300000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 1400000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 19,
+                        "monthly_vnd": 2250000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 28533214,
+                        "monthly_vnd": 2300000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1610000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 690000,
+                      "ratio": 0.3,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ],
+                  "calculation_context": {
+                    "income_stable_vnd": 26000000,
+                    "expense_fixed_vnd": 9000000,
+                    "expense_var_avg_vnd": 7000000,
+                    "emergency_target_vnd": 27000000,
+                    "emergency_current_vnd": 45000000,
+                    "policy_version": "2026.11.v3",
+                    "calculation_date": "2026-12-01"
+                  }
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "808bd8b9-282b-43f1-8131-4a5a32bc9b15",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "5e613381-bdee-4bd7-b9b0-5b5b004b22e8",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 3,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 2300000,
+                  "planned_monthly_vnd": 2300000,
+                  "feasibility": {
+                    "status": "OVER_BUDGET",
+                    "gap_vnd": 1400000,
+                    "options": [
+                      {
+                        "type": "EXTEND_HORIZON",
+                        "goal_id": "car",
+                        "new_horizon_months": 19,
+                        "monthly_vnd": 2250000
+                      },
+                      {
+                        "type": "REDUCE_TARGET",
+                        "goal_id": "car",
+                        "new_target_vnd": 28533214,
+                        "monthly_vnd": 2300000
+                      }
+                    ]
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1610000,
+                      "ratio": 0.7,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 690000,
+                      "ratio": 0.3,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ],
+                  "calculation_context": {
+                    "income_stable_vnd": 26000000,
+                    "expense_fixed_vnd": 9000000,
+                    "expense_var_avg_vnd": 7000000,
+                    "emergency_target_vnd": 27000000,
+                    "emergency_current_vnd": 45000000,
+                    "policy_version": "2026.11.v3",
+                    "calculation_date": "2026-12-01"
+                  }
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true,
+            "core_cashflow": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    }
+  ]
+}

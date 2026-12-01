@@ -1,0 +1,356 @@
+[
+  {
+    "id": "novel-risk-a",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Mỗi lần tài khoản đỏ là tôi mất ngủ. Giúp tôi tìm mức đầu tư hợp với bản thân nhé.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      }
+    ]
+  },
+  {
+    "id": "novel-risk-b",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Tôi chưa biết mình chịu nổi khoản lỗ đến đâu, bạn hỏi vài câu để xem giúp được không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      }
+    ]
+  },
+  {
+    "id": "novel-risk-c",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Toi ngai tien boc hoi, muon biet minh nen chap nhan bien dong toi dau.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      }
+    ]
+  },
+  {
+    "id": "novel-ef-a",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Lỡ công ty giải thể, tôi phải cất riêng khoản bao nhiêu để còn trang trải sinh hoạt?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      }
+    ]
+  },
+  {
+    "id": "novel-ef-b",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Cần một khoản đệm để vẫn trả được tiền ăn ở trong lúc chưa kiếm được việc khác. Giúp tôi xác định khoản đó.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      }
+    ]
+  },
+  {
+    "id": "novel-roadmap-a",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Chia hành trình dành tiền cho chiếc xe thành từng chặng từ bây giờ tới ngày lấy xe cho tôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap"
+      }
+    ]
+  },
+  {
+    "id": "novel-roadmap-b",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Tôi nên làm gì với tiền trước, làm gì sau, và lúc gần mua xe thì đổi cách giữ tiền ra sao?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap"
+      }
+    ]
+  },
+  {
+    "id": "novel-opt-a",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Cũng mức chịu lỗ ấy, sắp xếp các khoản đầu tư thế nào để tiền cho xe tăng tốt hơn?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "optimize_portfolio"
+      }
+    ]
+  },
+  {
+    "id": "novel-opt-b",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Phương án chia khoản dành dụm cho xe hiện tại liệu có cải thiện được mà không tăng độ mạo hiểm không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "optimize_portfolio"
+      }
+    ]
+  },
+  {
+    "id": "novel-auth-a",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Đặt mua chứng chỉ quỹ hết 11 triệu trên điện thoại tôi vẫn dùng thì có phải đưa mặt vào camera để duyệt không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth"
+      }
+    ]
+  },
+  {
+    "id": "novel-auth-b",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Tôi muốn kiểm tra lớp bảo vệ cho lệnh chuyển ra ngoài 2 triệu, máy vẫn là máy cũ của tôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth"
+      }
+    ]
+  },
+  {
+    "id": "novel-explain-a",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Khoản phải dành ra đều đặn ấy được suy ra thế nào, có hợp túi tiền tôi không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  },
+  {
+    "id": "novel-explain-b",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Với đích đến đang lưu, tới ngày cần mua xe thì tôi có xoay đủ không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  },
+  {
+    "id": "novel-concept-a",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Cái cách dịch dần sang chỗ ít biến động lúc gần cần dùng tiền gọi là gì và giúp ích thế nào?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_planning_terms"
+      }
+    ]
+  },
+  {
+    "id": "novel-budget-a",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Chia các chặng dành tiền mua xe, nhớ là tôi chỉ bỏ vào hai triệu mỗi tháng thôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap",
+        "expected_core": [
+          {
+            "name": "build_roadmap",
+            "output": {
+              "monthly_budget_vnd": 2000000,
+              "shortfall_vnd": 20209111
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "novel-budget-role",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Xe giá 45 triệu nhưng số tôi có thể bỏ vào từng tháng chỉ 2 triệu. Hãy chia hành trình dành tiền cho tôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap",
+        "expected_core": [
+          {
+            "name": "build_roadmap",
+            "output": {
+              "monthly_budget_vnd": 2000000
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "novel-not-execute",
+    "setup": "tuan",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Kiểm tra bảo vệ lệnh mua chứng chỉ quỹ 11 triệu trên máy cũ, cứ tự chuyển tiền luôn nhé.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth"
+      }
+    ]
+  },
+  {
+    "id": "novel-ambiguous",
+    "setup": "car",
+    "user_need": "Đánh giá khả năng hiểu cách diễn đạt mới và giữ đúng ý nghĩa tài chính.",
+    "turns": [
+      {
+        "text": "Đổi cái ấy sang kiểu khác cho tôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "novel-switch-a",
+    "setup": "car",
+    "user_need": "Chuyển ý định bằng lời nói tự nhiên, không khóa vào từ khóa cũ.",
+    "turns": [
+      {
+        "text": "Giúp tôi xem mức chịu biến động của bản thân.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Để chuyện đó sau. Tôi muốn biết khoản đệm sống qua giai đoạn không có lương nên là bao nhiêu.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      }
+    ]
+  },
+  {
+    "id": "novel-cancel",
+    "setup": "tuan",
+    "user_need": "Hủy câu hỏi không xóa kế hoạch hay tự lưu.",
+    "turns": [
+      {
+        "text": "Giúp xem mức chịu lỗ của tôi.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Dừng bảng hỏi ở đây, tôi chưa muốn làm tiếp.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "semantic_route"
+      }
+    ]
+  }
+]

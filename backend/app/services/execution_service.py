@@ -76,6 +76,15 @@ class ExecutionService:
             raise PlanVersionConflictError("Suitability changed; regenerate the plan")
         if simulation.planned_monthly_vnd == 0:
             raise DomainValidationError("A zero-contribution plan cannot be executed")
+        if simulation.funding_schedule:
+            if simulation.funding_schedule.current_month != planning_date().replace(day=1):
+                raise PlanVersionConflictError("Installment month changed; review the schedule again")
+            current = CashflowService(self.db).analyze(session_id)
+            if simulation.planned_monthly_vnd + self.monthly_executed_vnd(session_id) > current.safe_surplus_vnd:
+                raise PlanVersionConflictError("This month's contribution capacity changed; review again")
+            regular = current.regular_safe_surplus_vnd if current.regular_safe_surplus_vnd is not None else max(0, current.income_stable_vnd - current.expense_fixed_vnd - current.expense_var_avg_vnd)
+            if simulation.funding_schedule.subsequent_budget_vnd > regular:
+                raise PlanVersionConflictError("Future cashflow changed; review again")
         current = CashflowService(self.db).analyze(session_id)
         if simulation.planned_monthly_vnd > current.safe_surplus_vnd:
             raise PlanVersionConflictError(
@@ -256,6 +265,16 @@ class ExecutionService:
     ) -> PlanExecuteResponse:
         return self.execute(session_id, plan_id, request)
 
+    def monthly_executed_vnd(self, session_id: str) -> int:
+        today = planning_date()
+        start = datetime.combine(today.replace(day=1), time.min, PLANNING_TZ).astimezone(UTC)
+        next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        end = datetime.combine(next_month, time.min, PLANNING_TZ).astimezone(UTC)
+        events = self.db.scalars(select(AuditEvent.metadata_json).where(
+            AuditEvent.demo_session_id == session_id, AuditEvent.event_type == "PLAN_EXECUTED",
+            AuditEvent.created_at >= start, AuditEvent.created_at < end))
+        return sum(event["total_vnd"] for event in events)
+
     def daily_executed_vnd(self, session_id: str, *, now: datetime | None = None) -> int:
         """Sum committed first installments for the Vietnam calendar day."""
         start = datetime.combine(planning_date(now), time.min, PLANNING_TZ).astimezone(UTC)
@@ -289,7 +308,11 @@ class ExecutionService:
                 progress_ratio=self._progress(session_id, active),
                 goals=[SolverGoal.model_validate(goal) for goal in active.goals_json],
             )
+        config = get_planning_config(self.db, session_id)
+        pending_review = config.get("plan_review_pending", {}).get("review") if config.get("plan_review_pending") else None
         return PlannerStateResponse(
+            protected_goal_ids=config.get("protected_goal_ids", []),
+            plan_review=pending_review if pending_review and active and pending_review["plan_id"] == active.id else None,
             session_id=session_id,
             wallet_balance_vnd=self.adapter.wallet_balance(session_id),
             buckets=[
@@ -309,7 +332,7 @@ class ExecutionService:
             goals, simulation
         )
 
-    def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
+    def contributed_principal(self, session_id: str, active: FinancialPlan) -> dict[str, int] | None:
         goals = {goal["goal_id"]: goal for goal in active.goals_json}
         contributed = dict.fromkeys(goals, 0)
         for plan in self.db.scalars(
@@ -334,6 +357,13 @@ class ExecutionService:
                 return None
             for goal_id in goals:
                 contributed[goal_id] += contributions.get(goal_id, 0)
+        return contributed
+
+    def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
+        goals = {goal["goal_id"]: goal for goal in active.goals_json}
+        contributed = self.contributed_principal(session_id, active)
+        if contributed is None:
+            return None
         funded = sum(
             min(
                 goal["target_amount_vnd"],

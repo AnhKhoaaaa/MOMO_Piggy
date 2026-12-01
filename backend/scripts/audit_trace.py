@@ -8,6 +8,11 @@ from app.services.llm_gateway import LLMGateway
 
 
 class AuditAgent(AgentOrchestrator):
+    def __init__(self, **kwargs):
+        kwargs.setdefault("semantic_routing", kwargs["gateway"].settings.llm_semantic_routing_enabled)
+        kwargs.setdefault("semantic_narration", kwargs["gateway"].settings.llm_semantic_narration_enabled)
+        super().__init__(**kwargs)
+
     async def generate(self, *args, **kwargs):
         result = await super().generate(*args, **kwargs)
         self.gateway.events.append({"tools_used": result.tools_used})

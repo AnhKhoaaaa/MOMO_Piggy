@@ -21,6 +21,8 @@ def gateway() -> AsyncMock:
 
 
 @pytest.mark.parametrize(("text", "expected"), [
+    ("mua xe 63 cu trong 11 thang", "mua xe 63000000 VND trong 11 tháng"),
+    ("2 cu khoai", "2 cu khoai"),
     ("45 củ trong 1 năm", "45000000 VND trong 12 tháng"),
     ("5 lốp", "500000 VND"),
     ("hai lít rưỡi", "250000 VND"),
@@ -55,6 +57,7 @@ async def test_goal_extraction_uses_the_shared_model_and_normalized_input(gatewa
     assert json.loads(kwargs["prompt"]) == {
         "reference_date": "2026-11-26",
         "user_message": "Để dành 45000000 VND mua xe máy trong 12 tháng",
+        "raw_user_message": request.raw_text,
         "context": None,
     }
 
@@ -145,6 +148,8 @@ async def test_multiple_goals_ask_where_to_assign_savings(gateway: AsyncMock) ->
 async def test_recurring_contribution_is_not_an_explicit_target(gateway: AsyncMock, proposed_budget, source) -> None:
     gateway.generate_structured.return_value = GoalExtractionResult(
         intent="CREATE_PLAN",
+        recurring_contribution={"amount_vnd":500000,"period":"WEEK","evidence_quote":source},
+        recurring_contribution_status="STATED",
         goals=[{"title": "Đi Đà Lạt", "target_amount_vnd": proposed_budget, "horizon_months": 6}],
     )
 
@@ -163,6 +168,8 @@ async def test_recurring_contribution_is_not_an_explicit_target(gateway: AsyncMo
 async def test_explicit_budget_can_accompany_recurring_contribution(gateway: AsyncMock) -> None:
     gateway.generate_structured.return_value = GoalExtractionResult(
         intent="CREATE_PLAN",
+        recurring_contribution={"amount_vnd":500000,"period":"WEEK","evidence_quote":"mỗi tuần góp 500 cành"},
+        recurring_contribution_status="STATED",
         goals=[{"title": "Đi Đà Lạt", "target_amount_vnd": 12000000, "horizon_months": 6}],
     )
     result = await GoalNLPService(gateway).analyze(PlanGenerateRequest(

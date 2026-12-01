@@ -1,0 +1,106 @@
+{
+  "date": "2026-12-01",
+  "scope": "Manual cashflow plus isolated sandbox one-off expense; ASGI HTTP and real configured model. No native browser verification.",
+  "backend_tests": {
+    "passed": 812,
+    "new_period_tests": 51,
+    "log": "period_checks/backend-tests.log"
+  },
+  "frontend": {
+    "lint": "PASS",
+    "build": "PASS",
+    "browser": "UNAVAILABLE: Local browser access is unavailable for this chat"
+  },
+  "final_live_run": {
+    "report": "period_release_flow.json",
+    "result": "PASS",
+    "model": "gpt-5.4-mini",
+    "steps": 13,
+    "matches_current_app_source": true,
+    "report_sha256": "6c5b69c7054eb7583f430d493ab6ddac13901a583466eaa4f824b76f9c9557a5",
+    "plan": [
+      {
+        "title": "Đi Nhật",
+        "target_amount_vnd": 50000000,
+        "horizon_months": 13,
+        "priority": "MEDIUM",
+        "goal_type": "TRAVEL",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "c3fb4fda21c245e4a68dc05ca46e1da3"
+      },
+      {
+        "title": "Mua nhà",
+        "target_amount_vnd": 400000000,
+        "horizon_months": 60,
+        "priority": "MEDIUM",
+        "goal_type": "HOUSE",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "22c687b96bb54dd0b7efad2f4c2657b2"
+      }
+    ],
+    "schedule": {
+      "current_month": "2026-12-01",
+      "subsequent_budget_vnd": 9400000,
+      "subsequent_planned_vnd": 9400000,
+      "goals": [
+        {
+          "goal_id": "c3fb4fda21c245e4a68dc05ca46e1da3",
+          "current_vnd": 0,
+          "subsequent_monthly_vnd": 3800000,
+          "horizon_months": 13,
+          "target_vnd": 50000000,
+          "expected_at_deadline_vnd": 51203369
+        },
+        {
+          "goal_id": "22c687b96bb54dd0b7efad2f4c2657b2",
+          "current_vnd": 0,
+          "subsequent_monthly_vnd": 5600000,
+          "horizon_months": 60,
+          "target_vnd": 400000000,
+          "expected_at_deadline_vnd": 405991232
+        }
+      ],
+      "assumption": "Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."
+    },
+    "wallet_after_expense_vnd": 7600000,
+    "wallet_after_confirmation_vnd": 7600000,
+    "protection_satisfied": true
+  },
+  "earlier_live_runs": [
+    {
+      "report": "period_final_flow.json",
+      "result": "PASS",
+      "note": "Intermediate code; consult embedded source hashes"
+    },
+    {
+      "report": "period_full_flow_a.json",
+      "result": "PASS",
+      "note": "Intermediate code; consult embedded source hashes"
+    },
+    {
+      "report": "period_full_flow_b.json",
+      "result": "PASS",
+      "note": "Intermediate code; consult embedded source hashes"
+    },
+    {
+      "report": "period_full_flow_c.json",
+      "result": "PASS",
+      "note": "Intermediate code; consult embedded source hashes"
+    },
+    {
+      "report": "period_verified_flow.json",
+      "result": "PASS",
+      "note": "Intermediate code; consult embedded source hashes"
+    }
+  ],
+  "remaining": [
+    "Historical cashflow one-off classification not implemented; period schedule verified on manual source",
+    "No automatic recurring execution",
+    "No direct UI/browser acceptance",
+    "General AI evaluation and expense-cut delta semantics not revalidated"
+  ],
+  "pushed": false,
+  "public_deploy_updated": false
+}

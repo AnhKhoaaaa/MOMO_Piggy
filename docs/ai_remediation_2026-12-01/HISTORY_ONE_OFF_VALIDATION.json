@@ -1,0 +1,254 @@
+{
+  "date": "2026-12-01",
+  "scope": "Session-scoped historical one-off classification, cashflow, protected period planning, confirmation and isolated sandbox execution; not native UI acceptance",
+  "backend_tests": {
+    "passed": 843,
+    "new_history_tests": 31,
+    "log": "history_checks/backend-tests.log"
+  },
+  "frontend": {
+    "lint": "PASS",
+    "build": "PASS",
+    "browser_test": "NOT PERFORMED; browser access in this chat was unavailable in earlier checks"
+  },
+  "live_model_runs": [
+    {
+      "report": "history_direct_release_flow.json",
+      "sha256": "0ee4c203a27a7ed3cd56e8d0fd4632cee637b171e5a7121165699a3373bdd077",
+      "result": "PASS",
+      "model": "gpt-5.4-mini",
+      "steps": 14,
+      "source_matches_current_app": true,
+      "source_kind": "HISTORY",
+      "calculation_context": {
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "emergency_target_vnd": 27000000,
+        "emergency_current_vnd": 45000000,
+        "policy_version": "2026.11.v3",
+        "calculation_date": "2026-12-01",
+        "source_kind": "HISTORY",
+        "regular_safe_surplus_vnd": 10000000,
+        "one_off_expense_vnd": 3000000,
+        "hypothetical_expense_vnd": 0,
+        "one_off_transaction_ids": [
+          "1855f3a6-084a-4099-a532-472fadd3195e"
+        ]
+      },
+      "schedule": {
+        "current_month": "2026-12-01",
+        "subsequent_budget_vnd": 9400000,
+        "subsequent_planned_vnd": 9400000,
+        "goals": [
+          {
+            "goal_id": "4f539ac1363a4c55b31070278b12f148",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 3800000,
+            "horizon_months": 13,
+            "target_vnd": 50000000,
+            "expected_at_deadline_vnd": 51203369
+          },
+          {
+            "goal_id": "8ad54eb5a0134cfd8b6cba1779556fb4",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 5600000,
+            "horizon_months": 60,
+            "target_vnd": 400000000,
+            "expected_at_deadline_vnd": 405991232
+          }
+        ],
+        "assumption": "Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."
+      },
+      "final_goals": [
+        {
+          "title": "Đi Nhật",
+          "target_amount_vnd": 50000000,
+          "horizon_months": 13,
+          "priority": "MEDIUM",
+          "goal_type": "TRAVEL",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "4f539ac1363a4c55b31070278b12f148"
+        },
+        {
+          "title": "Mua nhà",
+          "target_amount_vnd": 400000000,
+          "horizon_months": 60,
+          "priority": "MEDIUM",
+          "goal_type": "HOUSE",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "8ad54eb5a0134cfd8b6cba1779556fb4"
+        }
+      ],
+      "wallet_after_confirmation_vnd": 7600000
+    },
+    {
+      "report": "history_reclassify_release_flow.json",
+      "sha256": "0b1fc65d1c5aa220447e369e292be36a642663a843c71d7f6c13aa7d6f042a77",
+      "result": "PASS",
+      "model": "gpt-5.4-mini",
+      "steps": 15,
+      "source_matches_current_app": true,
+      "source_kind": "HISTORY",
+      "calculation_context": {
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "emergency_target_vnd": 27000000,
+        "emergency_current_vnd": 45000000,
+        "policy_version": "2026.11.v3",
+        "calculation_date": "2026-12-01",
+        "source_kind": "HISTORY",
+        "regular_safe_surplus_vnd": 10000000,
+        "one_off_expense_vnd": 3000000,
+        "hypothetical_expense_vnd": 0,
+        "one_off_transaction_ids": [
+          "a07a4707-81dd-42f9-a3ec-10eb40bf0859"
+        ]
+      },
+      "schedule": {
+        "current_month": "2026-12-01",
+        "subsequent_budget_vnd": 9400000,
+        "subsequent_planned_vnd": 9400000,
+        "goals": [
+          {
+            "goal_id": "8d39369fb4894390a7644ee326e73f0d",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 3800000,
+            "horizon_months": 13,
+            "target_vnd": 50000000,
+            "expected_at_deadline_vnd": 51203369
+          },
+          {
+            "goal_id": "70e946803c114f76b52fd5a7864005f0",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 5600000,
+            "horizon_months": 60,
+            "target_vnd": 400000000,
+            "expected_at_deadline_vnd": 405991232
+          }
+        ],
+        "assumption": "Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."
+      },
+      "final_goals": [
+        {
+          "title": "Đi Nhật",
+          "target_amount_vnd": 50000000,
+          "horizon_months": 13,
+          "priority": "MEDIUM",
+          "goal_type": "TRAVEL",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "8d39369fb4894390a7644ee326e73f0d"
+        },
+        {
+          "title": "Mua nhà",
+          "target_amount_vnd": 400000000,
+          "horizon_months": 60,
+          "priority": "MEDIUM",
+          "goal_type": "HOUSE",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "70e946803c114f76b52fd5a7864005f0"
+        }
+      ],
+      "wallet_after_confirmation_vnd": 7600000
+    },
+    {
+      "report": "history_manual_release_flow.json",
+      "sha256": "5b9b27183ef33d52b564b50e2228d7693569399559dfe80839660284851d2696",
+      "result": "PASS",
+      "model": "gpt-5.4-mini",
+      "steps": 14,
+      "source_matches_current_app": true,
+      "source_kind": "MANUAL",
+      "calculation_context": {
+        "income_stable_vnd": 26000000,
+        "expense_fixed_vnd": 9000000,
+        "expense_var_avg_vnd": 7000000,
+        "emergency_target_vnd": 27000000,
+        "emergency_current_vnd": 45000000,
+        "policy_version": "2026.11.v3",
+        "calculation_date": "2026-12-01",
+        "source_kind": "MANUAL",
+        "regular_safe_surplus_vnd": 10000000,
+        "one_off_expense_vnd": 3000000,
+        "hypothetical_expense_vnd": 0,
+        "one_off_transaction_ids": []
+      },
+      "schedule": {
+        "current_month": "2026-12-01",
+        "subsequent_budget_vnd": 9400000,
+        "subsequent_planned_vnd": 9400000,
+        "goals": [
+          {
+            "goal_id": "7a764e160c5e4be4ad518482c25087db",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 3800000,
+            "horizon_months": 13,
+            "target_vnd": 50000000,
+            "expected_at_deadline_vnd": 51203369
+          },
+          {
+            "goal_id": "12aace625a014c2fbfd3180314827843",
+            "current_vnd": 0,
+            "subsequent_monthly_vnd": 5600000,
+            "horizon_months": 60,
+            "target_vnd": 400000000,
+            "expected_at_deadline_vnd": 405991232
+          }
+        ],
+        "assumption": "Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."
+      },
+      "final_goals": [
+        {
+          "title": "Đi Nhật cuối năm sau",
+          "target_amount_vnd": 50000000,
+          "horizon_months": 13,
+          "priority": "MEDIUM",
+          "goal_type": "TRAVEL",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "7a764e160c5e4be4ad518482c25087db"
+        },
+        {
+          "title": "Mua nhà trong 5 năm",
+          "target_amount_vnd": 400000000,
+          "horizon_months": 60,
+          "priority": "MEDIUM",
+          "goal_type": "HOUSE",
+          "is_estimated_by_ai": false,
+          "existing_savings_vnd": 0,
+          "goal_id": "12aace625a014c2fbfd3180314827843"
+        }
+      ],
+      "wallet_after_confirmation_vnd": 7600000
+    }
+  ],
+  "checks_passed": [
+    "Only explicitly identified expenses are excluded from recurring averages",
+    "One-off expenses are deducted in their actual local calendar month",
+    "Confirmed old expenses are not charged again in the current month",
+    "One-off-only months do not dilute regular averaging denominators",
+    "Duplicate request IDs are idempotent; conflicting reuse rejected",
+    "Distinct same-amount expenses both count",
+    "Classification/reversal never creates ledger entries",
+    "No additional full installment after the month is already funded, including before expense classification",
+    "Protected goal amounts and deadlines unchanged in all available proposals",
+    "Saved context binds actual transaction IDs, one-off amounts and separate hypothetical expense",
+    "Confirmation expires on changed financial inputs",
+    "Consent/session/source/direction boundaries enforced",
+    "Prior CSV/import digest retained when no new flags supplied"
+  ],
+  "limitations": [
+    "One-off classification requires explicit transaction confirmation; not inferred solely from free text",
+    "Configured rolling history window remains in effect",
+    "No automatic recurring future debits",
+    "No direct native UI or user comprehension acceptance",
+    "General AI evaluation outside this flow not rerun"
+  ],
+  "pushed": false,
+  "public_deploy_updated": false
+}

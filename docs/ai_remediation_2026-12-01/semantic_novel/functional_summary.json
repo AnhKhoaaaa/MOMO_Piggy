@@ -1,0 +1,13 @@
+{
+  "cases": 20,
+  "turns": 22,
+  "outcomes": {
+    "PASS": 21,
+    "FAIL": 1
+  },
+  "all_checks_passed_cases": 19,
+  "latency_median": 5.606,
+  "latency_p95": 11.688,
+  "latency_max": 11.749,
+  "limitation": "Functional assertions only. Not a content-quality or human-comprehension pass rate."
+}

@@ -1,0 +1,98 @@
+{
+  "scope": "Synthetic ASGI HTTP + real configured LLM + isolated database; not native UI verification",
+  "cases": [
+    {
+      "report": "mvp_full_flow_a.json",
+      "sha256": "e21ca5d11fe3ee488fe46fc5d74fd17938186ebc31486f79576d53aa0a465140",
+      "model": "gpt-5.4-mini",
+      "steps": 13,
+      "japan": {
+        "title": "Đi Nhật vào cuối năm sau",
+        "target_amount_vnd": 50000000,
+        "horizon_months": 13,
+        "priority": "MEDIUM",
+        "goal_type": "TRAVEL",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "70356b3827c84abb92a906bcf3e57dc7"
+      },
+      "house": {
+        "title": "Mua nhà",
+        "target_amount_vnd": 400000000,
+        "horizon_months": 84,
+        "priority": "MEDIUM",
+        "goal_type": "HOUSE",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "f73efb0c8d464ad3a4b9aa4993653a75"
+      },
+      "wallet_after_execution": 10600000,
+      "wallet_after_expense": 7600000,
+      "result": "PASS"
+    },
+    {
+      "report": "mvp_full_flow_b.json",
+      "sha256": "a5ea4dcc8515b7e5548abc5ebb260deceb4fb5c2ac4801c70e9a8ff39073a777",
+      "model": "gpt-5.4-mini",
+      "steps": 13,
+      "japan": {
+        "title": "Đi Nhật",
+        "target_amount_vnd": 50000000,
+        "horizon_months": 13,
+        "priority": "LOW",
+        "goal_type": "TRAVEL",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "cbb8d1242d1f4f3c86fd6ca953efd962"
+      },
+      "house": {
+        "title": "Mua nhà",
+        "target_amount_vnd": 400000000,
+        "horizon_months": 84,
+        "priority": "LOW",
+        "goal_type": "HOUSE",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "ec56df012383414fa4961e9c68620e3b"
+      },
+      "wallet_after_execution": 10600000,
+      "wallet_after_expense": 7600000,
+      "result": "PASS"
+    },
+    {
+      "report": "mvp_full_flow_c.json",
+      "sha256": "198bfcc8237613a145570c8f0c57ba457a3694e17b02901253647107900628f3",
+      "model": "gpt-5.4-mini",
+      "steps": 13,
+      "japan": {
+        "title": "Đi Nhật",
+        "target_amount_vnd": 50000000,
+        "horizon_months": 13,
+        "priority": "MEDIUM",
+        "goal_type": "TRAVEL",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "ac66d3f987d14128b6a5781d88370484"
+      },
+      "house": {
+        "title": "Mua nhà",
+        "target_amount_vnd": 400000000,
+        "horizon_months": 84,
+        "priority": "MEDIUM",
+        "goal_type": "HOUSE",
+        "is_estimated_by_ai": false,
+        "existing_savings_vnd": 0,
+        "goal_id": "58bbeefbe2514a63a2b0c737b928a86d"
+      },
+      "wallet_after_execution": 10600000,
+      "wallet_after_expense": 7600000,
+      "result": "PASS"
+    }
+  ],
+  "backend_tests": 761,
+  "ui_build": "PASS",
+  "ui_lint": "PASS",
+  "browser_check": "BLOCKED: local browser access unavailable; native getApp returned cgWindowNotFound",
+  "remaining": "One-off expense is still evaluated under a disclosed current-budget snapshot, not variable monthly schedules.",
+  "status": "MVP flow tested; not full-system acceptance"
+}

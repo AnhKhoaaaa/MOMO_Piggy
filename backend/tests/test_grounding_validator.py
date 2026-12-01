@@ -80,3 +80,14 @@ def test_policy_rate_is_checked_for_the_correct_product(simulation):
 
 def test_execution_entry_point_applies_grounding(db, simulation):
     assert ExecutionService(db).validate_explanation("Góp 999 tỷ nhé", simulation) == solver_explanation(simulation)
+
+
+def test_no_surplus_explanation_gives_safe_next_step(simulation):
+    zero = SimulationResult.model_validate({**simulation.model_dump(), "safe_surplus_vnd": 0,
+        "budget_vnd": 0, "planned_monthly_vnd": 0, "allocations_by_product": [],
+        "feasibility": {"status": "NO_SURPLUS", "gap_vnd": simulation.total_monthly_required_vnd}})
+    text = solver_explanation(zero)
+    assert "chưa có khoản dư an toàn để góp" in text
+    assert "rà soát thu chi" in text
+    assert "tính lại" in text
+    assert not ground_explanation(text, zero).used_fallback

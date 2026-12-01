@@ -1,0 +1,10 @@
+{
+  "test": "Stored assistant response sources survive page reload",
+  "transport": "Real browser, mocked history API; does not certify live integration",
+  "passed": true,
+  "layout": {
+    "width": 390,
+    "scroll": 390
+  },
+  "errors": []
+}

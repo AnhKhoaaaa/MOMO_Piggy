@@ -1,0 +1,254 @@
+[
+  {
+    "id": "nlp-1",
+    "setup": "tuan",
+    "user_need": "Hiểu đúng số tiền và kỳ hạn, nói rõ tính khả thi.",
+    "turns": [
+      {
+        "text": "Mua xe 63 triệu trong 11 tháng",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            63000000,
+            11
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "why-pmt",
+    "setup": "car",
+    "user_need": "Giải thích tiền góp bằng ngôn ngữ đơn giản theo mục tiêu đang lưu.",
+    "turns": [
+      {
+        "text": "Tại sao tôi phải góp từng ấy tiền mỗi tháng? Giải thích dễ hiểu giúp tôi.",
+        "follow_pending": false,
+        "save": false
+      }
+    ]
+  },
+  {
+    "id": "risk-multiturn",
+    "setup": "tuan",
+    "user_need": "Hỏi từng câu, hiểu câu trả lời tự nhiên rồi giải thích kết quả.",
+    "turns": [
+      {
+        "text": "Đánh giá khẩu vị rủi ro",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Tôi giữ nguyên kế hoạch chờ hồi phục",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "answer_excludes": [
+          "85 triệu"
+        ]
+      },
+      {
+        "text": "Tôi chấp nhận lãi 6–8%, có thể âm 5%",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ]
+      },
+      {
+        "text": "Tôi mới chỉ gửi tiết kiệm",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ]
+      },
+      {
+        "text": "Xác nhận lưu đánh giá",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ef-full",
+    "setup": "tuan",
+    "user_need": "Giải thích tại sao cần 6 tháng, số đang có so với số cần.",
+    "turns": [
+      {
+        "text": "Tính quỹ khẩn cấp: chi thiết yếu 5 triệu/tháng, một nguồn lương, tìm việc mức trung bình, nghĩa vụ mức trung bình.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_vnd": 30000000
+            }
+          }
+        ]
+      },
+      {
+        "text": "Xác nhận lưu đánh giá",
+        "follow_pending": true,
+        "save": true,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_vnd": 30000000
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "switch-pending",
+    "setup": "tuan",
+    "user_need": "Khi đổi chủ đề giữa hỏi bổ sung, người dùng được chuyển công cụ.",
+    "turns": [
+      {
+        "text": "Đánh giá khẩu vị rủi ro",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Bỏ qua chuyện đó, giờ tính quỹ khẩn cấp cho tôi.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      }
+    ]
+  },
+  {
+    "id": "roadmap-scenario",
+    "setup": "car",
+    "user_need": "Lộ trình cho đúng mục tiêu/ngân sách và có lời giải thích.",
+    "turns": [
+      {
+        "text": "Xem lộ trình nếu tôi chỉ góp 2 triệu mỗi tháng cho mua xe, đừng dùng toàn bộ khoản dư.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap",
+        "expected_core": [
+          {
+            "name": "build_roadmap",
+            "output": {
+              "monthly_budget_vnd": 2000000,
+              "projected_goal_value_vnd": 24790889,
+              "shortfall_vnd": 20209111
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "optimize-explain",
+    "setup": "car",
+    "user_need": "Giải thích chứng nhận tính toán cho người chưa biết LP.",
+    "turns": [
+      {
+        "text": "Tối ưu danh mục cho xe, giải thích dễ hiểu tôi được lợi gì, đừng dùng thuật ngữ LP hay Pareto.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "optimize_portfolio",
+        "answer_excludes": [
+          "LP",
+          "bps",
+          "Pareto"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth-full",
+    "setup": "tuan",
+    "user_need": "Hiểu điều kiện xác thực và chỉ mô phỏng, không yêu cầu OTP.",
+    "turns": [
+      {
+        "text": "Kiểm tra xác thực giao dịch mua chứng chỉ quỹ 11 triệu, trên thiết bị đang dùng, không phải thiết bị mới.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth"
+      }
+    ]
+  },
+  {
+    "id": "fresh-zero",
+    "setup": "car",
+    "user_need": "Biến thể mới, kiểm tra đúng ý định và ràng buộc trước khi sửa tiếp.",
+    "turns": [
+      {
+        "text": "Xem lộ trình mua xe, mức góp mỗi tháng bằng 0 đồng.",
+        "save": false,
+        "follow_pending": false,
+        "expected_tool": "build_roadmap",
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_core": [
+          {
+            "name": "build_roadmap",
+            "output": {
+              "monthly_budget_vnd": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fresh-terms",
+    "setup": "none",
+    "user_need": "Biến thể mới, kiểm tra đúng ý định và ràng buộc trước khi sửa tiếp.",
+    "turns": [
+      {
+        "text": "Giải nghĩa PMT và drawdown là gì cho người mới?",
+        "save": false,
+        "follow_pending": false,
+        "expected_tool": "explain_planning_terms",
+        "expected_status": [
+          "PRODUCT_QA"
+        ]
+      }
+    ]
+  }
+]

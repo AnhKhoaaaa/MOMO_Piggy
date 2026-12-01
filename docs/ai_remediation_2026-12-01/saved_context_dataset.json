@@ -1,0 +1,86 @@
+[
+  {
+    "id": "saved-context-1",
+    "setup": "car",
+    "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+    "plan_budget_vnd": 1000000,
+    "plan_risk_level": 5,
+    "post_setup_cashflow": null,
+    "turns": [
+      {
+        "text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+        "save": false,
+        "follow_pending": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  },
+  {
+    "id": "saved-context-2",
+    "setup": "car",
+    "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+    "plan_budget_vnd": null,
+    "plan_risk_level": 5,
+    "post_setup_cashflow": null,
+    "turns": [
+      {
+        "text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+        "save": false,
+        "follow_pending": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  },
+  {
+    "id": "saved-context-3",
+    "setup": "car",
+    "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+    "plan_budget_vnd": 2000000,
+    "plan_risk_level": 2,
+    "post_setup_cashflow": {
+      "income_stable_vnd": 8000000,
+      "expense_fixed_vnd": 5000000,
+      "expense_var_avg_vnd": 2000000
+    },
+    "turns": [
+      {
+        "text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+        "save": false,
+        "follow_pending": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  },
+  {
+    "id": "saved-context-4",
+    "setup": "car",
+    "user_need": "Giải thích đúng phiên bản đang lưu, giữ ngân sách/rủi ro và phân biệt thu chi mới.",
+    "plan_budget_vnd": null,
+    "plan_risk_level": 2,
+    "post_setup_cashflow": {
+      "income_stable_vnd": 5000000,
+      "expense_fixed_vnd": 5000000,
+      "expense_var_avg_vnd": 1000000
+    },
+    "turns": [
+      {
+        "text": "Kế hoạch mua xe đang lưu của tôi có đủ tiền đúng hạn không? Giải thích dễ hiểu giúp tôi.",
+        "save": false,
+        "follow_pending": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "explain_monthly_contribution"
+      }
+    ]
+  }
+]

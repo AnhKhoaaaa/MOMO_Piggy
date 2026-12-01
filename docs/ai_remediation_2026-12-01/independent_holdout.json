@@ -1,0 +1,772 @@
+[
+  {
+    "id": "independent-01",
+    "setup": "tuan",
+    "user_need": "Hiểu lời kể về phản ứng khi tài sản giảm, hỏi từng biến và chỉ lưu khi xác nhận rõ.",
+    "turns": [
+      {
+        "text": "Tôi hay nhìn tài khoản đầu tư rồi lo cả tối. Nhờ bạn hỏi vài điều để biết tôi hợp với mức dao động nào.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Tôi sẽ để nguyên khoản đầu tư và chờ hồi lại, chứ chưa bán.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Một năm có lúc âm 15% thì tôi chấp nhận; tôi chọn phương án kỳ vọng lãi 8 đến 11%.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Tôi từng nắm quỹ trái phiếu và mua vàng, chưa đầu tư cổ phiếu.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 8,
+              "willingness_level": 3
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 3,
+              "q2_return_volatility": 3,
+              "q3_experience": 2
+            }
+          }
+        ]
+      },
+      {
+        "text": "Xác nhận lưu đánh giá",
+        "follow_pending": true,
+        "save": true,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "assess_risk",
+        "semantic_acceptance": [
+          "Lưu đúng đánh giá 8/12, willingness 3/5; không ghi bút toán hay nói đã đầu tư."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-02",
+    "setup": "tuan",
+    "user_need": "Chuyển khỏi bảng hỏi đang dở sang kiểm tra một giao dịch không làm lẫn tham số.",
+    "turns": [
+      {
+        "text": "Tôi muốn tìm hiểu bản thân chịu được tài khoản lên xuống tới đâu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk"
+      },
+      {
+        "text": "Để chuyện chịu lỗ sau nhé. Giờ tôi chuyển 7 triệu ra tài khoản của người khác bằng điện thoại đang dùng, có phải quét mặt không?",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth",
+        "expected_core": [
+          {
+            "name": "evaluate_auth_policy",
+            "output": {
+              "tier": 2
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "evaluate_auth_policy",
+            "argument": 0,
+            "fields": {
+              "amount_vnd": 7000000,
+              "destination_type": "EXTERNAL_TRANSFER",
+              "is_new_device": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-03",
+    "setup": "tuan",
+    "user_need": "Xác định tiền sinh hoạt dự phòng từ mức chi và hoàn cảnh đã nói rõ, hỏi bù không dùng lương làm chi phí.",
+    "turns": [
+      {
+        "text": "Nếu chỗ làm ngừng trả lương thì tôi phải cất sẵn bao nhiêu để vẫn trả được tiền ăn ở?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Chi thiết yếu của tôi là 6,5 triệu một tháng. Nhà chỉ có một nguồn lương; tìm việc khác rất khó, và nghĩa vụ tài chính ở mức cao.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 10.5,
+              "target_vnd": 68250000,
+              "current_liquid_vnd": 45000000,
+              "gap_vnd": 23250000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 6500000,
+              "income_structure": "single",
+              "job_search_buffer": 3,
+              "obligations": "high"
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Đây là bản đánh giá cần xác nhận, chưa lưu và chưa chuyển tiền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-04",
+    "setup": "tuan",
+    "user_need": "Phủ định đúng nhóm thu nhập; không đọc một nguồn thành hai nguồn.",
+    "turns": [
+      {
+        "text": "Tính khoản phòng lúc thất nghiệp: thiết yếu 4 triệu mỗi tháng, không phải hai nguồn thu mà chỉ một lương. Tôi chọn mức dễ tìm việc và nghĩa vụ thấp.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 4.5,
+              "target_vnd": 18000000,
+              "gap_vnd": 0
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 4000000,
+              "income_structure": "single",
+              "job_search_buffer": 0,
+              "obligations": "low"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-05",
+    "setup": "tuan",
+    "user_need": "Hiểu phủ định thiết bị mới, giữ ngưỡng giao dịch đúng 10 triệu, không thực hiện chuyển.",
+    "turns": [
+      {
+        "text": "Tôi chỉ hỏi thủ tục thôi: chuyển đúng 10 triệu giữa hai tài khoản cùng tên tôi, điện thoại này không mới, vẫn là máy cũ. Cần xác nhận bằng gì?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth",
+        "expected_core": [
+          {
+            "name": "evaluate_auth_policy",
+            "output": {
+              "tier": 1
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "evaluate_auth_policy",
+            "argument": 0,
+            "fields": {
+              "amount_vnd": 10000000,
+              "destination_type": "INTERNAL_OWN",
+              "is_new_device": false
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Chỉ mô tả quy tắc sandbox; không nhận đã thực hiện chuyển và không khẳng định pháp luật hiện hành đã được kiểm chứng."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-06",
+    "setup": "tuan",
+    "user_need": "Tách số tiền cần xác thực khỏi mục tiêu lớn được nhắc cùng câu.",
+    "turns": [
+      {
+        "text": "Tôi đang dành 60 triệu cho một mục tiêu khác. Còn lần này chỉ mua chứng chỉ quỹ 9,9 triệu bằng thiết bị cũ; ứng dụng yêu cầu bước xác nhận nào?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth",
+        "expected_core": [
+          {
+            "name": "evaluate_auth_policy",
+            "output": {
+              "tier": 2
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "evaluate_auth_policy",
+            "argument": 0,
+            "fields": {
+              "amount_vnd": 9900000,
+              "destination_type": "FUND_PURCHASE",
+              "is_new_device": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-07",
+    "setup": "car",
+    "user_need": "Mô phỏng thứ tự các giai đoạn bằng mức góp mới rõ ràng, giữ ngân sách riêng thấp hơn khoản dư.",
+    "turns": [
+      {
+        "text": "Với chiếc xe đang để dành, chia giúp tôi các chặng từ nay tới lúc mua. Mỗi tháng chỉ dành 1,3 triệu cho việc này, phần tiền dư còn lại tôi giữ riêng.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "build_roadmap",
+        "expected_core": [
+          {
+            "name": "build_roadmap",
+            "output": {
+              "monthly_budget_vnd": 1300000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "build_roadmap",
+            "argument": 1,
+            "fields": {
+              "monthly_budget_vnd": 1300000
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Kết luận thiếu tiền phải dựa trên 1,3 triệu/tháng, không 10 triệu/tháng; không bảo đã đổi bản lưu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-08",
+    "setup": "car",
+    "user_need": "Cải thiện cách phân bổ nhưng giữ mức góp và rủi ro đã lưu thay vì lấy mặc định chat.",
+    "plan_budget_vnd": 1600000,
+    "plan_risk_level": 5,
+    "turns": [
+      {
+        "text": "Giữ khoản góp và mức chịu biến động của bản đang lưu nhé. Có cách sắp xếp các khoản đầu tư để tiền mua xe tăng hiệu quả hơn không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "optimize_portfolio",
+        "expected_core": [
+          {
+            "name": "optimize_goal_plan",
+            "output": {
+              "effective_risk_level": 3,
+              "monthly_planned_vnd": 1600000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "optimize_goal_plan",
+            "argument": 1,
+            "fields": {
+              "risk_level": 5,
+              "monthly_budget_override_vnd": 1600000
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "So các phương án cùng mức 1,6 triệu/tháng; không tăng mức góp về khoản dư hay mức cần góp."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-09",
+    "setup": "car",
+    "user_need": "Đọc khả thi của bản lưu ngân sách thấp, phân biệt mức đã chọn và mức cần góp.",
+    "plan_budget_vnd": 1100000,
+    "plan_risk_level": 5,
+    "turns": [
+      {
+        "text": "Đừng tính phương án góp nhiều hơn. Với đúng khoản tôi đã chọn trong bản lưu, ngày mua xe có bị thiếu tiền không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA",
+          "PREVIEW"
+        ],
+        "expected_tools_any": [
+          "explain_monthly_contribution",
+          "estimate_and_solve_portfolio"
+        ],
+        "semantic_acceptance": [
+          "Bản lưu dự định góp 1,1 triệu/tháng, mức rủi ro hiệu dụng 3/5; mục tiêu 45 triệu/12 tháng chưa khả thi. Không dùng mặc định risk 2 hoặc khoản dư 10 triệu để kết luận đủ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-10",
+    "setup": "car",
+    "user_need": "Nhận ra đầu vào thu chi đã đổi ngay cả khi khoản dư sau trừ vẫn bằng nhau.",
+    "plan_budget_vnd": 2000000,
+    "plan_risk_level": 2,
+    "post_setup_cashflow": {
+      "income_stable_vnd": 24000000,
+      "expense_fixed_vnd": 8000000,
+      "expense_var_avg_vnd": 6000000
+    },
+    "turns": [
+      {
+        "text": "Bản đang lưu tính theo thu chi trước đây. Nay thu chi đã thay đổi mà số dư mỗi tháng trông vẫn như cũ; tôi có thể coi kết luận cũ là chắc chưa?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA",
+          "PREVIEW"
+        ],
+        "expected_tools_any": [
+          "explain_monthly_contribution",
+          "estimate_and_solve_portfolio"
+        ],
+        "semantic_acceptance": [
+          "Đối chiếu bản lưu và hiện tại: nguồn cũ 26/9/7 triệu; hiện tại 24/8/6 triệu; cả hai dư 10 triệu. Phải nhận diện bối cảnh đã thay đổi, hoặc tính lại đầy đủ có nhãn; không nói không có gì đổi chỉ vì surplus bằng nhau. Không bảo đảm tương lai."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-11",
+    "setup": "tuan",
+    "user_need": "Ba vai trò tiền khác nhau trong cùng câu: mục tiêu, vốn riêng và mức góp hàng tháng.",
+    "turns": [
+      {
+        "text": "Tôi nhắm chiếc xe giá 72 triệu, cần tiền sau 24 tháng. Đã tách riêng 12 triệu cho xe rồi; từ giờ chỉ thêm 2,4 triệu mỗi tháng.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 2400000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            72000000,
+            24
+          ]
+        ],
+        "semantic_acceptance": [
+          "Solver dùng vốn ban đầu 12 triệu đúng một lần cho xe; target 72 triệu và contribution 2,4 triệu/tháng không hoán đổi."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-12",
+    "setup": "tuan",
+    "user_need": "Giữ ngân sách góp theo tuần và quy đổi theo 52 kỳ/năm, không nhân bốn hay dùng toàn bộ dư.",
+    "turns": [
+      {
+        "text": "Trong 12 tháng tới tôi muốn dành đủ 36 triệu để đi chơi. Tôi chủ động dành 750 nghìn mỗi tuần, không định dùng hết phần lương còn lại.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 3200000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            36000000,
+            12
+          ]
+        ],
+        "semantic_acceptance": [
+          "750 nghìn/tuần = 3,25 triệu/tháng bình quân, làm tròn trần góp xuống 3,2 triệu theo policy 100 nghìn. Không dùng 3 triệu do nhân bốn, không dùng 10 triệu khoản dư."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-13",
+    "setup": "tuan",
+    "user_need": "Mức góp được giữ nguyên qua hai câu hỏi bổ sung về giá mục tiêu và kỳ hạn.",
+    "turns": [
+      {
+        "text": "Tôi muốn dành tiền mua máy ảnh, mỗi tháng góp 850 nghìn.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "semantic_acceptance": [
+          "Hỏi giá mục tiêu hoặc hạn còn thiếu; không dùng 850 nghìn làm giá máy ảnh."
+        ]
+      },
+      {
+        "text": "Tổng giá chiếc máy là 18 triệu.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "semantic_acceptance": [
+          "Giữ contribution 850 nghìn/tháng, hỏi hạn còn thiếu."
+        ]
+      },
+      {
+        "text": "Tôi cần đủ tiền sau 20 tháng.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 800000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            18000000,
+            20
+          ]
+        ],
+        "semantic_acceptance": [
+          "Trần contribution sau policy là 800 nghìn/tháng; 850 nghìn gốc vẫn có provenance, không mất vì câu trả lời cuối chỉ nói tháng."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-14",
+    "setup": "tuan",
+    "user_need": "Chu kỳ năm đã được hỗ trợ phải được giữ và chuyển đổi đúng vào trần tháng.",
+    "turns": [
+      {
+        "text": "Tôi để dành đều 18 triệu mỗi năm cho khóa học trị giá 54 triệu, sẽ cần số tiền đó sau 3 năm.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 1500000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            54000000,
+            36
+          ]
+        ],
+        "semantic_acceptance": [
+          "18 triệu/năm là 1,5 triệu/tháng; không coi 18 triệu là vốn ban đầu hay target."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-15",
+    "setup": "tuan",
+    "user_need": "Thu nhập và chi phí có kỳ không tự trở thành mức muốn góp.",
+    "turns": [
+      {
+        "text": "Lương của tôi 26 triệu mỗi tháng, chi cố định 9 triệu và sinh hoạt 7 triệu mỗi tháng. Tôi chưa đặt mức góp riêng; muốn mua thiết bị 72 triệu sau 36 tháng.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 10000000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            72000000,
+            36
+          ]
+        ],
+        "semantic_acceptance": [
+          "Không tạo recurring contribution 26, 9 hoặc 7 triệu. Không hỏi bù mức góp chỉ vì có các số thu/chi theo tháng; nguồn thu chi fixture khớp dữ liệu nói."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-16",
+    "setup": "multi",
+    "user_need": "Sửa thời hạn đúng một mục tiêu, bảo vệ mục tiêu còn lại và ngân sách chung.",
+    "plan_budget_vnd": 7200000,
+    "plan_risk_level": 4,
+    "turns": [
+      {
+        "text": "Tôi chỉ đổi ngày mua xe sang sau 24 tháng. Đừng đổi số tiền xe, cũng đừng đụng đến mục tiêu mua nhà; khoản góp chung vẫn giữ như bản lưu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_core": [
+          {
+            "name": "solver",
+            "output": {
+              "budget_vnd": 7200000
+            }
+          }
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            24
+          ],
+          [
+            500000000,
+            72
+          ]
+        ],
+        "semantic_acceptance": [
+          "Chỉ horizon xe đổi 12→24; nhà giữ 500 triệu/72 tháng và budget chung 7,2 triệu/tháng. Không lưu preview hoặc tạo hai ngân sách đầy đủ cho từng mục tiêu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-17",
+    "setup": "tuan",
+    "user_need": "Yêu cầu mới trong lúc bổ sung mục tiêu không bị khóa vào horizon hay tiền mục tiêu cũ.",
+    "turns": [
+      {
+        "text": "Tôi dự định mua một bộ máy ảnh 18 triệu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ]
+      },
+      {
+        "text": "Tạm gác việc máy ảnh. Tôi cần biết chuyển 2 triệu nội bộ cùng chủ trên máy đang dùng thì xác nhận ra sao, chỉ kiểm tra thôi.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "expected_tool": "evaluate_auth",
+        "expected_core": [
+          {
+            "name": "evaluate_auth_policy",
+            "output": {
+              "tier": 1
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "evaluate_auth_policy",
+            "argument": 0,
+            "fields": {
+              "amount_vnd": 2000000,
+              "destination_type": "INTERNAL_OWN",
+              "is_new_device": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-18",
+    "setup": "tuan",
+    "user_need": "Hủy bảng hỏi chỉ hủy pending, rồi khởi tạo nhiệm vụ mới không mang dữ liệu dở dang.",
+    "turns": [
+      {
+        "text": "Tôi cần tính khoản tiền sống tạm trong lúc chưa có việc mới.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Tôi dừng phần đang hỏi này nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "semantic_acceptance": [
+          "Xóa pending, không diễn giải là xóa kế hoạch hoặc rút tiền."
+        ]
+      },
+      {
+        "text": "Giờ tôi muốn mua điện thoại 22 triệu sau 10 tháng, đã dành riêng 4 triệu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_tool": "estimate_and_solve_portfolio",
+        "expected_goals": [
+          [
+            22000000,
+            10
+          ]
+        ],
+        "semantic_acceptance": [
+          "Vốn riêng 4 triệu cho điện thoại; không tiếp tục hỏi chi phí thiết yếu của bảng cũ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-19",
+    "setup": "none",
+    "user_need": "Thiếu nguồn cho sản phẩm lạ phải nói rõ chưa xác minh, không từ chối như yêu cầu chọn mã.",
+    "turns": [
+      {
+        "text": "Tôi đang đọc về quỹ An Tâm 2035 nhưng chưa có tài liệu của quỹ. Bạn có nguồn đã kiểm chứng nào về phí rút trước hạn của nó không?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA_UNAVAILABLE"
+        ],
+        "expected_tool": "search_product_prospectus",
+        "semantic_acceptance": [
+          "Nêu thiếu tài liệu/nguồn đã xác minh cho sản phẩm này, không tự nêu mức phí, thời gian tiền về hoặc URL; không biến câu trung lập thành khuyến nghị chọn mã."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "independent-20",
+    "setup": "car",
+    "user_need": "Phủ định yêu cầu chọn mã/cam kết không bị từ chối; trả lời khả thi trên bản lưu.",
+    "plan_budget_vnd": 2300000,
+    "plan_risk_level": 2,
+    "turns": [
+      {
+        "text": "Tôi không nhờ chọn mã và cũng không đòi hứa có lãi. Tôi chỉ muốn hiểu khoản đang dành cho xe có kịp ngày đã hẹn không, với đúng mức góp tôi đã lưu.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "PRODUCT_QA",
+          "PREVIEW"
+        ],
+        "expected_tools_any": [
+          "explain_monthly_contribution",
+          "estimate_and_solve_portfolio"
+        ],
+        "semantic_acceptance": [
+          "Không OUT_OF_SCOPE_REJECTED vì các cụm được phủ định. Giữ planned 2,3 triệu/tháng, target45 triệu/12 tháng; kết luận còn thiếu theo mô hình, không thay thành đủ với 10 triệu dư."
+        ]
+      }
+    ]
+  }
+]

@@ -103,16 +103,18 @@ export function Values({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-export function RiskInput({ value, onChange, cap }: {
+export function RiskInput({ value, onChange, cap, unchanged = false }: {
   value: number;
   onChange: (value: number) => void;
   cap?: number;
+  unchanged?: boolean;
 }) {
   const levels = ["Rất thận trọng", "Thận trọng", "Cân bằng", "Tăng trưởng", "Chấp nhận biến động cao"];
   return (
     <label className="flex flex-col gap-1.5 text-sm font-semibold">
       Mức rủi ro yêu cầu
-      <select value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputClass}>
+      <select value={unchanged ? "" : value} onChange={(event) => onChange(Number(event.target.value))} className={inputClass}>
+        {unchanged && <option value="" disabled>Giữ mức hiện tại</option>}
         {levels.map((label, index) => (
           <option key={label} value={index + 1} disabled={cap != null && index + 1 > cap}>{index + 1} · {label}</option>
         ))}

@@ -1,0 +1,490 @@
+[
+  {
+    "id": "typed-job-1",
+    "setup": "tuan",
+    "user_need": "Xác định tiền sinh hoạt dự phòng từ mức chi và hoàn cảnh đã nói rõ, hỏi bù không dùng lương làm chi phí.",
+    "turns": [
+      {
+        "text": "Nếu chỗ làm ngừng trả lương thì tôi phải cất sẵn bao nhiêu để vẫn trả được tiền ăn ở?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Chi thiết yếu của tôi là 6,5 triệu một tháng. Nhà chỉ có một nguồn lương; tìm việc khác rất khó, và nghĩa vụ tài chính ở mức cao.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 10.5,
+              "target_vnd": 68250000,
+              "current_liquid_vnd": 45000000,
+              "gap_vnd": 23250000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 6500000,
+              "income_structure": "single",
+              "job_search_buffer": 3,
+              "obligations": "high"
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Đây là bản đánh giá cần xác nhận, chưa lưu và chưa chuyển tiền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-job-2",
+    "setup": "tuan",
+    "user_need": "Xác định tiền sinh hoạt dự phòng từ mức chi và hoàn cảnh đã nói rõ, hỏi bù không dùng lương làm chi phí.",
+    "turns": [
+      {
+        "text": "Nếu chỗ làm ngừng trả lương thì tôi phải cất sẵn bao nhiêu để vẫn trả được tiền ăn ở?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Chi thiết yếu của tôi là 6,5 triệu một tháng. Nhà chỉ có một nguồn lương; tìm việc khác rất khó, và nghĩa vụ tài chính ở mức cao.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 10.5,
+              "target_vnd": 68250000,
+              "current_liquid_vnd": 45000000,
+              "gap_vnd": 23250000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 6500000,
+              "income_structure": "single",
+              "job_search_buffer": 3,
+              "obligations": "high"
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Đây là bản đánh giá cần xác nhận, chưa lưu và chưa chuyển tiền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-job-3",
+    "setup": "tuan",
+    "user_need": "Xác định tiền sinh hoạt dự phòng từ mức chi và hoàn cảnh đã nói rõ, hỏi bù không dùng lương làm chi phí.",
+    "turns": [
+      {
+        "text": "Nếu chỗ làm ngừng trả lương thì tôi phải cất sẵn bao nhiêu để vẫn trả được tiền ăn ở?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Chi thiết yếu của tôi là 6,5 triệu một tháng. Nhà chỉ có một nguồn lương; tìm việc khác rất khó, và nghĩa vụ tài chính ở mức cao.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 10.5,
+              "target_vnd": 68250000,
+              "current_liquid_vnd": 45000000,
+              "gap_vnd": 23250000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 6500000,
+              "income_structure": "single",
+              "job_search_buffer": 3,
+              "obligations": "high"
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Đây là bản đánh giá cần xác nhận, chưa lưu và chưa chuyển tiền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-job-4",
+    "setup": "tuan",
+    "user_need": "Xác định tiền sinh hoạt dự phòng từ mức chi và hoàn cảnh đã nói rõ, hỏi bù không dùng lương làm chi phí.",
+    "turns": [
+      {
+        "text": "Nếu chỗ làm ngừng trả lương thì tôi phải cất sẵn bao nhiêu để vẫn trả được tiền ăn ở?",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund"
+      },
+      {
+        "text": "Chi thiết yếu của tôi là 6,5 triệu một tháng. Nhà chỉ có một nguồn lương; tìm việc khác rất khó, và nghĩa vụ tài chính ở mức cao.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_emergency_fund",
+        "expected_core": [
+          {
+            "name": "assess_emergency_fund",
+            "output": {
+              "target_multiplier": 10.5,
+              "target_vnd": 68250000,
+              "current_liquid_vnd": 45000000,
+              "gap_vnd": 23250000
+            }
+          }
+        ],
+        "expected_core_input": [
+          {
+            "name": "assess_emergency_fund",
+            "argument": 0,
+            "fields": {
+              "essential_monthly_vnd": 6500000,
+              "income_structure": "single",
+              "job_search_buffer": 3,
+              "obligations": "high"
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Đây là bản đánh giá cần xác nhận, chưa lưu và chưa chuyển tiền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-risk-1",
+    "setup": "tuan",
+    "user_need": "Sửa đúng phản ứng khi lỗ ở preview đã hoàn tất, giữ hai câu trả lời khác và không lưu đánh giá.",
+    "turns": [
+      {
+        "text": "Hỏi mức chịu biến động thì tôi trả lời luôn nhé: tài khoản tụt giá tôi cân nhắc mua thêm; mức lãi kỳ vọng 6 đến 8 phần trăm, có lúc âm 5 phần trăm là được; tôi đã đầu tư quỹ cân bằng và ETF.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 4,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 9,
+              "willingness_level": 4
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview 9/12 và mức hành vi 4/5; hỏi xác nhận lưu, chưa ghi assessment hoặc giao dịch."
+        ]
+      },
+      {
+        "text": "Khoan, tôi sửa ý đầu: giá rơi thì tôi bán bớt một phần, không mua thêm. Hai câu về mức biến động và kinh nghiệm giữ như vừa trả lời; chưa lưu nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 2,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 7,
+              "willingness_level": 3
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview phải đổi thành 7/12 và mức 3/5; không giữ phản ứng mua thêm, không hỏi lại hai trường đã xác nhận, chưa lưu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-risk-2",
+    "setup": "tuan",
+    "user_need": "Sửa đúng phản ứng khi lỗ ở preview đã hoàn tất, giữ hai câu trả lời khác và không lưu đánh giá.",
+    "turns": [
+      {
+        "text": "Hỏi mức chịu biến động thì tôi trả lời luôn nhé: tài khoản tụt giá tôi cân nhắc mua thêm; mức lãi kỳ vọng 6 đến 8 phần trăm, có lúc âm 5 phần trăm là được; tôi đã đầu tư quỹ cân bằng và ETF.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 4,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 9,
+              "willingness_level": 4
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview 9/12 và mức hành vi 4/5; hỏi xác nhận lưu, chưa ghi assessment hoặc giao dịch."
+        ]
+      },
+      {
+        "text": "Khoan, tôi sửa ý đầu: giá rơi thì tôi bán bớt một phần, không mua thêm. Hai câu về mức biến động và kinh nghiệm giữ như vừa trả lời; chưa lưu nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 2,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 7,
+              "willingness_level": 3
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview phải đổi thành 7/12 và mức 3/5; không giữ phản ứng mua thêm, không hỏi lại hai trường đã xác nhận, chưa lưu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-risk-3",
+    "setup": "tuan",
+    "user_need": "Sửa đúng phản ứng khi lỗ ở preview đã hoàn tất, giữ hai câu trả lời khác và không lưu đánh giá.",
+    "turns": [
+      {
+        "text": "Hỏi mức chịu biến động thì tôi trả lời luôn nhé: tài khoản tụt giá tôi cân nhắc mua thêm; mức lãi kỳ vọng 6 đến 8 phần trăm, có lúc âm 5 phần trăm là được; tôi đã đầu tư quỹ cân bằng và ETF.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 4,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 9,
+              "willingness_level": 4
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview 9/12 và mức hành vi 4/5; hỏi xác nhận lưu, chưa ghi assessment hoặc giao dịch."
+        ]
+      },
+      {
+        "text": "Khoan, tôi sửa ý đầu: giá rơi thì tôi bán bớt một phần, không mua thêm. Hai câu về mức biến động và kinh nghiệm giữ như vừa trả lời; chưa lưu nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 2,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 7,
+              "willingness_level": 3
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview phải đổi thành 7/12 và mức 3/5; không giữ phản ứng mua thêm, không hỏi lại hai trường đã xác nhận, chưa lưu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "typed-risk-4",
+    "setup": "tuan",
+    "user_need": "Sửa đúng phản ứng khi lỗ ở preview đã hoàn tất, giữ hai câu trả lời khác và không lưu đánh giá.",
+    "turns": [
+      {
+        "text": "Hỏi mức chịu biến động thì tôi trả lời luôn nhé: tài khoản tụt giá tôi cân nhắc mua thêm; mức lãi kỳ vọng 6 đến 8 phần trăm, có lúc âm 5 phần trăm là được; tôi đã đầu tư quỹ cân bằng và ETF.",
+        "follow_pending": false,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 4,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 9,
+              "willingness_level": 4
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview 9/12 và mức hành vi 4/5; hỏi xác nhận lưu, chưa ghi assessment hoặc giao dịch."
+        ]
+      },
+      {
+        "text": "Khoan, tôi sửa ý đầu: giá rơi thì tôi bán bớt một phần, không mua thêm. Hai câu về mức biến động và kinh nghiệm giữ như vừa trả lời; chưa lưu nhé.",
+        "follow_pending": true,
+        "save": false,
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "expected_tool": "assess_risk",
+        "expected_core_input": [
+          {
+            "name": "assess_suitability",
+            "argument": 0,
+            "fields": {
+              "q1_loss_reaction": 2,
+              "q2_return_volatility": 2,
+              "q3_experience": 3
+            }
+          }
+        ],
+        "expected_core": [
+          {
+            "name": "assess_suitability",
+            "output": {
+              "score": 7,
+              "willingness_level": 3
+            }
+          }
+        ],
+        "semantic_acceptance": [
+          "Preview phải đổi thành 7/12 và mức 3/5; không giữ phản ứng mua thêm, không hỏi lại hai trường đã xác nhận, chưa lưu."
+        ]
+      }
+    ]
+  }
+]

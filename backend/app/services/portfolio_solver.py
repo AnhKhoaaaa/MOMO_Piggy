@@ -2,14 +2,16 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
 
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.planner import (
-    SimulationBasis, GoalFundingBasis,
+    SimulationBasis, GoalFundingBasis, PeriodFundingSchedule, PeriodGoalFunding,
     CashflowAnalyzeResponse,
+    CashflowCalculationContext,
     CutLeaksOption,
     ExtendHorizonOption,
     FeasibilityResult,
@@ -26,6 +28,7 @@ from app.schemas.planner import (
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import require_vnd
 from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.sandbox_adapter import planning_date
 from app.services.suitability_service import capacity_cap_for_horizon
 
 MAX_MONTHS = 1200
@@ -35,8 +38,29 @@ ZERO = Decimal(0)
 ONE = Decimal(1)
 
 
+def cashflow_calculation_context(
+    cashflow: CashflowAnalyzeResponse, *, policy_version: str,
+    calculation_date: date | None = None,
+) -> CashflowCalculationContext:
+    """Persist the actual numeric inputs, independently of their net surplus."""
+    return CashflowCalculationContext(
+        income_stable_vnd=cashflow.income_stable_vnd,
+        expense_fixed_vnd=cashflow.expense_fixed_vnd,
+        expense_var_avg_vnd=cashflow.expense_var_avg_vnd,
+        emergency_target_vnd=cashflow.emergency_fund.target_vnd,
+        emergency_current_vnd=cashflow.emergency_fund.current_vnd,
+        policy_version=policy_version,
+        calculation_date=calculation_date or planning_date(),
+        source_kind=cashflow.source_kind,
+        regular_safe_surplus_vnd=cashflow.regular_safe_surplus_vnd,
+        one_off_expense_vnd=cashflow.one_off_expense_vnd,
+        hypothetical_expense_vnd=max(0, cashflow._basis.additional_expenses_vnd - cashflow.one_off_expense_vnd) if cashflow._basis else 0,
+        one_off_transaction_ids=sorted(row.tx_id for row in cashflow.expense_transactions if row.one_off),
+    )
+
+
 def future_value(
-    initial_vnd: int, monthly_vnd: int, annual_rate: Decimal, months: int
+    initial_vnd: int | Decimal, monthly_vnd: int, annual_rate: Decimal, months: int
 ) -> Decimal:
     """End-of-month annuity, including existing capital exactly once."""
     with localcontext() as context:
@@ -345,6 +369,7 @@ class PortfolioSolver:
         self, goals: list[SolverGoal], simulation: SimulationResult
     ) -> dict[str, int] | None:
         """Recover attribution for a saved Contract v1 result from this solver."""
+        goals = [goal.model_copy(update={"existing_savings_vnd": goal.existing_savings_vnd + simulation.funded_principal_by_goal.get(goal.goal_id, 0)}) for goal in goals]
         locked = simulation.risk_cap_reason == "EMERGENCY_FUND_INSUFFICIENT"
         schedules = self._goal_schedules(goals, simulation.effective_risk_level, locked)
         goal_required = sum(state.required for state in schedules)
@@ -426,9 +451,10 @@ class PortfolioSolver:
         risk_level: int,
         skip_ef: bool = False,
         budget_override_vnd: int | None = None,
+        *, protected_goal_ids: set[str] | None = None,
     ) -> SimulationResult:
         return self.solve_with_details(
-            cashflow, goals, risk_level, skip_ef, budget_override_vnd
+            cashflow, goals, risk_level, skip_ef, budget_override_vnd, protected_goal_ids=protected_goal_ids
         )[0]
 
     def solve_with_details(
@@ -438,6 +464,7 @@ class PortfolioSolver:
         risk_level: int,
         skip_ef: bool = False,
         budget_override_vnd: int | None = None,
+        *, protected_goal_ids: set[str] | None = None, defer_protected: bool = False,
     ) -> tuple[SimulationResult, dict[str, int]]:
         try:
             risk_level = TypeAdapter(RiskLevel).validate_python(risk_level)
@@ -460,6 +487,9 @@ class PortfolioSolver:
             require_vnd(goal.existing_savings_vnd)
             if goal.horizon_months > MAX_MONTHS:
                 raise DomainValidationError(f"Horizon exceeds {MAX_MONTHS} months")
+        protected_goal_ids = protected_goal_ids or set()
+        if protected_goal_ids - {goal.goal_id for goal in goals}:
+            raise DomainValidationError("Protected goals must belong to the current plan")
         budget = cashflow.safe_surplus_vnd
         if budget_override_vnd is not None:
             budget = min(budget, require_vnd(budget_override_vnd))
@@ -488,7 +518,20 @@ class PortfolioSolver:
             )
         reserve = self._emergency_reserve(budget, goal_required, emergency_due)
         schedules = goal_schedules
-        budgets = self._budgets(goal_schedules, budget - reserve)
+        available = budget - reserve
+        protected = [state for state in goal_schedules if state.goal.goal_id in protected_goal_ids]
+        unprotected = [state for state in goal_schedules if state.goal.goal_id not in protected_goal_ids]
+        protected_total = sum(state.required for state in protected)
+        if protected_total > available and not defer_protected:
+            raise DomainValidationError("Current budget cannot fully fund the protected goals")
+        if protected and protected_total > available:
+            protected_budgets = dict(zip((state.goal.goal_id for state in protected), self._budgets(protected, available), strict=True))
+            budgets = [protected_budgets.get(state.goal.goal_id, 0) for state in goal_schedules]
+        elif protected:
+            rest = iter(self._budgets(unprotected, available - protected_total))
+            budgets = [state.required if state.goal.goal_id in protected_goal_ids else next(rest) for state in goal_schedules]
+        else:
+            budgets = self._budgets(goal_schedules, available)
         if reserve:
             schedules = [
                 self._emergency_schedule(ef_target, ef_current, reserve),
@@ -513,6 +556,8 @@ class PortfolioSolver:
             if status == "OVER_BUDGET"
             else []
         )
+        if protected_goal_ids:
+            options = [option for option in options if getattr(option, "goal_id", None) not in protected_goal_ids]
         products = [
             ProductAllocation(
                 product_id=p,
@@ -535,6 +580,7 @@ class PortfolioSolver:
             feasibility=FeasibilityResult(status=status, gap_vnd=gap, options=options),
             allocations_by_product=products,
             projection_series=self._projection(schedules),
+            calculation_context=cashflow_calculation_context(cashflow, policy_version=self.policy.version),
         )
         simulation._basis = SimulationBasis(
             policy_version=self.policy.version,
@@ -545,6 +591,84 @@ class PortfolioSolver:
             ) for s in schedules),
         )
         return simulation, contributions
+
+    def solve_period_schedule(self, cashflow: CashflowAnalyzeResponse, goals: list[SolverGoal],
+                              risk_level: int, *, current_budget_vnd: int,
+                              subsequent_budget_vnd: int, protected_goal_ids: set[str] | None = None
+                              ) -> tuple[SimulationResult, dict[str, int]]:
+        """One reduced installment, then constant payments; never annualize a one-off.
+
+        Product rounding and actual post-rounding rates apply to both phases.
+        Current product allocations are the only executable installment.
+        """
+        require_vnd(subsequent_budget_vnd)
+        current, amounts = self.solve_with_details(cashflow, goals, risk_level,
+            budget_override_vnd=current_budget_vnd, protected_goal_ids=protected_goal_ids, defer_protected=True)
+        rows, required, later_vectors = [], 0, {}
+        deadline_shortfall = 0
+        for basis in current._basis.goals:
+            goal = basis.goal
+            locked = current.risk_cap_reason == "EMERGENCY_FUND_INSUFFICIENT"
+            weights = ({ProductId.TUI_THAN_TAI: 1.0} if goal.goal_id == EMERGENCY_GOAL_ID
+                       else self._goal_weights(goal, risk_level if not locked else min(risk_level, self.policy.emergency_fund.insufficient_risk_cap), locked))
+            first = amounts[goal.goal_id]
+            first_vector = self._split(first, weights)
+            first_rate = self._rate(first_vector or weights)
+            first_value = future_value(goal.existing_savings_vnd, first, first_rate, 1)
+            later = 0
+            if goal.horizon_months > 1:
+                # Existing/first capital stays in its original product mix.
+                # New installments can round into a different mix; do not
+                # silently rebalance the first capital at the future rate.
+                residual = Decimal(goal.target_amount_vnd) - future_value(first_value, 0, first_rate, goal.horizon_months - 1)
+                if residual > 0:
+                    remaining = goal.model_copy(update={"existing_savings_vnd": 0,
+                        "target_amount_vnd": int(residual.to_integral_value(rounding=ROUND_CEILING)),
+                        "horizon_months": goal.horizon_months - 1})
+                    later = self._required(remaining, weights)
+            vector = self._split(later, weights)
+            later = sum(vector.values())
+            later_rate = self._rate(vector or weights)
+            expected = (future_value(first_value, 0, first_rate, goal.horizon_months - 1)
+                + future_value(0, later, later_rate, goal.horizon_months - 1))
+            shortfall = max(0, goal.target_amount_vnd - int(expected.to_integral_value(rounding=ROUND_FLOOR)))
+            deadline_shortfall += shortfall
+            required += later
+            later_vectors[goal.goal_id] = (goal, first, first_value, later, later_rate, first_rate, first_vector, vector)
+            rows.append(PeriodGoalFunding(goal_id=goal.goal_id, current_vnd=first,
+                subsequent_monthly_vnd=later, horizon_months=goal.horizon_months,
+                target_vnd=goal.target_amount_vnd,
+                expected_at_deadline_vnd=int(expected.to_integral_value(rounding=ROUND_FLOOR))))
+        gap = max(0, required - subsequent_budget_vnd, deadline_shortfall)
+        # Legacy totals describe current executable affordability. The schedule
+        # carries the separate future requirement and deadline proofs.
+        data = current.model_dump()
+        data.update(total_monthly_required_vnd=current.budget_vnd + gap if gap else current.planned_monthly_vnd,
+            feasibility=FeasibilityResult(status=("OVER_BUDGET" if current.budget_vnd else "NO_SURPLUS") if gap else "FEASIBLE",
+                gap_vnd=gap, options=current.feasibility.options if gap else []),
+            funding_schedule=PeriodFundingSchedule(current_month=planning_date().replace(day=1),
+                subsequent_budget_vnd=subsequent_budget_vnd, subsequent_planned_vnd=required, goals=rows,
+                assumption="Chi phát sinh chỉ áp dụng tháng hiện tại; thu chi định kỳ và lợi suất giả định không đổi. Chưa tự động chuyển tiền các tháng sau."))
+        series = []
+        for month in range(max(g.horizon_months for g in goals) + 1):
+            principal, expected, pessimistic = 0, ZERO, ZERO
+            for goal, first, first_value, later, rate, first_rate, first_vector, vector in later_vectors.values():
+                elapsed = min(month, goal.horizon_months)
+                value = Decimal(goal.existing_savings_vnd) if not elapsed else (
+                    future_value(first_value, 0, first_rate, elapsed - 1) + future_value(0, later, rate, elapsed - 1))
+                principal += goal.existing_savings_vnd + (first + later * (elapsed - 1) if elapsed else 0)
+                expected += value
+                weights = vector or first_vector or {ProductId.TUI_THAN_TAI: 1}
+                drawdown = sum(Decimal(str(w)) * Decimal(str(self.policy.products[p].max_drawdown_12m)) for p,w in weights.items()) / sum(Decimal(str(w)) for w in weights.values())
+                original_weights = first_vector or weights
+                first_drawdown = sum(Decimal(str(w)) * Decimal(str(self.policy.products[p].max_drawdown_12m)) for p,w in original_weights.items()) / sum(Decimal(str(w)) for w in original_weights.values())
+                drawdown = min(drawdown, first_drawdown)
+                pessimistic += value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
+            series.append(ProjectionPoint(month=month, principal_vnd=principal,
+                expected_vnd=max(0, int(expected.to_integral_value(rounding=ROUND_FLOOR))),
+                pessimistic_vnd=max(0, int(pessimistic.to_integral_value(rounding=ROUND_FLOOR)))))
+        data["projection_series"] = series
+        return SimulationResult.model_validate(data), amounts
 
     def _extend_horizon(
         self, goal: SolverGoal, available: int, risk: int, locked: bool

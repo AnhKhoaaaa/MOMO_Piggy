@@ -1,0 +1,1 @@
+Diagnostic candidate. Independent review found backend plan_relation coercion overriding correct model actions and explicit monetary scenarios. Rejected as release; do not count as final pass rate. This coercion is removed in the next candidate.

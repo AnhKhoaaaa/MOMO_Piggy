@@ -586,10 +586,10 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
     )
     assert shock.status_code == 200
     assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 9_000_000
-    assert shock.json()["agent_alert"] == (
-        "Tiền nhàn rỗi an toàn hiện là 9,000,000 VND/tháng. "
-        "Tính lại kế hoạch để xem phương án phù hợp."
-    )
+    assert "9,000,000 VND/tháng" in shock.json()["agent_alert"]
+    assert shock.json()["plan_review"]["plan_id"] == state["active_plan"]["plan_id"]
+    assert shock.json()["plan_review"]["requires_user_confirm"] is True
+    assert api_client.get(base + "/state").json()["active_plan"] == state["active_plan"]
     assert api_client.get("/test-ui").status_code == 200
 
 

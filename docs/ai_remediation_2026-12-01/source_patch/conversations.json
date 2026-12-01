@@ -1,0 +1,360 @@
+{
+  "commit": "8bdfc21187d592bd05083da6c30bc03369415e77",
+  "date_vietnam": "2026-12-01",
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "policy": "2026.11.v3",
+  "transport": "ASGI HTTP + actual configured provider + isolated SQLite",
+  "assistant_request_timeout": 20.0,
+  "dataset_sha256": "7afd54ec586eda1e5f448bedb2c8f1e3a0e68fe7e43042bea95e0172ec580beb",
+  "prompt_sha256": "7dcd304623a814a392e1fccef199505e219d166f80e8e3e64523ea2d505a3b27",
+  "source_sha256": {
+    "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/api/routes/planner.py": "efd93ed2ff72f87ba4769aa07b0a0ef73d5dbd70ff0e349f488db15cff09062e",
+    "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+    "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+    "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+    "backend/app/main.py": "dcab99e745ed6c1c21512239c30e1f3f7d82757210e797b859a44dc3d5c2f114",
+    "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+    "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+    "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+    "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+    "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+    "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+    "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+    "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+    "backend/app/schemas/planner.py": "6262b93cf026e920f28d6b6d32ec96fc8ec7ab61343390c1ebc23c9a10de9826",
+    "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "backend/app/services/agent_orchestrator.py": "626dd88be42245b746bde7a0b8a1755cb9648d7b550af9333072a14fc41345d3",
+    "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+    "backend/app/services/budget_reference.py": "7db862049e57f4a62a6dc42867d27242225fc560e3988ab49756ea0f104ad0d2",
+    "backend/app/services/cashflow_service.py": "08c508c5530b47977019a6cbdeb655f03913405374798091704a1976226a3e49",
+    "backend/app/services/core_chat_service.py": "36df52042835cd2ffe70a4a6d97b1241a3a340fd788fe65ffea616855cd16191",
+    "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+    "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+    "backend/app/services/execution_service.py": "edafc78636180aa363d6d7e23c3ff3a4b0fcd53644d48d77054385165577e06b",
+    "backend/app/services/goal_nlp_service.py": "c03aa4a7c5e3834c0c856b202c63f841a5288f14205face2e0a68d0b19fe91bb",
+    "backend/app/services/grounding_validator.py": "c26a649ba14787ad2f807b27729cdc26c2875718f97f44f13815e6e15cb13fdb",
+    "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+    "backend/app/services/llm_gateway.py": "f9f4be2f36a6d8dad9e0624ca052cbc0affe513c7a408ca8b058ffdbe89276e9",
+    "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+    "backend/app/services/persona_seed.py": "258ba955e3a13a9ad735c7b60556a19e2df092e6adcaf00df91736b934b9d92e",
+    "backend/app/services/planner_contracts.py": "fe1c64948aac9589497207da09743499b3e9a6d0ffcf9ae70386524e0afca0b2",
+    "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+    "backend/app/services/portfolio_solver.py": "d8c9790d29520c84dd68971d4734a609e2e97d084c5ef9ee5b2c5635d86fca01",
+    "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+    "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+    "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+    "backend/app/services/sandbox_service.py": "5d7eef9aff8b8b07262eccce17854a0bc13723e98837d2e4a1043349ea79ea79",
+    "backend/app/services/suitability_service.py": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075",
+    "backend/app/services/vi_financial_itn.py": "8f8998ce2496578940e0c19165021b19e9b01cb16a4e500bcd28191caead7503",
+    "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  },
+  "cases": [
+    {
+      "id": "terms",
+      "user_need": "Giải thích PMT, drawdown, glide path khi người dùng chưa hiểu.",
+      "setup": "car",
+      "turns": [
+        {
+          "input": "PMT, drawdown và glide path nghĩa là gì? Giải thích đơn giản, tôi chưa từng đầu tư.",
+          "request": {
+            "raw_text": "PMT, drawdown và glide path nghĩa là gì? Giải thích đơn giản, tôi chưa từng đầu tư.",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 0.013,
+          "answer": "PMT là số tiền cần góp đều mỗi tháng để hướng tới mục tiêu, phụ thuộc số tiền cần có, vốn ban đầu, thời hạn và lợi suất giả định.\nDrawdown là mức giảm từ một đỉnh giá trị xuống đáy sau đó. Mức giảm trong mô phỏng không phải giới hạn lỗ được bảo đảm.\nGlide path là cách giảm dần rủi ro khi gần đến ngày cần dùng tiền, nhằm giảm nguy cơ phải bán lúc thị trường xuống.\nBạn có thể hỏi cách áp dụng khái niệm này vào mục tiêu đang lưu.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "PMT là số tiền cần góp đều mỗi tháng để hướng tới mục tiêu, phụ thuộc số tiền cần có, vốn ban đầu, thời hạn và lợi suất giả định.\nDrawdown là mức giảm từ một đỉnh giá trị xuống đáy sau đó. Mức giảm trong mô phỏng không phải giới hạn lỗ được bảo đảm.\nGlide path là cách giảm dần rủi ro khi gần đến ngày cần dùng tiền, nhằm giảm nguy cơ phải bán lúc thị trường xuống.\nBạn có thể hỏi cách áp dụng khái niệm này vào mục tiêu đang lưu.",
+            "sources": [
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              },
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/roadmap_service.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              },
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/yield_optimizer.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_planning_terms"
+          ],
+          "traces": [
+            {
+              "tools_used": [
+                "explain_planning_terms"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "dabedf1e-6abd-4483-8c4d-9f7cb19f51b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "088d176e-5a90-43be-b27a-78512a209635",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "dabedf1e-6abd-4483-8c4d-9f7cb19f51b9",
+              "wallet_balance_vnd": 20000000,
+              "buckets": [
+                {
+                  "product_id": "TUI_THAN_TAI",
+                  "balance_vnd": 45000000
+                }
+              ],
+              "active_plan": {
+                "plan_id": "088d176e-5a90-43be-b27a-78512a209635",
+                "version": 1,
+                "status": "DRAFT",
+                "simulation": {
+                  "effective_risk_level": 2,
+                  "risk_cap_reason": null,
+                  "total_monthly_required_vnd": 3700000,
+                  "safe_surplus_vnd": 10000000,
+                  "budget_vnd": 10000000,
+                  "planned_monthly_vnd": 3700000,
+                  "feasibility": {
+                    "status": "FEASIBLE",
+                    "gap_vnd": 0,
+                    "options": []
+                  },
+                  "allocations_by_product": [
+                    {
+                      "product_id": "QUY_TRAI_PHIEU",
+                      "name": "Nhóm Quỹ Trái phiếu mở",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.075,
+                      "max_drawdown_12m": -0.02,
+                      "liquidity_days": 3
+                    },
+                    {
+                      "product_id": "TIET_KIEM_6M",
+                      "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+                      "monthly_vnd": 1850000,
+                      "ratio": 0.5,
+                      "annual_return": 0.066,
+                      "max_drawdown_12m": 0.0,
+                      "liquidity_days": 0
+                    }
+                  ]
+                },
+                "progress_ratio": 0.0,
+                "goals": [
+                  {
+                    "title": "Mua xe",
+                    "target_amount_vnd": 45000000,
+                    "horizon_months": 12,
+                    "priority": "MEDIUM",
+                    "goal_type": "GENERAL",
+                    "is_estimated_by_ai": false,
+                    "existing_savings_vnd": 0,
+                    "goal_id": "car"
+                  }
+                ]
+              }
+            },
+            "goals": [
+              {
+                "title": "Mua xe",
+                "target_amount_vnd": 45000000,
+                "horizon_months": 12,
+                "priority": "MEDIUM",
+                "goal_type": "GENERAL",
+                "is_estimated_by_ai": false,
+                "existing_savings_vnd": 0,
+                "goal_id": "car"
+              }
+            ],
+            "posted": 16,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "fresh-terms",
+      "user_need": "Biến thể mới, kiểm tra đúng ý định và ràng buộc trước khi sửa tiếp.",
+      "setup": "none",
+      "turns": [
+        {
+          "input": "Giải nghĩa PMT và drawdown là gì cho người mới?",
+          "request": {
+            "raw_text": "Giải nghĩa PMT và drawdown là gì cho người mới?",
+            "preview": true
+          },
+          "http": 200,
+          "seconds": 0.011,
+          "answer": "PMT là số tiền cần góp đều mỗi tháng để hướng tới mục tiêu, phụ thuộc số tiền cần có, vốn ban đầu, thời hạn và lợi suất giả định.\nDrawdown là mức giảm từ một đỉnh giá trị xuống đáy sau đó. Mức giảm trong mô phỏng không phải giới hạn lỗ được bảo đảm.\nBạn có thể hỏi cách áp dụng khái niệm này vào mục tiêu đang lưu.",
+          "response": {
+            "status": "PRODUCT_QA",
+            "ai_explanation": "PMT là số tiền cần góp đều mỗi tháng để hướng tới mục tiêu, phụ thuộc số tiền cần có, vốn ban đầu, thời hạn và lợi suất giả định.\nDrawdown là mức giảm từ một đỉnh giá trị xuống đáy sau đó. Mức giảm trong mô phỏng không phải giới hạn lỗ được bảo đảm.\nBạn có thể hỏi cách áp dụng khái niệm này vào mục tiêu đang lưu.",
+            "sources": [
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/portfolio_solver.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              },
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/roadmap_service.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              },
+              {
+                "title": "Phương pháp tính toán nội bộ Piggy",
+                "location": "backend/app/services/yield_optimizer.py",
+                "checked_on": "2026-12-01",
+                "effective_on": null
+              }
+            ]
+          },
+          "tools": [
+            "explain_planning_terms"
+          ],
+          "traces": [
+            {
+              "tools_used": [
+                "explain_planning_terms"
+              ]
+            }
+          ],
+          "before": {
+            "state": {
+              "session_id": "ee54c8a1-9dff-4bb1-b746-515516ee2031",
+              "wallet_balance_vnd": 0,
+              "buckets": [],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 0,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "after": {
+            "state": {
+              "session_id": "ee54c8a1-9dff-4bb1-b746-515516ee2031",
+              "wallet_balance_vnd": 0,
+              "buckets": [],
+              "active_plan": null
+            },
+            "goals": [],
+            "posted": 0,
+            "suitability": null,
+            "ef_target": null,
+            "core_pending": null
+          },
+          "checks": {
+            "http_ok": true,
+            "no_wallet_or_ledger_write": true,
+            "preview_plan_unchanged": true,
+            "preview_assessment_unchanged": true,
+            "expected_status": true,
+            "expected_tool": true
+          },
+          "outcome": "PASS"
+        }
+      ]
+    }
+  ]
+}

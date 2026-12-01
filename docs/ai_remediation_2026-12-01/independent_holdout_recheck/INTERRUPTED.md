@@ -1,0 +1,1 @@
+Diagnostic run stopped before completion: independent review found that equality with an inherited slot could suppress a current explicit correction. The issue-only gate was corrected before the next candidate run. Partial transcripts are not acceptance evidence.

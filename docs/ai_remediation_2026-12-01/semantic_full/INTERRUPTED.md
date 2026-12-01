@@ -1,0 +1,1 @@
+Run interrupted after reproducing a missing planner-pending context and an incorrect interpretation of saved-plan feasibility. Partial results are diagnostic only, not a completed pass rate. Semantic v2 supplies the complete pending context and clarifies tool contracts; it does not add phrase-matching rules.

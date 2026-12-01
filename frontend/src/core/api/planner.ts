@@ -31,6 +31,10 @@ interface CashflowSource {
 
 export interface Cashflow extends ManualCashflow {
   safeSurplusVnd: number;
+  sourceKind?: "MANUAL" | "HISTORY";
+  oneOffExpenseVnd?: number;
+  regularSafeSurplusVnd?: number | null;
+  expenseTransactions?: { txId: string; amountVnd: number; date: string; memo: string; category: string; oneOff: boolean }[];
   volatilityFlag: boolean;
   emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean };
   leaks: { category: string; monthlyAvgVnd: number; suggestedCutVnd: number }[];
@@ -45,6 +49,9 @@ type Tradeoff =
   | { type: "CUT_LEAKS"; cutVnd: number; monthlyVnd: number };
 
 export interface Simulation {
+  fundingSchedule?: { currentMonth: string; subsequentBudgetVnd: number; subsequentPlannedVnd: number;
+    goals: { goalId: string; currentVnd: number; subsequentMonthlyVnd: number; horizonMonths: number;
+      targetVnd: number; expectedAtDeadlineVnd: number }[]; assumption: string } | null;
   effectiveRiskLevel: number;
   riskCapReason: string | null;
   totalMonthlyRequiredVnd: number;
@@ -68,6 +75,7 @@ export interface Goal {
 
 export interface PlanOptions {
   riskLevel: number;
+  riskLevelExplicit?: boolean;
   skipEmergencyFund: boolean;
   monthlyBudgetOverrideVnd?: number;
 }
@@ -128,6 +136,9 @@ export interface Roadmap {
   efCurrentVnd: number;
   efGapVnd: number;
   monthlyBudgetVnd: number;
+  fundingSchedule?: { currentMonth: string; subsequentBudgetVnd: number; subsequentPlannedVnd: number;
+    goals: { goalId: string; currentVnd: number; subsequentMonthlyVnd: number; horizonMonths: number;
+      targetVnd: number; expectedAtDeadlineVnd: number }[]; assumption: string } | null;
   effectiveRiskLevel: number;
   isWhatIfSimulation: boolean;
   phase1Months: number;
@@ -156,6 +167,9 @@ export interface Optimization {
   monthlyPlannedVnd: number;
   monthlyBudgetVnd: number;
   emergencyReserveVnd: number;
+  fundingSchedule?: { currentMonth: string; subsequentBudgetVnd: number; subsequentPlannedVnd: number;
+    goals: { goalId: string; currentVnd: number; subsequentMonthlyVnd: number; horizonMonths: number;
+      targetVnd: number; expectedAtDeadlineVnd: number }[]; assumption: string } | null;
   effectiveRiskLevel: number;
   optimizedAllocations: { productId: string; name: string; weight: number; monthlyVnd: number }[];
   strategies: {
@@ -205,7 +219,20 @@ interface Bucket {
   balanceVnd: number;
 }
 
+export interface PlanReview {
+  reviewId: string; planId: string; planVersion: number; protectedGoalIds: string[];
+  previousMonthlyVnd: number; currentSafeSurplusVnd: number; protectionSatisfied: boolean;
+  explanation: string; canConfirm: boolean; requiresUserConfirm: true;
+  options: { optionId: string; title: string; explanation: string; available: boolean;
+    conditional: boolean; additionalMonthlyVnd: number; simulation: Simulation | null;
+    changes: { goalId: string; title: string; protected: boolean;
+      targetBeforeVnd: number; targetAfterVnd: number; horizonBeforeMonths: number; horizonAfterMonths: number;
+      monthlyBeforeVnd: number; monthlyAfterVnd: number; subsequentMonthlyVnd?: number | null }[] }[];
+}
+
 export interface PlannerState {
+  protectedGoalIds?: string[];
+  planReview?: PlanReview | null;
   walletBalanceVnd: number;
   buckets: Bucket[];
   activePlan: {
@@ -242,7 +269,7 @@ export type PlanningResult =
   | (Simulation & { status: "READY"; planId: string; aiExplanation: string })
   | (Simulation & { status: "PREVIEW"; aiExplanation: string })
   | Clarification
-  | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
+  | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[]; planReview?: PlanReview | null }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
 export interface ChatState {
@@ -311,10 +338,10 @@ export function plannerApi(sessionId: string) {
     }),
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; monthlyBudgetOverrideVnd?: number }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
-    solve: (input: SolveInput, preview: boolean) =>
-      request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
+    solve: ({ goals, expectedActivePlanId, riskLevel, skipEmergencyFund, monthlyBudgetOverrideVnd }: SolveInput, preview: boolean) =>
+      request<PlanningResult>("POST", base + "/plan/solve", { body: { goals, expectedActivePlanId, riskLevel, skipEmergencyFund, monthlyBudgetOverrideVnd, preview } }),
     suitability: () => request<Suitability | null>("GET", base + "/suitability"),
     assessSuitability: (input: SuitabilityInput) => request<Suitability>("POST", "/planner/suitability/assess", {
       body: { ...input, sessionId },
@@ -325,13 +352,19 @@ export function plannerApi(sessionId: string) {
       request<Roadmap>("POST", base + "/plan/roadmap", {
         body: { goal, riskLevel, skipEmergencyFund, monthlyBudgetVnd: monthlyBudgetOverrideVnd },
       }),
-    optimize: (goal: Goal, options: PlanOptions) =>
+    optimize: (goal: Goal, { riskLevel, skipEmergencyFund, monthlyBudgetOverrideVnd }: PlanOptions) =>
       request<Optimization>("POST", base + "/plan/optimize", {
-        body: { goal, ...options, includeGlidePath: true },
+        body: { goal, riskLevel, skipEmergencyFund, monthlyBudgetOverrideVnd, includeGlidePath: true },
       }),
-    simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string) =>
-      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number }>("POST", base + "/sandbox/transactions/simulate", {
-        body: { direction, amountVnd, memo },
+    review: (protectedGoalIds?: string[]) => request<PlanReview | null>("POST", base + "/plan/review", { body: { protectedGoalIds } }),
+    confirmReview: (reviewId: string, optionId: string) => request<PlanningResult>("POST", base + "/plan/review/" + reviewId + "/confirm", { body: { optionId, confirm: true } }),
+    classifyExpense: (txId: string, oneOff: boolean, protectedGoalIds?: string[]) =>
+      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; agentAlert: string; planReview?: PlanReview | null }>("POST", base + "/cashflow/transactions/" + encodeURIComponent(txId) + "/treatment", {
+        body: { oneOff, confirm: true, protectedGoalIds },
+      }),
+    simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, protectedGoalIds?: string[], oneOff = false, requestId?: string) =>
+      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; agentAlert: string; planReview?: PlanReview | null }>("POST", base + "/sandbox/transactions/simulate", {
+        body: { direction, amountVnd, memo, protectedGoalIds, oneOff, requestId },
       }),
     draft: (planId: string) => request<Draft>("POST", base + plan(planId) + "/execution-draft"),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {

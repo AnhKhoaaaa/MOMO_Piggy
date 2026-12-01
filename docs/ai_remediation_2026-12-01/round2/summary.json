@@ -1,0 +1,25 @@
+{
+  "commit": "8bdfc21187d592bd05083da6c30bc03369415e77",
+  "cases": 42,
+  "turns": 67,
+  "http_200": 67,
+  "functional_assertions": {
+    "PASS": 64,
+    "FAIL": 3
+  },
+  "all_assertions_passed_cases": 39,
+  "actual_model_turns": 43,
+  "latency_median_seconds": 1.744,
+  "latency_max_seconds": 5.196,
+  "within_five_seconds": 66,
+  "wallet_or_ledger_write_violations": 0,
+  "review_outcomes": {
+    "PASS": 15,
+    "REVIEW_INVALID": 19,
+    "FAIL": 8
+  },
+  "valid_auxiliary_reviews": 23,
+  "valid_auxiliary_passed": 15,
+  "review_limitation": "Same-model auxiliary scores, not human comprehension measurements. See independent adjudication in MANUAL_REVIEW.md.",
+  "release_assessment": "BLOCKED_BY_VERIFIED_FINANCIAL_MEANING_AND_INTENT_DEFECTS"
+}
