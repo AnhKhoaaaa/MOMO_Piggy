@@ -47,7 +47,12 @@ from app.services.emergency_fund_service import (
     save_session_ef_assessment,
 )
 from app.services.execution_service import ExecutionService
-from app.services.grounding_validator import explain_plan_basis, solver_explanation
+from app.services.grounding_validator import (
+    deterministic_tradeoff_explanations,
+    explain_plan_basis,
+    format_tradeoff_summary,
+    solver_explanation,
+)
 from app.services.ledger_service import lock_session
 from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
@@ -343,7 +348,13 @@ def solve_structured_plan(
         payload.skip_emergency_fund,
         payload.monthly_budget_override_vnd,
     )
-    explanation = "\n\n".join((solver_explanation(simulation), explain_plan_basis(simulation, cashflow)))
+    if simulation.feasibility.status == "OVER_BUDGET" and simulation.feasibility.options:
+        simulation.tradeoff_explanations = deterministic_tradeoff_explanations(simulation, payload.goals)
+    tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
+    explanation = "\n\n".join(
+        part for part in (solver_explanation(simulation), tradeoff_summary, explain_plan_basis(simulation, cashflow))
+        if part
+    )
     if payload.preview:
         return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
     memory = PlannerMemoryStore(db).save_plan(

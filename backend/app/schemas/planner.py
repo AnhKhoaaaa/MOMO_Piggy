@@ -388,6 +388,30 @@ class GoalProjection(PlannerModel):
     expected_completion_month: MonthIndex | None
 
 
+class GoalBucketAllocation(PlannerModel):
+    product_id: ProductId
+    product_name: str
+    monthly_vnd: Vnd
+
+
+class GoalAllocationBreakdown(PlannerModel):
+    goal_id: Identifier
+    title: str
+    required_monthly_vnd: Vnd
+    planned_monthly_vnd: Vnd
+    expected_completion_month: MonthIndex | None = None
+    buckets: list[GoalBucketAllocation] = Field(default_factory=list)
+
+
+class TradeoffExplanationItem(PlannerModel):
+    option_index: MonthIndex
+    option_type: str
+    title: str
+    summary: str
+    pros: list[str] = Field(default_factory=list)
+    cons: list[str] = Field(default_factory=list)
+
+
 class PlannerTrace(PlannerModel):
     tools_used: list[str] = Field(default_factory=list)
     policy_version: str | None = None
@@ -421,6 +445,8 @@ class SimulationResult(PlannerModel):
     allocations_by_product: list[ProductAllocation] = Field(default_factory=list)
     projection_series: list[ProjectionPoint] = Field(default_factory=list)
     goal_projections: list[GoalProjection] = Field(default_factory=list)
+    goal_allocations: list[GoalAllocationBreakdown] = Field(default_factory=list)
+    tradeoff_explanations: list[TradeoffExplanationItem] = Field(default_factory=list)
     trace: PlannerTrace | None = None
     cashflow_inputs: PlanCashflowInputs | None = None
     skip_emergency_fund: StrictBool = False

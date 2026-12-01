@@ -14,6 +14,8 @@ from app.schemas.planner import (
     ExtendHorizonOption,
     FeasibilityResult,
     GoalAdjustment,
+    GoalAllocationBreakdown,
+    GoalBucketAllocation,
     GoalFundingBasis,
     GoalProjection,
     LeakCut,
@@ -548,6 +550,25 @@ class PortfolioSolver:
             for p, value in sorted(allocations.items())
         ]
         projection, milestones = self._projection(schedules)
+        completion_by_goal = {m.goal_id: m.expected_completion_month for m in milestones}
+        goal_allocations = [
+            GoalAllocationBreakdown(
+                goal_id=state.goal.goal_id,
+                title=state.goal.title,
+                required_monthly_vnd=state.required,
+                planned_monthly_vnd=contributions.get(state.goal.goal_id, 0),
+                expected_completion_month=completion_by_goal.get(state.goal.goal_id),
+                buckets=[
+                    GoalBucketAllocation(
+                        product_id=product_id,
+                        product_name=self.policy.products[product_id].name,
+                        monthly_vnd=amount_vnd,
+                    )
+                    for product_id, amount_vnd in sorted((state.allocations or {}).items())
+                ],
+            )
+            for state in schedules
+        ]
         simulation = SimulationResult(
             effective_risk_level=max(self._goal_risk(goal, base_risk) for goal in goals),
             risk_cap_reason="EMERGENCY_FUND_INSUFFICIENT" if locked else None,
@@ -565,6 +586,7 @@ class PortfolioSolver:
             allocations_by_product=products,
             projection_series=projection,
             goal_projections=milestones,
+            goal_allocations=goal_allocations,
             trace=PlannerTrace(tools_used=["estimate_and_solve_portfolio"], policy_version=self.policy.version),
             cashflow_inputs=PlanCashflowInputs.from_cashflow(cashflow),
             skip_emergency_fund=skip_ef,
@@ -699,7 +721,7 @@ class PortfolioSolver:
             reduced = self._reduce_target(state, available)
             if reduced is not None:
                 options.append(reduced)
-        if not options and len(schedules) > 1:
+        if len(schedules) > 1:
             options.extend(self._multi_goal_tradeoffs(schedules, budget, emergency_due, risk, locked))
         cut = self._cut_leaks(
             cashflow,

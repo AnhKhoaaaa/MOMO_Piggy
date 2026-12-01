@@ -13,7 +13,7 @@ from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
     GoalExtractionResult, PendingClarification, PlanGenerateRequest,
     PlanCashflowInputs, PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlannerTrace, PlanPreviewResponse,
-    ProductId, ReadyPlanResponse, SimulationResult, SolverGoal, UnavailablePlanResponse,
+    ProductId, ReadyPlanResponse, SimulationResult, SolverGoal, TradeoffExplanationItem, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
 from app.services.execution_service import ExecutionService as SandboxExecutionService
@@ -22,7 +22,11 @@ from app.services.ledger_service import lock_session
 from app.services.sandbox_adapter import update_planning_config
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
-from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
+from app.services.grounding_validator import (
+    allowed_simulation_numbers, deterministic_tradeoff_explanations, explain_plan_basis,
+    format_tradeoff_summary, format_vnd, ground_explanation, solver_explanation,
+    verify_numeric_tokens,
+)
 from app.services.llm_gateway import LLMGateway, LLMSettings
 from app.services.policy_loader import load_policy
 from app.services.suitability_service import DEFAULT_UNASSESSED_RISK_CAP, get_session_suitability_cap
@@ -105,6 +109,27 @@ ToolAction = Annotated[
 
 class AgentDecision(PlannerModel):
     action: ToolAction
+
+
+class TradeoffNarrativeItem(PlannerModel):
+    option_index: int
+    title: str = Field(min_length=1)
+    summary: str = Field(min_length=1)
+    pros: list[str] = Field(min_length=1, max_length=3)
+    cons: list[str] = Field(min_length=1, max_length=3)
+
+
+class TradeoffNarrativeBatch(PlannerModel):
+    items: list[TradeoffNarrativeItem] = Field(min_length=1, max_length=3)
+
+
+TRADEOFF_SYSTEM = """
+Bạn là trợ lý tài chính Piggy. Hãy diễn đạt tự nhiên, rõ ràng ưu điểm và nhược điểm
+của các phương án đánh đổi từ dữ liệu Solver đã cho bằng tiếng Việt.
+- KHÔNG bịa hoặc thay đổi bất kỳ con số tiền VND, số tháng hay phần trăm nào.
+- KHÔNG khuyến nghị mua/bán/nắm giữ mã cổ phiếu hoặc mã quỹ cụ thể.
+- Giữ đúng option_index của từng phương án trong dữ liệu đầu vào.
+""".strip()
 
 
 class AgentTurnResult(PlannerModel):
@@ -656,9 +681,14 @@ class AgentOrchestrator:
 
         if simulation is None:
             raise AgentToolError("Tool budget exhausted without a simulation")
+        if simulation.feasibility.status == "OVER_BUDGET" and simulation.feasibility.options:
+            simulation.tradeoff_explanations = await self._build_tradeoff_explanations(simulation, goals)
         summary = ground_explanation(solver_explanation(simulation), simulation).text
+        tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
         basis = explain_plan_basis(simulation, cashflow)
-        explanation = "\n\n".join(part for part in (horizon_explanation, summary, basis) if part)
+        explanation = "\n\n".join(
+            part for part in (horizon_explanation, summary, tradeoff_summary, basis) if part
+        )
         reviewed = None
         if preview:
             if not horizon_explanation:
@@ -702,6 +732,63 @@ class AgentOrchestrator:
         result = self._save_turn(session_id, request, memory, response, tools=tools, changed_goal_ids=changed_ids, reviewed=reviewed)
         result.execution_draft = draft
         return result
+
+    def _has_llm_credentials(self) -> bool:
+        if type(self.gateway) is not LLMGateway:
+            return False
+        s = self.gateway.settings
+        if s.llm_provider == "bedrock":
+            return True
+        key = {
+            "openai": s.openai_api_key,
+            "gemini": s.gemini_api_key,
+            "meta": s.meta_api_key,
+        }.get(s.llm_provider)
+        return bool(key and key.get_secret_value().strip()) or (
+            s.llm_provider == "openai" and s.gemini_fallback_configured
+        )
+
+    async def _build_tradeoff_explanations(
+        self, simulation, goals: list[SolverGoal],
+    ) -> list[TradeoffExplanationItem]:
+        fallback = deterministic_tradeoff_explanations(simulation, goals)
+        if not fallback or not self._has_llm_credentials():
+            return fallback
+        allowed = allowed_simulation_numbers(simulation, goals)
+        try:
+            batch = await self.gateway.generate_structured(
+                system=TRADEOFF_SYSTEM,
+                prompt=json.dumps({
+                    "gap_vnd": simulation.feasibility.gap_vnd,
+                    "budget_vnd": simulation.budget_vnd,
+                    "goals": [
+                        {"title": g.title, "target_amount_vnd": g.target_amount_vnd, "horizon_months": g.horizon_months}
+                        for g in goals
+                    ],
+                    "options": [item.model_dump(mode="json") for item in fallback],
+                }, ensure_ascii=False),
+                response_model=TradeoffNarrativeBatch,
+            )
+            by_idx = {item.option_index: item for item in fallback}
+            if len(batch.items) != len(fallback) or {i.option_index for i in batch.items} != set(by_idx):
+                return fallback
+            polished: list[TradeoffExplanationItem] = []
+            for item in batch.items:
+                base = by_idx[item.option_index]
+                texts = [item.title, item.summary, *item.pros, *item.cons]
+                if not all(verify_numeric_tokens(chunk, allowed) for chunk in texts):
+                    return fallback
+                polished.append(TradeoffExplanationItem(
+                    option_index=base.option_index,
+                    option_type=base.option_type,
+                    title=item.title,
+                    summary=item.summary,
+                    pros=item.pros,
+                    cons=item.cons,
+                ))
+            return polished
+        except Exception:  # noqa: BLE001 -- always fall back to verified deterministic pros/cons
+            return fallback
 
     def _save_turn(
         self, session_id: str, request: PlanGenerateRequest, memory: AgentMemoryContext,
