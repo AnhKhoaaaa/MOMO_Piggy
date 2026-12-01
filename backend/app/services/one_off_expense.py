@@ -9,7 +9,8 @@ from app.services.sandbox_adapter import ObservedTransaction, month_start
 
 def is_one_off_memo(memo: str) -> bool:
     return bool(re.search(
-        r"\b(?:chi mot lan|chi dot xuat|chi bat thuong|one off|sua xe|sua chua dot xuat)\b",
+        r"\b(?:chi mot lan|chi dot xuat|chi bat thuong|one off|sua xe|sua chua dot xuat|"
+        r"ve concert|mua ve|dam cuoi|mung cuoi|vien phi|kham benh|cap cuu|phat sinh)\b",
         normalize(memo),
     ))
 

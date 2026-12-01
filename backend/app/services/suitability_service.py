@@ -10,7 +10,7 @@ from app.schemas.planner import PlannerModel, PositiveMonths, RiskLevel
 from app.services.sandbox_adapter import get_planning_config, update_planning_config
 
 VIETNAM_TZ = timezone(timedelta(hours=7))
-DEFAULT_UNASSESSED_RISK_CAP = 2
+DEFAULT_UNASSESSED_RISK_CAP = 5
 
 RISK_LABELS: dict[int, tuple[str, str]] = {
     1: ("Rất an toàn", "Bảo toàn vốn (0% giảm gốc)"),

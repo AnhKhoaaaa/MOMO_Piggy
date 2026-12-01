@@ -444,7 +444,7 @@ class SimulationResult(PlannerModel):
 
 class PlanGenerateRequest(PlannerModel):
     raw_text: str = Field(min_length=1)
-    risk_level: RiskLevel = 2
+    risk_level: RiskLevel = 3
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
     clarification_id: Identifier | None = None

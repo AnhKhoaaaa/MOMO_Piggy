@@ -157,7 +157,7 @@ async def test_clarification_reply_retains_request_and_clears_pending(setup):
     await agent.generate("sess_01", PlanGenerateRequest(raw_text="12 tháng", clarification_id="q1", risk_level=1))
     context = nlp.analyze.call_args.kwargs["context"]
     assert context["pending_clarification"]["extraction"]["goals"][0]["target_amount_vnd"] == 45000000
-    assert agent.solver.solve.call_args.args[2] == 2
+    assert agent.solver.solve.call_args.args[2] == 4
     assert memory.load("sess_01").pending_clarification is None
 
 

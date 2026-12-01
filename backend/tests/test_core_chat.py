@@ -135,7 +135,7 @@ def test_add_car_and_save_reviewed_house_and_car(api_client, core_gateway, house
 
 @pytest.mark.parametrize("tool,text", [
     ("build_roadmap", "Xem lộ trình 3 pha"),
-    ("optimize_portfolio", "Tối ưu danh mục"),
+    ("optimize_portfolio", "Kiểm chứng LP tối ưu"),
 ])
 def test_readonly_planning_tools_use_saved_goal(api_client, core_gateway, tool, text):
     base = "/api/v1/planner/sessions/chat-planning"

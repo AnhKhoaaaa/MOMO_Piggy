@@ -8,6 +8,7 @@ from app.schemas.planner import SimulatedTxResult, SimulateTransactionRequest
 from app.services.cashflow_service import BatchCategorizer, CashflowService
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session
+from app.services.one_off_expense import is_one_off_memo
 from app.services.sandbox_adapter import SandboxAdapter, month_start
 
 
@@ -35,8 +36,9 @@ class SandboxService:
         )
         config = dict(consent.configuration_json)
         manual = config.get("manual") is not None
-        if request.direction == "OUTFLOW" and (manual or request.one_off is not None):
-            one_off = request.one_off if request.one_off is not None else manual
+        auto_one_off = request.one_off is None and is_one_off_memo(request.memo)
+        if request.direction == "OUTFLOW" and (manual or request.one_off is not None or auto_one_off):
+            one_off = request.one_off if request.one_off is not None else (True if auto_one_off else manual)
             flags = dict(config.get("cashflow_one_off", {}))
             flags[tx.id] = one_off
             config["cashflow_one_off"] = flags

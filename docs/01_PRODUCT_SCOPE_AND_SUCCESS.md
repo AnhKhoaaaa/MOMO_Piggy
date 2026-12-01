@@ -57,7 +57,7 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 ### SHOULD HAVE — Làm từ 30/11 đến 01/12 sau khi Must Have chạy ổn
 | Mã | Tính năng | Giá trị cộng thêm khi demo | PRD v.2 |
 | :--- | :--- | :--- | :--- |
-| **S1** | **Cơ chế Bảo toàn vốn khi gần đích (Glide-path) & Nút Stress Test** | Nút bấm giả lập *"Còn 6 tháng tới ngày lấy tiền"* (tự đề xuất chuyển vốn từ Quỹ cổ phiếu về Túi Thần Tài/Tiết kiệm) và *"Thị trường giảm -20%"* (trấn an không bán tháo đáy). | US6.02, US6.04, US6.07 |
+| **S1** | **Cảnh báo mốc gần đích (Glide-path) & Mô phỏng độ nhạy (-20%)** | Nút bấm giả lập *"Còn 6 tháng tới ngày lấy tiền"* (cảnh báo mốc gần đích để người dùng cân nhắc tỷ trọng an toàn giữa nhóm quỹ và Túi Thần Tài/Tiết kiệm) và *"Thị trường giảm -20%"* (mô phỏng độ nhạy danh mục theo kịch bản giả định để người dùng tự cân nhắc, không khuyến nghị mua/bán/nắm giữ). | US6.02, US6.04, US6.07 |
 | **S2** | **Hỏi đáp RAG dựa trên Bản cáo bạch thật** | Cho phép hỏi chi tiết về phí, thanh khoản, mức lỗ lịch sử của từng quỹ trong lộ trình và trả lời có trích dẫn nguồn tài liệu. | US6.01 |
 | **S4** | **Xử lý giao dịch chuyển khoản không nội dung / không rõ người nhận (4 tầng thực tế)** | (1) Nhận diện chu kỳ ngày/số tiền & lọc chuyển khoản nội bộ giữa các TK của chính mình (tránh tính trùng); (2) Tạm giữ vào nhóm *"Chưa phân loại"* theo nguyên tắc an toàn; (3) Hỏi xác nhận 1 chạm cho 2–3 khoản lớn nhất; (4) Ghi nhớ quy tắc riêng cho các tháng sau. | US2.03, BR-04 |
 

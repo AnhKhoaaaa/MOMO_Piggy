@@ -916,8 +916,10 @@ def test_oneoff_outflow_and_manual_ef_balance_and_expanded_vietnamese_keywords(d
             direction="OUTFLOW", amount_vnd=3_000_000, memo="CK mua ve concert"
         ),
     )
-    assert shocked.updated_cashflow.expense_var_avg_vnd == 6_500_000
-    assert shocked.updated_cashflow.safe_surplus_vnd == 1_000_000
+    assert shocked.updated_cashflow.expense_var_avg_vnd == 5_500_000
+    assert shocked.updated_cashflow.safe_surplus_vnd == 2_000_000
+    assert shocked.updated_cashflow.one_off_expense_vnd == 3_000_000
+    assert shocked.updated_cashflow.period_budget_vnd == 0
 
     manual_service = CashflowService(db, today=TODAY)
     adapter = SandboxAdapter(db)

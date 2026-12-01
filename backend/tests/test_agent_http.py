@@ -342,6 +342,7 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         assert "Ngân sách góp kỳ này trước khi trừ số đã góp là 7.000.000 VND" in shock.json()["ai_explanation"]
         cut = api_client.post(base + "/plan/generate?apply_changes=true", json={
             "raw_text": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
+            "risk_level": 2,
         })
         cut.raise_for_status()
         assert cut.json()["status"] == "PREVIEW"

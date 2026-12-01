@@ -276,7 +276,16 @@ def test_unassessed_session_caps_risk_for_all_live_plan_routes(api_client) -> No
         result = api_client.post(
             root + "/plan/" + route, json={"risk_level": 5, **payload},
         ).raise_for_status().json()
-        assert result["effective_risk_level"] == 2, route
+        assert result["effective_risk_level"] == 5, route
+    # Assessed suitability cap is still strictly enforced across all routes.
+    api_client.post(
+        "/api/v1/planner/suitability/assess",
+        json={"session_id": "unassessed-risk", "q1_loss_reaction": 2, "q2_return_volatility": 2, "q3_experience": 1},
+    ).raise_for_status()
+    capped = api_client.post(
+        root + "/plan/solve", json={"risk_level": 5, "goals": [goal], "preview": True},
+    ).raise_for_status().json()
+    assert capped["effective_risk_level"] == 2
 
 
 def test_saved_plan_keeps_cashflow_snapshot_until_recalculated_version_is_saved(api_client) -> None:

@@ -34,7 +34,7 @@ TRIGGERS = {
     "assess_risk": r"(?:đánh giá|kiểm tra|chấm|khẩu vị).{0,35}rủi ro",
     "assess_emergency_fund": r"(?:tính|đánh giá|xác định|cập nhật).{0,40}(?:quỹ khẩn cấp|quỹ dự phòng)|hệ số n\b",
     "build_roadmap": r"lộ trình|ba pha|3 pha|glide.?path",
-    "optimize_portfolio": r"tối ưu.{0,35}(?:danh mục|phân bổ|lợi suất|kế hoạch)",
+    "optimize_portfolio": r"(?:kiểm chứng|chứng chỉ|benchmark)\s+lp|lp\s+tối\s+ưu",
     "evaluate_auth": r"xác thực|smart.?otp|sinh trắc",
 }
 
