@@ -2,7 +2,7 @@
 
 import logging
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import date
 from fractions import Fraction
@@ -671,6 +671,13 @@ class CashflowService:
                 if sig:
                     groups[(observed.counterparty_number, sig)].append(observed)
 
+        total_observed_months = max(1, len({month_start(r.date) for r in rows if not r.internal}))
+        min_recurring_months = 2 if total_observed_months <= 3 else 3
+        month_counts_by_group = {
+            key: Counter(month_start(item.date) for item in items)
+            for key, items in groups.items()
+        }
+
         def _recurring_day_matches(a: date, b: date) -> bool:
             if abs(a.day - b.day) <= 4:
                 return True
@@ -682,7 +689,11 @@ class CashflowService:
             sig = recurring_signature(row.memo)
             if not sig:
                 return False
-            matches = groups[(row.counterparty_number, sig)]
+            group_key = (row.counterparty_number, sig)
+            matches = groups[group_key]
+            # Fixed monthly commitments normally settle once per calendar month (reject multi-visit retail noise).
+            if len(matches) > len(month_counts_by_group[group_key]):
+                return False
             strict_months = {
                 month_start(item.date)
                 for item in matches
@@ -690,7 +701,7 @@ class CashflowService:
                 and abs(item.amount_vnd - row.amount_vnd) * 100
                 <= max(item.amount_vnd, row.amount_vnd) * 10
             }
-            if len(strict_months) >= 2:
+            if len(strict_months) >= min_recurring_months:
                 return True
             seasonal_months = {
                 month_start(item.date)

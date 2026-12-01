@@ -109,9 +109,9 @@ recurring_streams:
 variable_pools:
   - pool_id: dining_weekday
     direction: OUTFLOW
-    freq_range: [8, 10]
-    amount_min_vnd: 50000
-    amount_max_vnd: 115000
+    freq_range: [9, 11]
+    amount_min_vnd: 55000
+    amount_max_vnd: 130000
     weekday_bias: weekday
     memo_templates:
       - "QR VIETQR GRABFOOD COM TRUA T{mm}"
@@ -123,8 +123,8 @@ variable_pools:
   - pool_id: dining_weekend
     direction: OUTFLOW
     freq_range: [2, 3]
-    amount_min_vnd: 180000
-    amount_max_vnd: 350000
+    amount_min_vnd: 210000
+    amount_max_vnd: 390000
     weekday_bias: weekend
     memo_templates:
       - "POS NHA HANG CUOI TUAN Q1"
@@ -133,9 +133,9 @@ variable_pools:
 
   - pool_id: coffee_brands_ai
     direction: OUTFLOW
-    freq_range: [4, 6]
+    freq_range: [5, 7]
     amount_min_vnd: 55000
-    amount_max_vnd: 105000
+    amount_max_vnd: 120000
     weekday_bias: any
     memo_templates:
       - "QR VIETQR PHUC LONG TEA"
@@ -145,9 +145,9 @@ variable_pools:
 
   - pool_id: ecommerce_shopping
     direction: OUTFLOW
-    freq_range: [2, 3]
-    amount_min_vnd: 150000
-    amount_max_vnd: 480000
+    freq_range: [2, 4]
+    amount_min_vnd: 180000
+    amount_max_vnd: 560000
     weekday_bias: any
     memo_templates:
       - "TT don hang SP{ref5} Shopee"
@@ -156,9 +156,9 @@ variable_pools:
 
   - pool_id: supermarket_transport
     direction: OUTFLOW
-    freq_range: [4, 6]
-    amount_min_vnd: 60000
-    amount_max_vnd: 340000
+    freq_range: [5, 7]
+    amount_min_vnd: 70000
+    amount_max_vnd: 380000
     weekday_bias: weekend
     memo_templates:
       - "POS WINMART VINHOMES GP"
@@ -170,9 +170,9 @@ variable_pools:
 
   - pool_id: lifestyle_brands_ai
     direction: OUTFLOW
-    freq_range: [4, 6]
-    amount_min_vnd: 55000
-    amount_max_vnd: 320000
+    freq_range: [5, 6]
+    amount_min_vnd: 60000
+    amount_max_vnd: 370000
     weekday_bias: any
     memo_templates:
       - "POS CIRCLE K Q1 HCM"

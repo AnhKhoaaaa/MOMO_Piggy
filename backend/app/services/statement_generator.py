@@ -185,16 +185,10 @@ def generate_statement_rows(
                 )
             )
 
-        # 2. Variable spending pools (scale down proportionally only when current month is early)
-        elapsed_ratio = max_day / last_day if offset == 0 else 1.0
+        # 2. Variable spending pools
         for pool in profile.variable_pools:
             lo, hi = pool.freq_range
-            full_count = rng.randint(lo, hi)
-            count = (
-                max(1, round(full_count * elapsed_ratio))
-                if offset == 0 and elapsed_ratio < 0.8
-                else full_count
-            )
+            count = rng.randint(lo, hi)
             for _ in range(count):
                 tx_date = _pick_month_day(rng, month_first, max_day, pool.weekday_bias)
                 raw_amount = rng.uniform(pool.amount_min_vnd, pool.amount_max_vnd)
