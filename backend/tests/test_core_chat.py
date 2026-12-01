@@ -8,6 +8,7 @@ from fastapi import Depends
 from app.api.routes.planner import get_agent
 from app.database.session import get_db
 from app.main import app
+from app.schemas.planner import GoalExtractionResult
 from app.services.agent_orchestrator import AgentOrchestrator
 from app.services.cashflow_service import CashflowService
 from app.services.core_chat_service import CoreChatInput
@@ -62,6 +63,33 @@ def test_risk_questions_restore_and_require_explicit_save(api_client, core_gatew
     assert core_gateway.generate_structured.await_count == 4
 
 
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_goal_after_risk_preview_is_a_new_turn(api_client, core_gateway, confirmed):
+    base = "/api/v1/planner/sessions/risk-to-goals"
+    api_client.post(base + "/cashflow/analyze", json={
+        "persona_id": "thao_vy", "consent_granted": True,
+    }).raise_for_status()
+    core_gateway.generate_structured.side_effect = [
+        CoreChatInput(tool="assess_risk", q1_loss_reaction=2, q2_return_volatility=2, q3_experience=1),
+        GoalExtractionResult(intent="CREATE_PLAN", goals=[
+            {"title": "Đi Nhật", "target_amount_vnd": 50_000_000, "horizon_months": 12},
+            {"title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+        ]),
+    ]
+    pending = send(api_client, base, "Đánh giá khẩu vị rủi ro")
+    if confirmed:
+        saved = send(api_client, base, "Xác nhận lưu đánh giá", pending["clarification_id"], save=True)
+        assert saved["status"] == "PRODUCT_QA"
+        assert api_client.get(base + "/chat").json()["clarification"] is None
+    answer = send(api_client, base,
+        "Mình muốn có 50 triệu đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.",
+        None if confirmed else pending["clarification_id"])
+    assert answer["status"] == "PREVIEW"
+    assert [goal["target_amount_vnd"] for goal in answer["goal_projections"] if goal["title"] != "Quỹ khẩn cấp"] == [50_000_000, 400_000_000]
+    assert "assess_risk" not in answer["trace"]["tools_used"]
+    assert (api_client.get(base + "/suitability").json() is not None) == confirmed
+
+
 def test_emergency_assessment_matches_core_and_is_session_scoped(api_client, core_gateway):
     base = "/api/v1/planner/sessions/chat-ef"
     api_client.post(base + "/cashflow/analyze", json={"manual_cashflow": {
@@ -75,6 +103,34 @@ def test_emergency_assessment_matches_core_and_is_session_scoped(api_client, cor
     assert saved["status"] == "PRODUCT_QA"
     assert api_client.post(base + "/cashflow/refresh").json()["emergency_fund"]["target_vnd"] == 30_000_000
     assert api_client.get("/api/v1/planner/sessions/other/suitability").json() is None
+
+
+@pytest.mark.parametrize("house_saved", [False, True])
+def test_add_car_and_save_reviewed_house_and_car(api_client, core_gateway, house_saved):
+    base = "/api/v1/planner/sessions/house-and-car"
+    api_client.post(base + "/cashflow/analyze", json={
+        "persona_id": "tuan_kiet", "consent_granted": True,
+    }).raise_for_status()
+    house = send(api_client, base, "Mua nhà 400 triệu trong 60 tháng", save=house_saved)
+    assert house["status"] == ("READY" if house_saved else "PREVIEW")
+    core_gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN", goals=[{"title": "Mua xe", "target_amount_vnd": 50_000_000, "horizon_months": 36}],
+    )
+    added = send(api_client, base, "thêm một mục tiêu mua xe 50tr vào tháng 3 năm sau")
+    assert added["status"] == "PREVIEW" and added["preview_id"]
+    assert [goal["target_amount_vnd"] for goal in added["goal_projections"]] == [400_000_000, 50_000_000]
+    stale = api_client.post(base + "/plan/generate?apply_changes=true", json={
+        "raw_text": "Lưu kế hoạch này", "reviewed_preview_id": "old-preview",
+    })
+    assert stale.status_code == 409
+    saved = send(api_client, base, "Hãy lưu 2 kế hoạch này", save=True)
+    assert saved["status"] == "READY"
+    actual = api_client.get(base + "/state").json()["active_plan"]
+    assert [(goal["goal_id"], goal["target_amount_vnd"]) for goal in actual["goals"]] == [
+        (goal["goal_id"], goal["target_amount_vnd"]) for goal in added["goal_projections"]
+    ]
+    assert actual["simulation"]["projection_series"] == added["projection_series"]
+    core_gateway.generate_structured.assert_not_awaited()
 
 
 @pytest.mark.parametrize("tool,text", [

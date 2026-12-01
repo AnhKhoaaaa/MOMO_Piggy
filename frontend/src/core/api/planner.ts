@@ -102,7 +102,7 @@ export interface Simulation {
   };
   allocationsByProduct: { productId: string; name: string; monthlyVnd: number; ratio: number }[];
   projectionSeries: { month: number; principalVnd: number; expectedVnd: number; pessimisticVnd: number }[];
-  goalProjections?: { goalId: string; title: string; horizonMonths: number; expectedCompletionMonth: number | null }[];
+  goalProjections?: { goalId: string; title: string; targetAmountVnd: number; horizonMonths: number; expectedCompletionMonth: number | null }[];
   trace?: PlannerTrace | null;
   cashflowInputs?: Pick<Cashflow, "incomeStableVnd" | "expenseFixedVnd" | "expenseVarAvgVnd" | "safeSurplusVnd" | "emergencyFund" | "leaks"> | null;
   skipEmergencyFund?: boolean;
@@ -142,7 +142,7 @@ export interface SuitabilityInput {
   q1LossReaction: AssessmentAnswer;
   q2ReturnVolatility: AssessmentAnswer;
   q3Experience: AssessmentAnswer;
-  horizonMonths: number;
+  horizonMonths?: number;
 }
 
 export interface Suitability {
@@ -328,7 +328,7 @@ export interface InstallmentProposal {
 
 export type PlanningResult =
   | (Simulation & { status: "READY"; planId: string; aiExplanation: string })
-  | (Simulation & { status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null })
+  | (Simulation & { status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null; previewId?: string | null })
   | Clarification
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
@@ -424,7 +424,7 @@ export function plannerApi(sessionId: string) {
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; reviewedPreviewId?: string }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),

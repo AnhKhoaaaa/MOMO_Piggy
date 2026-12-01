@@ -92,6 +92,8 @@ def _money_amount(match: re.Match[str]) -> str:
 
 
 def _months(match: re.Match[str]) -> str:
+    if re.search(r"\btháng\s+$", match.string[:match.start()], re.IGNORECASE):
+        return match[0]
     years = _parse_number(match["years"])
     if years >= 100:
         return match[0]

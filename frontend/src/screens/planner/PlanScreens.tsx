@@ -26,7 +26,7 @@ const spendingLabels: Record<string, string> = {
   UNCATEGORIZED: "Chi chưa phân loại",
 };
 
-function PlanNumbers({ plan }: { plan: Simulation }) {
+function PlanNumbers({ plan, showAlternatives = false }: { plan: Simulation; showAlternatives?: boolean }) {
   const [selectedMonth, setSelectedMonth] = useState<number>();
   const last = plan.projectionSeries.at(-1);
   const point = plan.projectionSeries.find(({ month }) => month === selectedMonth) ?? last;
@@ -36,6 +36,7 @@ function PlanNumbers({ plan }: { plan: Simulation }) {
       {plan.feasibility.status !== "FEASIBLE" && <Notice className="flex items-start gap-2"><DesignIcon name="plan-warning" /><span>{plan.feasibility.status === "NO_SURPLUS"
         ? "Khoản dư an toàn hiện là 0 ₫."
         : `Còn thiếu ${vnd(plan.feasibility.gapVnd)} mỗi tháng để đạt mục tiêu theo kế hoạch.`}</span></Notice>}
+      {showAlternatives && <ChatAlternatives plan={plan} />}
       {plan.feasibility.status === "NO_SURPLUS" && plan.safeSurplusVnd === 0 && <Card>
         <h2 className="font-semibold">Rà soát chi biến đổi</h2>
         <p className="text-sm">Xem các khoản có thể giảm rồi tính lại khoản dư trước khi đặt mức góp.</p>
@@ -113,6 +114,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   const chat = useApi(api.chat, [sessionId]);
   const suitability = useApi(api.suitability, [sessionId]);
   const messageInput = useRef<HTMLTextAreaElement>(null);
+  const actions = useRef<HTMLDetailsElement>(null);
   const transcript = useRef<HTMLElement>(null);
   const followLatest = useRef(true);
   const topic = useQueryParam("topic");
@@ -123,21 +125,28 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   const [result, setResult] = useState<PlanningResult>();
   const cap = suitability.data?.willingnessLevel;
   const riskLevel = Math.min(risk, cap ?? defaultUnassessedRiskCap);
-  const send = usePlannerAction((message: string, clarificationId?: string) => api.generate({
-    rawText: message, riskLevel, clarificationId, preview: !save,
-  }, save));
+  const send = usePlannerAction((message: string, clarificationId: string | undefined, applyChanges: boolean, reviewedPreviewId?: string) => api.generate({
+    rawText: message, riskLevel, clarificationId, preview: !applyChanges, reviewedPreviewId,
+  }, applyChanges));
   const pending = result?.status === "NEEDS_CLARIFICATION" ? result : result ? null : chat.data?.clarification;
+  const confirmLabel = "Xác nhận lưu đánh giá";
+  const awaitingAssessment = pending?.quickOptions.includes(confirmLabel) ?? false;
 
   useEffect(() => {
     const view = transcript.current;
     if (view && followLatest.current) view.scrollTop = view.scrollHeight;
   }, [chat.data, result, send.error]);
 
-  async function submit(message: string, clarify = true) {
+  async function submit(message: string, clarify = true, previewId?: string) {
     const trimmed = message.trim();
     if (!trimmed || send.pending || chat.loading || suitability.loading || suitability.error) return;
     followLatest.current = true;
-    const response = await send.submit(trimmed, clarify ? pending?.clarificationId : undefined);
+    const isConfirmation = clarify && awaitingAssessment && trimmed.toLocaleLowerCase("vi") === confirmLabel.toLocaleLowerCase("vi");
+    const saveReview = /^(?:hãy\s+)?lưu\s+(?:(?:cả|\d+|hai|ba)\s+)*(?:kế hoạch|mục tiêu)(?:\s+này)?(?:\s+(?:nhé|giúp mình))?[.!]?$/i.test(trimmed);
+    const reviewedPreviewId = previewId ?? (saveReview && result?.status === "PREVIEW" ? result.previewId ?? undefined : undefined);
+    const continuation = clarify && (!awaitingAssessment || isConfirmation);
+    const response = await send.submit(trimmed, continuation && !saveReview ? pending?.clarificationId : undefined,
+      isConfirmation || saveReview || !!previewId || save, reviewedPreviewId);
     if (!response) return;
     setText((current) => (current ?? text) === message ? "" : current);
     setSave(false);
@@ -157,17 +166,6 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
         }}>
         <AiBanner />
         <div className="flex flex-col gap-3 p-4">
-          <details className="rounded-card bg-white p-3 text-sm">
-            <summary className="cursor-pointer font-semibold">Công cụ lập kế hoạch</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {["Đánh giá khẩu vị rủi ro", "Tính quỹ khẩn cấp", "Xem lộ trình 3 pha", "Tối ưu danh mục", "Kiểm tra yêu cầu xác thực"].map((tool) => (
-                <Button key={tool} size="sm" variant="secondary" fullWidth={false} className="px-3" onClick={() => {
-                  setText(tool);
-                  messageInput.current?.focus();
-                }}>{tool}</Button>
-              ))}
-            </div>
-          </details>
           {chat.error && <RequestStatus loading={chat.loading} error={chat.error} retry={chat.reload} />}
           {chat.data?.messages.length === 0 && <AiBubble>Bạn đang ấp ủ mục tiêu gì thế? Cứ kể Piggy nghe nhé!</AiBubble>}
           <div className="flex flex-col gap-3" aria-live="polite">
@@ -193,33 +191,32 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
                 else void submit(option);
               }}>{option}</Button>
             ))}
-            <Button variant="ghost" size="sm" fullWidth={false} className="px-3" disabled={send.pending || !text.trim()} onClick={() => submit(text, false)}>Gửi câu mới</Button>
+            {!awaitingAssessment && text.trim() && <Button variant="ghost" size="sm" fullWidth={false} className="px-3"
+              disabled={send.pending} onClick={() => submit(text, false)}>Gửi như câu mới</Button>}
           </div>}
           {result?.status === "PREVIEW" && result.installmentProposal && <InstallmentProposalCard proposal={result.installmentProposal} />}
           {result?.status === "PREVIEW" && !result.installmentProposal && <section className="flex flex-col gap-3 rounded-card border-2 border-dashed border-visor-400 bg-white p-3">
             <Notice>Bản xem thử · chưa lưu</Notice>
-            <PlanNumbers plan={result} />
-            <p className="text-xs text-muted">Để lưu từ chat, chọn “Lưu kế hoạch hoặc đánh giá” trước khi gửi yêu cầu.</p>
+            {result.previewId && <Card>
+              <h2 className="font-semibold">Kiểm tra mục tiêu trước khi lưu</h2>
+              <Values rows={(result.goalProjections ?? []).map((goal) => [
+                goal.title, `${vnd(goal.targetAmountVnd)} · ${goal.horizonMonths} tháng`,
+              ])} />
+              <Button disabled={send.pending || chat.loading} onClick={() => submit("Lưu kế hoạch này", false, result.previewId ?? undefined)}>Lưu kế hoạch này</Button>
+            </Card>}
+            <PlanNumbers plan={result} showAlternatives />
             <Button variant="ghost" size="sm" onClick={() => setResult(undefined)}>Bỏ bản xem thử</Button>
           </section>}
-          {result?.status === "READY" && <Button href="/app/plan">Xem kế hoạch đã lưu</Button>}
+          {result?.status === "READY" && <>
+            <ChatAlternatives plan={result} />
+            <Button href="/app/plan">Xem kế hoạch đã lưu</Button>
+          </>}
           {result?.status === "PRODUCT_QA" && <Card>
             <h2 className="font-semibold">Nguồn tham khảo</h2>
             {result.sources.map((source) => <p key={source.location} className="text-sm">{sourceLink(source.location)
               ? <a className="text-pink-700 underline" href={source.location} target="_blank" rel="noreferrer">{source.title}</a>
               : source.title} · {source.checkedOn}</p>)}
           </Card>}
-          <details className="rounded-card border border-line bg-white p-3">
-            <summary className="cursor-pointer text-xs font-semibold text-visor-700">Tùy chọn lập kế hoạch</summary>
-            <div className="mt-3 flex flex-col gap-3">
-              <RiskInput value={riskLevel} cap={cap} onChange={setRisk} />
-              <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
-                Lưu kế hoạch hoặc đánh giá
-              </label>
-              <TextLink href="/app/data-source">Chọn nguồn thu chi</TextLink>
-            </div>
-          </details>
           <RequestStatus loading={suitability.loading} error={suitability.error} retry={suitability.reload} />
           <ErrorNotice error={send.error} />
           {send.pending && <div role="status" className="flex items-center gap-2 text-xs text-muted">
@@ -228,6 +225,28 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
         </div>
       </main>
       <BottomBar className="pb-[max(24px,env(safe-area-inset-bottom))]">
+        <details ref={actions}>
+          <summary className="cursor-pointer px-2 py-1 text-xs font-semibold text-visor-700">Trợ giúp lập kế hoạch</summary>
+          <div className="max-h-[min(36dvh,280px)] overflow-y-auto px-2 py-2">
+            <div className="flex flex-wrap gap-2">
+              {["Đánh giá khẩu vị rủi ro", "Tính quỹ khẩn cấp", "Xem lộ trình 3 pha", "Tối ưu danh mục", "Kiểm tra yêu cầu xác thực"].map((tool) => (
+                <Button key={tool} size="sm" variant="secondary" fullWidth={false} className="px-3"
+                  disabled={send.pending || chat.loading || suitability.loading || !!suitability.error} onClick={() => {
+                  if (actions.current) actions.current.open = false;
+                  void submit(tool, false);
+                }}>{tool}</Button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+              <RiskInput value={riskLevel} cap={cap} onChange={setRisk} />
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={save} onChange={(event) => setSave(event.target.checked)} />
+                Lưu kế hoạch khi gửi
+              </label>
+              <TextLink href="/app/data-source">Chọn nguồn thu chi</TextLink>
+            </div>
+          </div>
+        </details>
         <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void submit(text); }}>
           <textarea aria-label="Tin nhắn cho Piggy" ref={messageInput} value={text} onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -391,20 +410,21 @@ function usesCurrentCashflow(plan: Simulation, cashflow: Cashflow) {
       current.suggestedCutVnd === item.suggestedCutVnd));
 }
 
-function tradeoffPreview(option: Exclude<Tradeoff, { type: "CUT_LEAKS" }>, goals: Goal[]) {
+function tradeoffPreview<T extends Pick<Goal, "goalId" | "title">>(option: Exclude<Tradeoff, { type: "CUT_LEAKS" }>, goals: T[]) {
   const title = (id: string) => goals.find((goal) => goal.goalId === id)?.title ?? "Mục tiêu";
   if (option.type === "PRIORITIZE_GOAL") {
     return {
       label: `Ưu tiên ${title(option.goalId)}`,
       detail: [`Dự kiến góp ${vnd(option.monthlyVnd)}/tháng cho mục tiêu này. Các mục tiêu khác vẫn được giữ và có thể đạt muộn hơn.`],
-      goals: goals.map((goal): Goal => goal.goalType === "EMERGENCY" ? goal : {
-        ...goal, priority: goal.goalId === option.goalId ? "HIGH" : "LOW",
+      goals: goals.map((goal) => "goalType" in goal && goal.goalType === "EMERGENCY" ? goal : {
+        ...goal, priority: goal.goalId === option.goalId ? "HIGH" as const : "LOW" as const,
       }),
     };
   }
   const changes = option.type === "ADJUST_GOALS" ? option.adjustments : [option];
   return {
-    label: option.type === "ADJUST_GOALS" ? "Điều chỉnh các mục tiêu cùng lúc" : title(option.goalId),
+    label: option.type === "ADJUST_GOALS" ? "Điều chỉnh các mục tiêu cùng lúc"
+      : option.type === "EXTEND_HORIZON" ? `Thêm thời gian cho ${title(option.goalId)}` : `Giảm ngân sách đích của ${title(option.goalId)}`,
     detail: [
       ...changes.map((change) => {
         const label = change.type === "EXTEND_HORIZON" ? `Kéo dài đến ${change.newHorizonMonths} tháng`
@@ -420,6 +440,24 @@ function tradeoffPreview(option: Exclude<Tradeoff, { type: "CUT_LEAKS" }>, goals
         : { ...goal, targetAmountVnd: change.newTargetVnd };
     }),
   };
+}
+
+function ChatAlternatives({ plan }: { plan: Simulation }) {
+  if (plan.feasibility.status !== "OVER_BUDGET") return null;
+  const options = plan.feasibility.options;
+  return <Card className="flex flex-col gap-2">
+    <h2 className="font-semibold">Phương án khi ngân sách chưa đủ</h2>
+    {!options.length && <p className="text-sm text-muted">Piggy chưa tìm được phương án phù hợp với mức góp hiện tại. Hãy thử chỉnh số tiền mục tiêu hoặc thời hạn.</p>}
+    {options.map((option, index) => {
+      const item = option.type === "CUT_LEAKS"
+        ? { label: "Giảm chi linh hoạt", detail: [`Nếu giảm chi ${vnd(option.cutVnd)}/tháng, mức góp cần thiết là ${vnd(option.monthlyVnd)}/tháng.`] }
+        : tradeoffPreview(option, plan.goalProjections ?? []);
+      return <section key={index} className="rounded-field border border-line p-3 text-sm">
+        <h3 className="font-semibold">{item.label}</h3>
+        {item.detail.map((line) => <p key={line} className="mt-1 text-xs text-muted">{line}</p>)}
+      </section>;
+    })}
+  </Card>;
 }
 
 export function LiveShortfallScreen(props: SessionProps) {

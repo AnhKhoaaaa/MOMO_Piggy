@@ -1,3 +1,4 @@
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -249,8 +250,19 @@ def get_planner_state(
 @router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
 def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatResponse:
     memory = PlannerMemoryStore(db).load(session_id)
+    messages = []
+    for message in memory.recent_messages:
+        if message.role == "ASSISTANT":
+            try:
+                content = json.loads(message.content)
+            except ValueError:
+                content = None
+            if isinstance(content, dict) and "reviewed_plan" in content:
+                content.pop("reviewed_plan")
+                message = message.model_copy(update={"content": json.dumps(content, ensure_ascii=False)})
+        messages.append(message)
     return PlannerChatResponse(
-        messages=memory.recent_messages, clarification=memory.pending_clarification,
+        messages=messages, clarification=memory.pending_clarification,
     )
 
 

@@ -449,6 +449,7 @@ class PlanGenerateRequest(PlannerModel):
     monthly_budget_override_vnd: Vnd | None = None
     clarification_id: Identifier | None = None
     preview: StrictBool = False
+    reviewed_preview_id: Identifier | None = None
 
 
 class ReadyPlanResponse(SimulationResult):
@@ -480,6 +481,7 @@ class PlanPreviewResponse(SimulationResult):
     status: Literal["PREVIEW"]
     ai_explanation: str = ""
     installment_proposal: InstallmentProposal | None = None
+    preview_id: Identifier | None = None
 
 
 class AnswerSource(PlannerModel):

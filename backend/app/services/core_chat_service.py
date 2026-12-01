@@ -25,6 +25,9 @@ from app.services.suitability_service import (
 )
 from app.services.roadmap_service import RoadmapRequest, build_roadmap
 from app.services.yield_optimizer import OptimizePlanRequest, optimize_goal_plan
+from app.services.vi_financial_itn import normalize_vi_financial_text
+
+CONFIRM_ASSESSMENT = "xác nhận lưu đánh giá"
 
 ToolName = Literal["assess_risk", "assess_emergency_fund", "build_roadmap", "optimize_portfolio", "evaluate_auth"]
 TRIGGERS = {
@@ -97,6 +100,23 @@ def selected_tool(text):
     return next((name for name, pattern in TRIGGERS.items() if re.search(pattern, text, re.I)), None)
 
 
+def starts_new_core_chat_turn(db, session_id, request):
+    if not request.clarification_id:
+        return False
+    saved = get_planning_config(db, session_id).get("core_chat_pending")
+    if not saved or request.clarification_id != saved["clarification_id"]:
+        return False
+    text = request.raw_text.strip().casefold()
+    if saved["field"] == "confirm":
+        return text != CONFIRM_ASSESSMENT
+    normalized = normalize_vi_financial_text(text)
+    return bool(
+        selected_tool(text) not in (None, saved["input"]["tool"])
+        or re.search(r"\b(?:muốn|dự định|tích lũy|tiết kiệm|để dành|lập mục tiêu)\b", normalized)
+        and re.search(r"\b(?:\d+ vnd|\d+ tháng|cuối năm sau)\b", normalized, re.IGNORECASE)
+    )
+
+
 def pending_response(request, question, options):
     return PendingClarification(
         status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
@@ -118,7 +138,7 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
     goals = memory.active_plan.active_goals if memory.active_plan else []
 
     # Confirmation uses the exact stored preview. No further model inference is needed.
-    confirm = continuing and saved.get("field") == "confirm" and request.raw_text.strip().casefold() == "xác nhận lưu đánh giá"
+    confirm = continuing and saved.get("field") == "confirm" and request.raw_text.strip().casefold() == CONFIRM_ASSESSMENT
     if not confirm:
         extracted = await gateway.generate_structured(
             system=SYSTEM, prompt=json.dumps({
@@ -190,7 +210,10 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
             q3_experience=values.q3_experience,
         ))
         text = f"Điểm rủi ro {result.score}/12. Mức theo hành vi {result.willingness_level}/5 · {result.label}."
-        text += " " + " ".join(result.veto_reasons)
+        if "FIRST_TIME_INVESTOR_CAP" in result.veto_reasons:
+            text += " Mức rủi ro đã được giới hạn theo kinh nghiệm đầu tư."
+        if "ABSOLUTE_LOSS_AVERSION" in result.veto_reasons:
+            text += " Kết quả ưu tiên bảo toàn vốn theo câu trả lời của bạn."
     elif tool == "assess_emergency_fund":
         result = assess_emergency_fund(EmergencyFundAssessRequest(
             essential_monthly_vnd=values.essential_monthly_vnd,
@@ -211,7 +234,7 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
 
     if tool in ("assess_risk", "assess_emergency_fund"):
         if not (confirm and apply_changes and not request.preview):
-            return ask("confirm", text + "\nBạn muốn lưu đánh giá này vào phiên không? Chọn lưu rồi xác nhận.",
+            return ask("confirm", text + "\nBấm “Xác nhận lưu đánh giá” để lưu kết quả. Bạn cũng có thể gửi câu hỏi mới.",
                        ["Xác nhận lưu đánh giá"])
         if tool == "assess_risk":
             save_session_suitability_cap(db, session_id, result.willingness_level, assessment=result)

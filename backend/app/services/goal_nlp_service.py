@@ -123,6 +123,20 @@ _ACTUAL_SPENDING = re.compile(
     r"\b(?:đã|vừa|lỡ|phát sinh)\b.{0,70}\b(?:chi|tiêu|sửa xe)\b", re.IGNORECASE,
 )
 _NEXT_YEAR_END = re.compile(r"\b(?:(?:vào|đến|tới)\s+)?cuối năm sau\b", re.IGNORECASE)
+_NEXT_YEAR_MONTH = re.compile(
+    r"\b(?:(?:vào|đến|tới)\s+)?tháng\s+(1[0-2]|0?[1-9]|mười hai|mười một|mười|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín)\s*,?\s+năm sau\b",
+    re.IGNORECASE,
+)
+_MONTH_NAMES = ("một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười", "mười một", "mười hai")
+
+
+def _calendar_horizons(text: str, today: date) -> str:
+    def next_year_month(match: re.Match[str]) -> str:
+        name = match[1].casefold()
+        month = int(name) if name.isdigit() else 4 if name == "tư" else _MONTH_NAMES.index(name) + 1
+        return f"trong {12 + month - today.month} tháng"
+
+    return _NEXT_YEAR_MONTH.sub(next_year_month, _NEXT_YEAR_END.sub(f"trong {24 - today.month} tháng", text))
 
 _GUARANTEE = re.compile(
     r"\b(?:cam ket|bao dam|dam bao)\b.{0,72}\b(?:loi nhuan|sinh loi|lai|bao toan von|khong lo)\b"
@@ -229,6 +243,15 @@ class GoalNLPService:
         pending = (context or {}).get("pending_clarification")
         today = reference_date or datetime.now(timezone(timedelta(hours=7))).date()
         chosen_extraction = None
+        selected = None
+        asks_for_reference = re.search(
+            r"tra (?:giúp|giá|cứu)|ước (?:lượng|tính)|khoảng ngân sách|đề xuất (?:số tiền|ngân sách)|gợi ý (?:số tiền|ngân sách)",
+            text, re.IGNORECASE,
+        )
+        if pending and request.clarification_id and asks_for_reference:
+            saved = GoalExtractionResult.model_validate(pending["extraction"])
+            if saved.intent == "CREATE_PLAN" and any(goal.target_amount_vnd is None for goal in saved.goals):
+                chosen_extraction = saved.model_copy(update={"missing_clarification": None, "quick_options": []})
         if pending and pending.get("budget_range") and request.clarification_id:
             if text.casefold().strip(" .!") in {"đồng ý", "có", "ok", "xác nhận", "dùng mức này"}:
                 # A range has no default amount. Keep the original question pending.
@@ -256,15 +279,18 @@ class GoalNLPService:
                 return saved.model_copy(update={"missing_clarification": None, "quick_options": []})
 
         if self.rule_extraction and not (context or {}).get("active_goals") and not request.clarification_id:
-            amounts = _AMOUNT_IN_TEXT.findall(text)
-            horizons = re.findall(r"(?:trong|sau)\s+(\d+)\s+tháng", text, re.IGNORECASE)
+            simple_text = _calendar_horizons(text, today)
+            if (context or {}).get("adding_goals"):
+                simple_text = re.sub(r"^(?:hãy\s+)?(?:thêm|bổ sung)\s+(?:(?:một|1)\s+)?mục tiêu\s+", "", simple_text, flags=re.IGNORECASE)
+            amounts = _AMOUNT_IN_TEXT.findall(simple_text)
+            horizons = re.findall(r"(?:trong|sau)\s+(\d+)\s+tháng", simple_text, re.IGNORECASE)
             complex_input = re.search(
                 r"\b(?:và|nếu|không|chưa|đừng|hoặc)\b|có sẵn|đã có|thu nhập|lương|vốn|mỗi|/tháng|[?]",
-                text, re.IGNORECASE,
+                simple_text, re.IGNORECASE,
             )
             if (len(amounts) == len(horizons) == 1 and not complex_input
                     and int(amounts[0]) > 0 and int(horizons[0]) > 0):
-                title = re.sub(r"\d+ VND|(?:trong|sau)\s+\d+\s+tháng", "", text, flags=re.IGNORECASE)
+                title = re.sub(r"\d+ VND|(?:trong|sau)\s+\d+\s+tháng", "", simple_text, flags=re.IGNORECASE)
                 title = re.sub(r"^(?:(?:tôi|mình|muốn|để dành|tiết kiệm|tích|dự định|sẽ)\s+)+", "", title.strip(), flags=re.IGNORECASE)
                 title = " ".join(title.split()).strip(" ,.")
                 if title and re.search(r"mua|du lịch|học|cưới|phòng thân|khẩn cấp|sửa nhà", title, re.IGNORECASE):
@@ -361,8 +387,7 @@ class GoalNLPService:
         if chosen_extraction is not None:
             extraction = chosen_extraction
         elif text:
-            months_to_year_end = 24 - today.month
-            normalized_deadline = _NEXT_YEAR_END.sub(f"trong {months_to_year_end} tháng", text)
+            normalized_deadline = _calendar_horizons(text, today)
             extraction = await self.gateway.generate_structured(
                 system=SYSTEM_PROMPT,
                 prompt=json.dumps({
@@ -374,19 +399,25 @@ class GoalNLPService:
                 if context and context.get("active_goals") else GoalExtractionResult,
                 allow_fallback=allow_fallback,
             )
-            if _NEXT_YEAR_END.search(text) and extraction.intent == "CREATE_PLAN":
+            if (context or {}).get("adding_goals") and extraction.intent == "ADJUST_PLAN":
+                extraction.intent = "CREATE_PLAN"
+            if normalized_deadline != text and extraction.intent == "CREATE_PLAN":
                 clauses = re.split(r"[;.!?]|\s+và\s+", text, flags=re.IGNORECASE)
-                deadline_amounts = {
-                    int(amounts[0]) for clause in clauses if _NEXT_YEAR_END.search(clause)
-                    if len(amounts := _AMOUNT_IN_TEXT.findall(clause)) == 1
-                }
+                deadlines = {}
+                for clause in clauses:
+                    normalized = _calendar_horizons(clause, today)
+                    if normalized != clause:
+                        duration = re.findall(r"\btrong (\d+) tháng\b", normalized)
+                        amounts = _AMOUNT_IN_TEXT.findall(clause)
+                        if len(duration) == 1 and len(amounts) <= 1:
+                            deadlines[amounts[0] if amounts else None] = int(duration[0])
                 stated = _AMOUNT_IN_TEXT.findall(text)
                 for goal in extraction.goals:
-                    if len(extraction.goals) == 1 or (
-                        goal.target_amount_vnd in deadline_amounts
-                        and stated.count(str(goal.target_amount_vnd)) == 1
-                    ):
-                        goal.horizon_months = months_to_year_end
+                    amount = str(goal.target_amount_vnd)
+                    if len(extraction.goals) == 1 and len(deadlines) == 1:
+                        goal.horizon_months = next(iter(deadlines.values()))
+                    elif amount in deadlines and stated.count(amount) == 1:
+                        goal.horizon_months = deadlines[amount]
         else:
             extraction = GoalExtractionResult(intent="CREATE_PLAN")
 
@@ -444,7 +475,7 @@ class GoalNLPService:
             )
             stated_amounts.update(int(amount) for amount in _AMOUNT_IN_TEXT.findall(_PERIOD_FIRST.sub("", original_text)))
             stated_amounts.update(context.get("confirmed_amounts", []))
-        if chosen_extraction is not None:
+        if chosen_extraction is not None and selected is not None:
             stated_amounts.add(selected)
         saved_targets = {
             g["title"]: g.get("target_amount_vnd") for g in (pending or {}).get("extraction", {}).get("goals", [])
@@ -488,11 +519,18 @@ class GoalNLPService:
         attempted = False
         # Only research the budget currently being asked about, after scope/intent checks.
         unknown = next((g for g in extraction.goals if g.target_amount_vnd is None), None)
-        asks_for_reference = re.search(r"tra (?:giúp|giá|cứu)|ước (?:lượng|tính)|khoảng ngân sách", text, re.I)
         if unknown and "Bạn dự kiến tổng ngân sách cho mục tiêu" in question:
             original = pending["original_request"]["raw_text"] if pending else request.raw_text
             conversation = original + " " + request.raw_text
             public_query = budget_query(unknown.title, conversation)
+            assumed_tour = False
+            if not public_query and asks_for_reference and "nhật" in unknown.title.casefold() and "tự túc" not in conversation.casefold():
+                # Supply a clearly labelled example for a trip with no stated duration.
+                example = conversation + " · đi Nhật 7 ngày"
+                public_query = budget_query(unknown.title, example)
+                if public_query:
+                    assumed_tour = True
+                    conversation = example
             unit = None
             if public_query:
                 attempted = True
@@ -514,7 +552,8 @@ class GoalNLPService:
                     else "theo hai ví dụ công bố"
                 )
                 contribution_note = f"Mình hiểu mức góp là {recurring_contribution}. " if recurring_contribution else ""
-                question = contribution_note + (
+                assumption = "Ví dụ tham khảo cho tour Nhật 7 ngày, một khách. Bạn có thể cho biết số ngày khác để tra lại.\n" if assumed_tour else ""
+                question = contribution_note + assumption + (
                     f"Để tham khảo cho «{unknown.title}», Piggy đề xuất khoảng "
                     f"{_vnd(a.amount_vnd)} đến {_vnd(b.amount_vnd)} cho {unit}, {basis_text}.\n"
                     f"[1] {_vnd(a.amount_vnd)} — {a.description}.\n"
@@ -524,6 +563,8 @@ class GoalNLPService:
                 options = [_vnd(a.amount_vnd), _vnd(b.amount_vnd), "Nhập số tiền khác"]
             elif public_query:
                 question = "Piggy chưa tra được hai mức giá có nguồn phù hợp. " + question
+            elif not asks_for_reference and "nhật" in unknown.title.casefold():
+                options = [*options, "Gợi ý ngân sách"]
         result = PendingClarification(
             status="NEEDS_CLARIFICATION",
             clarification_id=uuid4().hex,

@@ -12,12 +12,14 @@ from sqlalchemy.orm import Session
 from app.schemas.planner import (
     AgentMemoryContext, ChatMessage, ClarificationResponse, ExecutionDraft,
     GoalExtractionResult, PendingClarification, PlanGenerateRequest,
-    PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlannerTrace, PlanPreviewResponse,
-    ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
+    PlanCashflowInputs, PlanGenerateResponse, PlanMemoryContext, PlannerModel, PlannerTrace, PlanPreviewResponse,
+    ProductId, ReadyPlanResponse, SimulationResult, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
 from app.services.execution_service import ExecutionService as SandboxExecutionService
-from app.services.core_chat_service import run_core_chat
+from app.services.core_chat_service import run_core_chat, starts_new_core_chat_turn
+from app.services.ledger_service import lock_session
+from app.services.sandbox_adapter import update_planning_config
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import explain_plan_basis, format_vnd, ground_explanation, solver_explanation
@@ -31,6 +33,40 @@ from app.services.planner_contracts import (
 
 MAX_TOOL_STEPS = 4
 STATE_BYTE_BUDGET = 499
+_SAVE_REVIEW = re.compile(
+    r"^(?:hãy\s+)?lưu\s+(?:(?:cả|\d+|hai|ba)\s+)*(?:kế hoạch|mục tiêu)(?:\s+này)?(?:\s+(?:nhé|giúp mình))?[.!]?$",
+    re.IGNORECASE,
+)
+_ADD_GOAL = re.compile(r"\b(?:thêm|bổ sung)\s+(?:(?:một|1|hai|2)\s+)?(?:mục tiêu|kế hoạch)\b", re.IGNORECASE)
+_REVIEW_COUNT = re.compile(r"\b(\d+|hai|ba)\s+(?:kế hoạch|mục tiêu)\b", re.IGNORECASE)
+
+
+class ReviewedChatPlan(PlannerModel):
+    preview_id: str
+    active_plan_id: str | None
+    goals: list[SolverGoal]
+    simulation: SimulationResult
+    explanation: str
+    requested_risk_level: int
+
+
+def _latest_chat_review(memory: AgentMemoryContext, *, latest_only: bool) -> ReviewedChatPlan | None:
+    for message in reversed(memory.recent_messages):
+        if message.role != "ASSISTANT":
+            continue
+        try:
+            record = json.loads(message.content)
+        except ValueError:
+            record = {}
+        if isinstance(record, dict) and record.get("reviewed_plan"):
+            simulation = {key: value for key, value in record.items() if key in SimulationResult.model_fields}
+            return ReviewedChatPlan(
+                **record["reviewed_plan"], simulation=SimulationResult.model_validate(simulation),
+                explanation=record["ai_explanation"],
+            )
+        if latest_only or (isinstance(record, dict) and record.get("status") == "READY"):
+            break
+    return None
 
 
 class AnalyzeCashflow(PlannerModel):
@@ -312,7 +348,49 @@ class AgentOrchestrator:
         self, session_id: str, request: PlanGenerateRequest, *,
         apply_changes: bool, allow_draft: bool,
     ) -> AgentTurnResult:
+        saving_review = bool(request.reviewed_preview_id or _SAVE_REVIEW.fullmatch(request.raw_text.strip()))
+        cashflow_db = getattr(self.cashflow, "db", None)
+        if saving_review and isinstance(cashflow_db, Session):
+            lock_session(cashflow_db, session_id)
         memory = self.memory.load(session_id)
+        active_id = memory.active_plan.plan_id if memory.active_plan else None
+        if saving_review:
+            reviewed = _latest_chat_review(memory, latest_only=True)
+            if not reviewed:
+                if request.reviewed_preview_id:
+                    raise PlanVersionConflictError("Bản xem thử đã thay đổi. Hãy xem lại trước khi lưu.")
+                return self._save_turn(session_id, request, memory, UnavailablePlanResponse(
+                    status="OUT_OF_SCOPE_REJECTED",
+                    ai_explanation="Chưa có bản xem thử để lưu. Hãy tạo và kiểm tra danh sách mục tiêu trước.",
+                ))
+            if reviewed.active_plan_id != active_id or (request.reviewed_preview_id and request.reviewed_preview_id != reviewed.preview_id):
+                raise PlanVersionConflictError("Kế hoạch hoặc bản xem thử đã thay đổi. Hãy xem lại trước khi lưu.")
+            count = _REVIEW_COUNT.search(request.raw_text)
+            if count and int({"hai": "2", "ba": "3"}.get(count[1].casefold(), count[1])) != len(reviewed.goals):
+                raise PlanVersionConflictError(f"Bản xem thử có {len(reviewed.goals)} mục tiêu. Hãy kiểm tra lại số mục tiêu trước khi lưu.")
+            if request.preview or not apply_changes:
+                return AgentTurnResult(response=PlanPreviewResponse(
+                    **reviewed.simulation.model_dump(), status="PREVIEW",
+                    ai_explanation=reviewed.explanation, preview_id=reviewed.preview_id,
+                ))
+            current = self.cashflow.analyze(session_id)
+            if (reviewed.simulation.cashflow_inputs != PlanCashflowInputs.from_cashflow(current)
+                    or reviewed.simulation.trace is None or reviewed.simulation.trace.policy_version != load_policy().version):
+                raise PlanVersionConflictError("Dòng tiền hoặc chính sách đã thay đổi. Hãy tính lại trước khi lưu.")
+            if isinstance(cashflow_db, Session) and reviewed.simulation.effective_risk_level > get_session_suitability_cap(cashflow_db, session_id):
+                raise PlanVersionConflictError("Khẩu vị rủi ro đã thay đổi. Hãy tính lại trước khi lưu.")
+            saved = self.memory.save_plan(
+                session_id, expected_active_plan_id=reviewed.active_plan_id, goals=reviewed.goals,
+                simulation=reviewed.simulation, risk_level_input=reviewed.requested_risk_level,
+                change_reason="Người dùng xác nhận bản xem thử trong chat",
+            )
+            return self._save_turn(session_id, request, memory, ReadyPlanResponse(
+                **reviewed.simulation.model_dump(), status="READY", plan_id=saved.plan_id,
+                ai_explanation="Đã lưu kế hoạch gồm " + ", ".join(goal.title for goal in reviewed.goals) + ".",
+            ), tools=reviewed.simulation.trace.tools_used)
+        if isinstance(cashflow_db, Session) and starts_new_core_chat_turn(cashflow_db, session_id, request):
+            update_planning_config(cashflow_db, session_id, core_chat_pending=None)
+            request = request.model_copy(update={"clarification_id": None})
         context = _extraction_context(memory, request)
         effective_request = request
         if memory.pending_clarification and request.clarification_id:
@@ -320,7 +398,6 @@ class AgentOrchestrator:
                 "raw_text": request.raw_text, "clarification_id": request.clarification_id,
                 "preview": request.preview,
             })
-        cashflow_db = getattr(self.cashflow, "db", None)
         suitability_cap = (
             get_session_suitability_cap(cashflow_db, session_id)
             if isinstance(cashflow_db, Session)
@@ -349,7 +426,13 @@ class AgentOrchestrator:
                                      self.solver, capped_risk)
                 return self._save_turn(session_id, request, memory, answer,
                                        tools=["analyze_cashflow_and_leaks", "estimate_and_solve_portfolio"])
-        extracted = await self.nlp.analyze(effective_request, context=context)
+        original_text = memory.pending_clarification.original_request.raw_text if request.clarification_id and memory.pending_clarification else request.raw_text
+        adding_goals = bool(_ADD_GOAL.search(original_text))
+        extraction_context = ({
+            **context, "active_goals": [], "adding_goals": True, "messages": [],
+            "structured_state": "{}", "original_plan": None, "conversation_summary": None,
+        } if adding_goals else context)
+        extracted = await self.nlp.analyze(effective_request, context=extraction_context)
         if isinstance(extracted, (PendingClarification, UnavailablePlanResponse)):
             response = extracted
             if isinstance(extracted, PendingClarification):
@@ -370,7 +453,7 @@ class AgentOrchestrator:
             ), tools=["search_product_prospectus"])
 
         active = memory.active_plan
-        if extracted.intent == "ADJUST_PLAN" and active is None:
+        if extracted.intent == "ADJUST_PLAN" and active is None and not adding_goals:
             return self._save_turn(session_id, request, memory, PendingClarification(
                 status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
                 clarification_question="Chưa có kế hoạch đang chạy, bạn muốn lập mục tiêu nào?",
@@ -378,7 +461,11 @@ class AgentOrchestrator:
                 original_request=request, extraction=extracted,
             ))
         try:
-            goals = _solver_goals(extracted, active)
+            goals = _solver_goals(extracted, active) if not adding_goals else _solver_goals(extracted.model_copy(update={"intent": "CREATE_PLAN"}), None)
+            if adding_goals:
+                draft = _latest_chat_review(memory, latest_only=False)
+                previous_goals = draft.goals if draft and draft.active_plan_id == active_id else active.active_goals if active else []
+                goals = [*previous_goals, *goals]
         except (ValidationError, GoalReferenceError):
             return self._save_turn(session_id, request, memory, PendingClarification(
                 status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
@@ -415,7 +502,7 @@ class AgentOrchestrator:
         observations: list[dict] = []
         plan = None
         draft = None
-        preview = effective_request.preview or proposal is not None or (active is not None and not apply_changes)
+        preview = adding_goals or effective_request.preview or proposal is not None or (active is not None and not apply_changes)
 
         for _ in range(MAX_TOOL_STEPS):
             available = []
@@ -572,6 +659,7 @@ class AgentOrchestrator:
         summary = ground_explanation(solver_explanation(simulation), simulation).text
         basis = explain_plan_basis(simulation, cashflow)
         explanation = "\n\n".join(part for part in (horizon_explanation, summary, basis) if part)
+        reviewed = None
         if preview:
             if not horizon_explanation:
                 explanation = "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\n" + explanation
@@ -588,8 +676,14 @@ class AgentOrchestrator:
                     + "\n\n" + explanation
                 )
                 tools.append("propose_period_installment")
+            if proposal is None and not extracted.shock_expense_vnd and "negotiate_goal_tradeoffs" not in tools:
+                reviewed = ReviewedChatPlan(
+                    preview_id=uuid4().hex, active_plan_id=active_id, goals=goals,
+                    simulation=simulation, explanation=explanation, requested_risk_level=effective_request.risk_level,
+                )
             response = PlanPreviewResponse(
                 **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation, installment_proposal=proposal,
+                preview_id=reviewed.preview_id if reviewed else None,
             )
         else:
             if plan is None:
@@ -605,7 +699,7 @@ class AgentOrchestrator:
             )
         previous = {goal.goal_id: goal for goal in active.active_goals} if active else {}
         changed_ids = [goal.goal_id for goal in goals if goal.goal_id in previous and goal != previous[goal.goal_id]]
-        result = self._save_turn(session_id, request, memory, response, tools=tools, changed_goal_ids=changed_ids)
+        result = self._save_turn(session_id, request, memory, response, tools=tools, changed_goal_ids=changed_ids, reviewed=reviewed)
         result.execution_draft = draft
         return result
 
@@ -613,6 +707,7 @@ class AgentOrchestrator:
         self, session_id: str, request: PlanGenerateRequest, memory: AgentMemoryContext,
         response: PlanGenerateResponse | PendingClarification, *, tools: list[str] | None = None,
         changed_goal_ids: list[str] | None = None,
+        reviewed: ReviewedChatPlan | None = None,
     ) -> AgentTurnResult:
         pending = response if isinstance(response, PendingClarification) else None
         public_response = ClarificationResponse(
@@ -624,6 +719,8 @@ class AgentOrchestrator:
         entry = public_response.model_dump(mode="json")
         if changed_goal_ids:
             entry["changed_goal_ids"] = changed_goal_ids
+        if reviewed:
+            entry["reviewed_plan"] = reviewed.model_dump(mode="json", exclude={"simulation", "explanation"})
         self.memory.save_turn(
             session_id, user_message=ChatMessage(role="USER", content=request.raw_text),
             assistant_message=ChatMessage(
