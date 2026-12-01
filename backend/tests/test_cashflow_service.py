@@ -76,7 +76,7 @@ def configure(db, rows, *, ai_consent=None, **kwargs):
     ("persona", "income", "fixed", "variable", "safe", "volatile", "ef"),
     [
         ("minh_anh", 13_000_000, 5_500_000, 5_500_000, 2_000_000, False, 0),
-        ("tuan_kiet", 26_000_000, 9_000_000, 7_000_000, 10_000_000, False, 45_000_000),
+        ("tuan_kiet", 26_000_000, 9_128_167, 6_606_500, 10_200_000, False, 45_000_000),
         ("thao_vy", 15_000_000, 5_000_000, 4_000_000, 6_000_000, True, 0),
     ],
 )
@@ -101,7 +101,8 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
     if persona == "tuan_kiet":
         assert result.leaks == []
         assert [item.amount_vnd for item in result.uncategorized_review_items] == [
-            4_000_000
+            4_000_000,
+            1_200_000,
         ]
     assert (
         db.scalar(
@@ -975,7 +976,7 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
     day_one = date(2026, 11, 1)
     for persona, recurring_memo, expected_fixed in [
         ("minh_anh", "CK ME NGUYEN THI LAN", 5_500_000),
-        ("tuan_kiet", "CK PHAM THI HONG", 9_000_000),
+        ("tuan_kiet", "CK PHAM THI HONG", 9_115_000),
         ("thao_vy", "ADOBE CREATIVE CLOUD VN", 5_000_000),
     ]:
         sid = f"day1-{persona}"

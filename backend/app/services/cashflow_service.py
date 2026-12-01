@@ -683,6 +683,27 @@ class CashflowService:
                 return True
             return month_start(a) != month_start(b) and 26 <= abs((a - b).days) <= 35
 
+        def _recurring_component_months(
+            row: ObservedTransaction, matches: list[ObservedTransaction], tol_pct: int,
+        ) -> set[date]:
+            visited = {row.tx_id}
+            queue = [row]
+            months = {month_start(row.date)}
+            while queue:
+                curr = queue.pop()
+                for item in matches:
+                    if item.tx_id in visited:
+                        continue
+                    if (
+                        _recurring_day_matches(item.date, curr.date)
+                        and abs(item.amount_vnd - curr.amount_vnd) * 100
+                        <= max(item.amount_vnd, curr.amount_vnd) * tol_pct
+                    ):
+                        visited.add(item.tx_id)
+                        months.add(month_start(item.date))
+                        queue.append(item)
+            return months
+
         def recurring(row: ObservedTransaction) -> bool:
             if row.direction != "OUTFLOW" or not row.memo.strip() or row.internal:
                 return False
@@ -694,23 +715,9 @@ class CashflowService:
             # Fixed monthly commitments normally settle once per calendar month (reject multi-visit retail noise).
             if len(matches) > len(month_counts_by_group[group_key]):
                 return False
-            strict_months = {
-                month_start(item.date)
-                for item in matches
-                if _recurring_day_matches(item.date, row.date)
-                and abs(item.amount_vnd - row.amount_vnd) * 100
-                <= max(item.amount_vnd, row.amount_vnd) * 10
-            }
-            if len(strict_months) >= min_recurring_months:
+            if len(_recurring_component_months(row, matches, 10)) >= min_recurring_months:
                 return True
-            seasonal_months = {
-                month_start(item.date)
-                for item in matches
-                if _recurring_day_matches(item.date, row.date)
-                and abs(item.amount_vnd - row.amount_vnd) * 100
-                <= max(item.amount_vnd, row.amount_vnd) * 25
-            }
-            return len(seasonal_months) >= 3
+            return len(_recurring_component_months(row, matches, 25)) >= 3
 
         labels, unknown = {}, []
         for row in rows:
