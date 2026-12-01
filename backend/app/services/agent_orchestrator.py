@@ -16,6 +16,7 @@ from app.schemas.planner import (
     ProductId, ReadyPlanResponse, SolverGoal, UnavailablePlanResponse,
 )
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal
+from app.services.execution_service import ExecutionService as SandboxExecutionService
 from app.services.core_chat_service import run_core_chat
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
@@ -385,6 +386,23 @@ class AgentOrchestrator:
                 quick_options=[f"{goal.title} ({goal.goal_id})" for goal in active.active_goals] if active else [],
                 original_request=request, extraction=extracted,
             ))
+        proposal = None
+        if active is not None and goals == active.active_goals and extracted.shock_expense_vnd and isinstance(cashflow_db, Session):
+            protection = re.search(
+                r"(?:đừng (?:làm )?ảnh hưởng|giữ nguyên|bảo vệ)\s+(?:đến\s+)?([^.!?,]+)",
+                request.raw_text, re.IGNORECASE,
+            )
+            protected = referenced_goals(goals, protection[1]) if protection else []
+            if protection and len(protected) != 1:
+                return self._save_turn(session_id, request, memory, PendingClarification(
+                    status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
+                    clarification_question="Bạn muốn giữ mức góp của mục tiêu nào? Hãy nêu lại khoản chi và tên mục tiêu.",
+                    original_request=request, extraction=extracted,
+                ))
+            proposal = SandboxExecutionService(cashflow_db).propose_installment(
+                session_id, protected_goal_id=protected[0].goal_id if protected else None,
+                shock_amount_vnd=extracted.shock_expense_vnd, shock_text=request.raw_text,
+            )
         cut_match = re.search(
             r"(?:cắt bớt|cắt giảm|giảm chi|bớt chi)\s+(\d+) VND",
             normalize_vi_financial_text(request.raw_text), re.IGNORECASE,
@@ -397,7 +415,7 @@ class AgentOrchestrator:
         observations: list[dict] = []
         plan = None
         draft = None
-        preview = effective_request.preview or (active is not None and not apply_changes)
+        preview = effective_request.preview or proposal is not None or (active is not None and not apply_changes)
 
         for _ in range(MAX_TOOL_STEPS):
             available = []
@@ -557,8 +575,21 @@ class AgentOrchestrator:
         if preview:
             if not horizon_explanation:
                 explanation = "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\n" + explanation
+            if proposal is not None:
+                lines = "\n".join(
+                    f"• {change.title}: {format_vnd(change.previous_vnd)} → {format_vnd(change.proposed_vnd)}."
+                    for change in proposal.changes
+                )
+                explanation = (
+                    f"Đề xuất kỳ này: {format_vnd(proposal.previous_total_vnd)} → "
+                    f"{format_vnd(proposal.proposed_total_vnd)}. Kế hoạch dài hạn vẫn giữ nguyên.\n{lines}\n"
+                    + ("Bạn có thể tạo phiếu theo đề xuất và xác nhận trên màn Phiếu góp."
+                       if proposal.proposed_total_vnd else "Hiện chưa có khoản có thể trích theo đề xuất.")
+                    + "\n\n" + explanation
+                )
+                tools.append("propose_period_installment")
             response = PlanPreviewResponse(
-                **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation,
+                **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation, installment_proposal=proposal,
             )
         else:
             if plan is None:

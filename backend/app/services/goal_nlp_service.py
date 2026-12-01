@@ -119,7 +119,10 @@ _HYPOTHETICAL_SPENDING = re.compile(
     r"\b(?:nếu|giả sử|giả định)\b.{0,120}\b(?:tiêu thêm|chi thêm|chi tiêu|chi phí)\b",
     re.IGNORECASE,
 )
-_ACTUAL_SPENDING = re.compile(r"\b(?:đã|vừa|lỡ)\b.{0,50}\b(?:chi|tiêu|sửa xe)\b", re.IGNORECASE)
+_ACTUAL_SPENDING = re.compile(
+    r"\b(?:đã|vừa|lỡ|phát sinh)\b.{0,70}\b(?:chi|tiêu|sửa xe)\b", re.IGNORECASE,
+)
+_NEXT_YEAR_END = re.compile(r"\b(?:(?:vào|đến|tới)\s+)?cuối năm sau\b", re.IGNORECASE)
 
 _GUARANTEE = re.compile(
     r"\b(?:cam ket|bao dam|dam bao)\b.{0,72}\b(?:loi nhuan|sinh loi|lai|bao toan von|khong lo)\b"
@@ -224,6 +227,7 @@ class GoalNLPService:
             return UnavailablePlanResponse(status="OUT_OF_SCOPE_REJECTED", ai_explanation=_refusal_text(intent, text))
 
         pending = (context or {}).get("pending_clarification")
+        today = reference_date or datetime.now(timezone(timedelta(hours=7))).date()
         chosen_extraction = None
         if pending and pending.get("budget_range") and request.clarification_id:
             if text.casefold().strip(" .!") in {"đồng ý", "có", "ok", "xác nhận", "dùng mức này"}:
@@ -357,18 +361,32 @@ class GoalNLPService:
         if chosen_extraction is not None:
             extraction = chosen_extraction
         elif text:
-            today = reference_date or datetime.now(timezone(timedelta(hours=7))).date()
+            months_to_year_end = 24 - today.month
+            normalized_deadline = _NEXT_YEAR_END.sub(f"trong {months_to_year_end} tháng", text)
             extraction = await self.gateway.generate_structured(
                 system=SYSTEM_PROMPT,
                 prompt=json.dumps({
                     "reference_date": today.isoformat(),
-                    "user_message": text,
+                    "user_message": normalized_deadline,
                     "context": context,
                 }, ensure_ascii=False),
                 response_model=ContextualGoalExtraction
                 if context and context.get("active_goals") else GoalExtractionResult,
                 allow_fallback=allow_fallback,
             )
+            if _NEXT_YEAR_END.search(text) and extraction.intent == "CREATE_PLAN":
+                clauses = re.split(r"[;.!?]|\s+và\s+", text, flags=re.IGNORECASE)
+                deadline_amounts = {
+                    int(amounts[0]) for clause in clauses if _NEXT_YEAR_END.search(clause)
+                    if len(amounts := _AMOUNT_IN_TEXT.findall(clause)) == 1
+                }
+                stated = _AMOUNT_IN_TEXT.findall(text)
+                for goal in extraction.goals:
+                    if len(extraction.goals) == 1 or (
+                        goal.target_amount_vnd in deadline_amounts
+                        and stated.count(str(goal.target_amount_vnd)) == 1
+                    ):
+                        goal.horizon_months = months_to_year_end
         else:
             extraction = GoalExtractionResult(intent="CREATE_PLAN")
 

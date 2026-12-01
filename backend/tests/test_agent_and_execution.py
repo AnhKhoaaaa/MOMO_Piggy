@@ -1055,3 +1055,64 @@ def test_invalid_progress_attribution_cannot_replace_active_plan(db, contributio
             goal_contributions=contributions,
         )
     assert db.get(FinancialPlan, plan_id).is_active is True
+def test_shock_proposal_keeps_named_goal_and_requires_confirmation(api_client):
+    root = "/api/v1/planner/sessions/shock-priority"
+    state_path = root + "/state?include_withdrawal_capacity=true"
+    api_client.post(root + "/cashflow/analyze", json={
+        "consent_granted": True, "persona_id": "thao_vy",
+    }).raise_for_status()
+    plan = api_client.post(root + "/plan/solve", json={"goals": [
+        {"goal_id": "jp", "title": "Đi Nhật", "target_amount_vnd": 50_000_000, "horizon_months": 12},
+        {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+    ]}).raise_for_status().json()
+    before = api_client.get(state_path).raise_for_status().json()
+    result = api_client.post(root + "/plan/generate", json={
+        "raw_text": "Tháng này mình phát sinh thêm 3 triệu tiền chi tiêu. Đừng làm ảnh hưởng mục tiêu đi Nhật nhé.",
+        "preview": True,
+    }).raise_for_status().json()
+    assert result["status"] == "PREVIEW"
+    proposal = result["installment_proposal"]
+    assert proposal["protected_goal_id"] == "jp"
+    changes = {change["goal_id"]: change for change in proposal["changes"]}
+    assert changes["jp"]["previous_vnd"] == changes["jp"]["proposed_vnd"] > 0
+    assert changes["house"]["proposed_vnd"] < changes["house"]["previous_vnd"]
+    assert proposal["proposed_total_vnd"] <= proposal["available_now_vnd"] == 3_000_000
+    after = api_client.get(state_path).raise_for_status().json()
+    assert after["wallet_balance_vnd"] == before["wallet_balance_vnd"]
+    assert after["active_plan"] == before["active_plan"]
+    assert after["installment_proposal"] == proposal
+    prefix = root + "/plan/" + plan["plan_id"]
+    draft = api_client.post(prefix + "/execution-draft", params={
+        "proposal_id": proposal["proposal_id"],
+    }).raise_for_status().json()
+    assert draft["total_vnd"] == proposal["proposed_total_vnd"]
+    assert api_client.post(prefix + "/execute", json={"draft_id": draft["draft_id"], "confirm": False}).status_code == 422
+    receipt = api_client.post(prefix + "/execute", json={"draft_id": draft["draft_id"], "confirm": True}).raise_for_status().json()
+    assert receipt["debited_wallet_vnd"] == draft["total_vnd"]
+    assert api_client.post(prefix + "/execute", json={"draft_id": draft["draft_id"], "confirm": True}).json() == receipt
+    final = api_client.get(state_path).raise_for_status().json()["active_plan"]
+    assert final["version"] == before["active_plan"]["version"]
+    assert final["simulation"] == before["active_plan"]["simulation"]
+
+
+def test_recorded_outflow_proposes_a_review_and_invalidates_the_old_draft(api_client):
+    root = "/api/v1/planner/sessions/recorded-shock"
+    api_client.post(root + "/cashflow/analyze", json={
+        "consent_granted": True, "persona_id": "thao_vy",
+    }).raise_for_status()
+    plan = api_client.post(root + "/plan/solve", json={"goals": [
+        {"goal_id": "jp", "title": "Đi Nhật", "target_amount_vnd": 80_000_000, "horizon_months": 12, "priority": "HIGH"},
+    ]}).raise_for_status().json()
+    tx = {"direction": "OUTFLOW", "amount_vnd": 3_000_000, "one_off": True, "memo": "chi tiêu phát sinh"}
+    result = api_client.post(root + "/sandbox/transactions/simulate", json=tx).raise_for_status().json()
+    proposal = result["installment_proposal"]
+    assert proposal["protected_goal_id"] == "jp"
+    assert proposal["available_now_vnd"] == 3_000_000
+    prefix = root + "/plan/" + plan["plan_id"]
+    draft = api_client.post(prefix + "/execution-draft", params={
+        "proposal_id": proposal["proposal_id"],
+    }).raise_for_status().json()
+    api_client.post(root + "/sandbox/transactions/simulate", json={**tx, "amount_vnd": 1_000_000}).raise_for_status()
+    assert api_client.post(prefix + "/execute", json={
+        "draft_id": draft["draft_id"], "confirm": True,
+    }).status_code == 409

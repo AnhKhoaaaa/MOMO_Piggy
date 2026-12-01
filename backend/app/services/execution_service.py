@@ -21,6 +21,8 @@ from app.schemas.planner import (
     DraftTransfer,
     ExecutedTransfer,
     ExecutionDraft,
+    InstallmentChange,
+    InstallmentProposal,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlannerStateResponse,
@@ -86,8 +88,10 @@ class ExecutionService:
 
     def _validate_simulation(
         self, session_id: str, plan: FinancialPlan, *, now: datetime, wallet_vnd: int,
+        simulation: SimulationResult | None = None,
     ) -> SimulationResult:
-        simulation = SimulationResult.model_validate(plan.simulation_json)
+        if simulation is None:
+            simulation = SimulationResult.model_validate(plan.simulation_json)
         if plan.policy_version != self.policy.version:
             raise PlanVersionConflictError("Policy changed; regenerate the plan")
         suitability_cap = get_session_suitability_cap(self.db, session_id)
@@ -152,30 +156,121 @@ class ExecutionService:
             remaining_monthly_vnd=max(0, budget - contributed_vnd),
         )
 
-    def create_draft(self, session_id: str, plan_id: str) -> ExecutionDraft:
+    def _installment_scenario(self, session_id, plan, inputs, now):
+        today = planning_date(now)
+        before = SimulationResult.model_validate(plan.simulation_json)
+        old = plan.goal_contributions_json or self._recover_goal_contributions(plan, before)
+        if old is None or plan.policy_version != self.policy.version:
+            return None
+        service = CashflowService(self.db, today=today)
+        current = service.analyze(session_id)
+        scenario = current
+        if inputs["shock_amount_vnd"]:
+            scenario = service.analyze(
+                session_id, shock_amount_vnd=inputs["shock_amount_vnd"], shock_text=inputs["shock_text"],
+            )
+        unrecorded = max(0, scenario.one_off_expense_vnd - current.one_off_expense_vnd)
+        wallet = max(0, self.adapter.wallet_balance(session_id) - unrecorded)
+        capacity = self._withdrawal_capacity(session_id, scenario, today, wallet)
+        if capacity.available_now_vnd >= before.planned_monthly_vnd:
+            return None
+        goals = [SolverGoal.model_validate(goal) for goal in plan.goals_json]
+        revised, contributions = PortfolioSolver(self.policy).solve_with_details(
+            current, goals, min(before.effective_risk_level, get_session_suitability_cap(self.db, session_id)),
+            before.skip_emergency_fund or False, capacity.available_now_vnd,
+            installment_limits=old, protected_goal_id=inputs["protected_goal_id"],
+        )
+        titles = {goal.goal_id: goal.title for goal in goals}
+        titles[EMERGENCY_GOAL_ID] = "Quỹ khẩn cấp"
+        proposal = InstallmentProposal(
+            proposal_id=inputs["proposal_id"], plan_id=plan.id, plan_version=plan.version,
+            month=month_start(today), protected_goal_id=inputs["protected_goal_id"],
+            previous_total_vnd=before.planned_monthly_vnd, proposed_total_vnd=revised.planned_monthly_vnd,
+            available_now_vnd=capacity.available_now_vnd,
+            changes=[
+                InstallmentChange(goal_id=goal_id, title=title, previous_vnd=old.get(goal_id, 0),
+                                  proposed_vnd=contributions.get(goal_id, 0))
+                for goal_id, title in titles.items() if goal_id in old or goal_id in contributions
+            ],
+        )
+        return proposal, revised, contributions
+
+    def propose_installment(
+        self, session_id: str, *, protected_goal_id: str | None = None,
+        shock_amount_vnd: int = 0, shock_text: str = "",
+    ) -> InstallmentProposal | None:
+        lock_session(self.db, session_id)
+        now = utc_now()
+        plan = self.db.scalar(select(FinancialPlan).where(
+            FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active,
+            FinancialPlan.status == "DRAFT",
+        ))
+        if plan is None:
+            return None
+        pending = get_planning_config(self.db, session_id).get("installment_proposal") or {}
+        previous = pending.get("proposal", {})
+        if previous.get("plan_id") == plan.id and previous.get("month") == month_start(planning_date(now)).isoformat():
+            protected_goal_id = protected_goal_id or previous.get("protected_goal_id")
+        if protected_goal_id is None:
+            high = [goal["goal_id"] for goal in plan.goals_json if goal.get("priority") == "HIGH"]
+            protected_goal_id = high[0] if len(high) == 1 else None
+        inputs = {
+            "proposal_id": new_id(), "protected_goal_id": protected_goal_id,
+            "shock_amount_vnd": shock_amount_vnd, "shock_text": shock_text,
+        }
+        result = self._installment_scenario(session_id, plan, inputs, now)
+        if result is None:
+            return None
+        proposal, _, _ = result
+        update_planning_config(self.db, session_id, installment_proposal={
+            "inputs": inputs, "proposal": proposal.model_dump(mode="json"),
+        })
+        return proposal
+
+    def _reviewed_installment(self, session_id, plan, pending, now):
+        if pending["proposal"]["month"] != month_start(planning_date(now)).isoformat():
+            raise PlanVersionConflictError("Đề xuất đã qua kỳ góp. Hãy yêu cầu Piggy tính lại.")
+        result = self._installment_scenario(session_id, plan, pending["inputs"], now)
+        if result is None or result[0].model_dump(mode="json") != pending["proposal"]:
+            raise PlanVersionConflictError("Hạn mức hoặc kế hoạch đã thay đổi. Hãy yêu cầu Piggy tính lại.")
+        return result
+
+    def create_draft(self, session_id: str, plan_id: str, *, proposal_id: str | None = None) -> ExecutionDraft:
         lock_session(self.db, session_id)
         plan = self._plan(session_id, plan_id)
+        now = utc_now()
+        pending = None
+        simulation = None
+        if proposal_id is not None:
+            pending = get_planning_config(self.db, session_id).get("installment_proposal")
+            if not pending or pending["proposal"]["proposal_id"] != proposal_id:
+                raise PlanVersionConflictError("Đề xuất đã thay đổi. Hãy mở lại bản đề xuất hiện tại.")
+            _, simulation, _ = self._reviewed_installment(session_id, plan, pending, now)
         simulation = self._validate_simulation(
-            session_id, plan, now=utc_now(), wallet_vnd=self.adapter.wallet_balance(session_id),
+            session_id, plan, now=now, wallet_vnd=self.adapter.wallet_balance(session_id), simulation=simulation,
         )
         draft = ExecutionDraft(
             draft_id=new_id(),
             session_id=session_id,
             plan_id=plan.id,
             plan_version=plan.version,
+            proposal_id=proposal_id,
             total_vnd=simulation.planned_monthly_vnd,
             transfers=[
                 DraftTransfer(product_id=a.product_id, amount_vnd=a.monthly_vnd)
                 for a in simulation.allocations_by_product
             ],
         )
+        payload = draft.model_dump(mode="json")
+        if pending is not None:
+            payload["installment_snapshot"] = pending
         self.db.add(
             ExecutionDraftRecord(
                 id=draft.draft_id,
                 demo_session_id=session_id,
                 plan_id=plan_id,
                 plan_version=plan.version,
-                payload_json=draft.model_dump(mode="json"),
+                payload_json=payload,
             )
         )
         self.db.flush()
@@ -205,10 +300,17 @@ class ExecutionService:
             raise PlanVersionConflictError("Draft refers to a stale plan version")
         now = utc_now()
         wallet = self.adapter.account(session_id)
+        payload = dict(record.payload_json)
+        pending = payload.pop("installment_snapshot", None)
+        actual_contributions = None
+        proposed_simulation = None
+        if pending is not None:
+            _, proposed_simulation, actual_contributions = self._reviewed_installment(session_id, plan, pending, now)
         simulation = self._validate_simulation(
             session_id, plan, now=now, wallet_vnd=wallet.available_balance_vnd,
+            simulation=proposed_simulation,
         )
-        draft = ExecutionDraft.model_validate(record.payload_json)
+        draft = ExecutionDraft.model_validate(payload)
         expected = [
             (a.product_id, a.monthly_vnd) for a in simulation.allocations_by_product
         ]
@@ -251,7 +353,7 @@ class ExecutionService:
                 for p, value in sorted(self.adapter.bucket_balances(session_id).items())
             ],
         )
-        if not plan.goal_contributions_json:
+        if actual_contributions is None and not plan.goal_contributions_json:
             recovered = self._recover_goal_contributions(plan, simulation)
             if recovered is not None:
                 plan.goal_contributions_json = recovered
@@ -268,7 +370,7 @@ class ExecutionService:
             }
             ef_contrib_vnd = sum(
                 int(v)
-                for k, v in (plan.goal_contributions_json or {}).items()
+                for k, v in (actual_contributions or plan.goal_contributions_json or {}).items()
                 if k in ef_goal_ids
             )
             non_ef_delta = max(0, ttt_transfer_vnd - ef_contrib_vnd)
@@ -298,6 +400,7 @@ class ExecutionService:
                     "plan_version": plan.version,
                     "total_vnd": draft.total_vnd,
                     "transaction_ids": [t.transaction_id for t in transfers],
+                    **({"goal_contributions": actual_contributions} if actual_contributions is not None else {}),
                 },
             )
         )
@@ -365,6 +468,12 @@ class ExecutionService:
         ))
         config = (consent.configuration_json or {}) if consent is not None else {}
         session = self.db.get(DemoSession, session_id)
+        pending = config.get("installment_proposal") or {}
+        proposal = pending.get("proposal")
+        if not state or state.status != "DRAFT" or not proposal or (
+            proposal["plan_id"] != state.plan_id or proposal["month"] != month_start(planning_date()).isoformat()
+        ):
+            proposal = None
         persona = session.seed_scenario if session and session.seed_scenario != "custom" else None
         source = None
         if config.get("manual") is not None:
@@ -380,6 +489,7 @@ class ExecutionService:
             ],
             active_plan=state,
             withdrawal_capacity=capacity,
+            installment_proposal=proposal,
             cashflow_source=source,
             cashflow_persona_id=persona,
             has_wallet_activity=bool(persona or self.db.scalar(
@@ -401,8 +511,8 @@ class ExecutionService:
     def _progress(self, session_id: str, active: FinancialPlan) -> float | None:
         goals = {goal["goal_id"]: goal for goal in active.goals_json}
         contributed = dict.fromkeys(goals, 0)
-        for plan in self.db.scalars(
-            select(FinancialPlan)
+        for plan, draft in self.db.execute(
+            select(FinancialPlan, ExecutionDraftRecord)
             .join(
                 ExecutionDraftRecord, ExecutionDraftRecord.plan_id == FinancialPlan.id
             )
@@ -419,6 +529,10 @@ class ExecutionService:
                     plan, SimulationResult.model_validate(plan.simulation_json)
                 )
             )
+            if snapshot := draft.payload_json.get("installment_snapshot"):
+                contributions = {
+                    change["goal_id"]: change["proposed_vnd"] for change in snapshot["proposal"]["changes"]
+                }
             if contributions is None:
                 return None
             for goal_id in goals:

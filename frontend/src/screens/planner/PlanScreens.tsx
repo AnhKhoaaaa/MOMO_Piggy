@@ -18,6 +18,7 @@ import {
   PlannerTraceDetails, RequestStatus, RiskInput, type SessionProps, usePlannerAction, Values,
 } from "./shared";
 import { PlanAnalysis } from "./PlanAnalysis";
+import { InstallmentProposalCard } from "./InstallmentProposalCard";
 
 const spendingLabels: Record<string, string> = {
   EXPENSE_DINING: "Ăn uống",
@@ -194,7 +195,8 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
             ))}
             <Button variant="ghost" size="sm" fullWidth={false} className="px-3" disabled={send.pending || !text.trim()} onClick={() => submit(text, false)}>Gửi câu mới</Button>
           </div>}
-          {result?.status === "PREVIEW" && <section className="flex flex-col gap-3 rounded-card border-2 border-dashed border-visor-400 bg-white p-3">
+          {result?.status === "PREVIEW" && result.installmentProposal && <InstallmentProposalCard proposal={result.installmentProposal} />}
+          {result?.status === "PREVIEW" && !result.installmentProposal && <section className="flex flex-col gap-3 rounded-card border-2 border-dashed border-visor-400 bg-white p-3">
             <Notice>Bản xem thử · chưa lưu</Notice>
             <PlanNumbers plan={result} />
             <p className="text-xs text-muted">Để lưu từ chat, chọn “Lưu kế hoạch hoặc đánh giá” trước khi gửi yêu cầu.</p>
@@ -519,6 +521,7 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
           {" "}Khoản dư lúc lập là {vnd(active.simulation.safeSurplusVnd)}/tháng. Khoản dư hiện tại là {vnd(currentCashflow.safeSurplusVnd)}/tháng.
           {" "}Hãy tính lại để xem khả năng đạt mục tiêu và các phương án theo số liệu hiện tại.
         </Notice>}
+        {state.data?.installmentProposal && <InstallmentProposalCard proposal={state.data.installmentProposal} />}
         <PlanNumbers plan={active.simulation} />
         {availableNow !== undefined && active.status === "DRAFT" && <Card className="flex flex-col gap-2">
           <Values rows={[

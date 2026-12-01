@@ -277,6 +277,7 @@ export interface WithdrawalCapacity {
 export interface PlannerState {
   walletBalanceVnd: number;
   withdrawalCapacity: WithdrawalCapacity | null;
+  installmentProposal?: InstallmentProposal | null;
   buckets: Bucket[];
   cashflowSource: "MANUAL" | "CSV" | "PERSONA" | "WALLET" | null;
   cashflowPersonaId: string | null;
@@ -313,9 +314,21 @@ export interface Clarification {
   budgetRange: { low: Quote; high: Quote } | null;
 }
 
+export interface InstallmentProposal {
+  proposalId: string;
+  planId: string;
+  planVersion: number;
+  month: string;
+  protectedGoalId: string | null;
+  previousTotalVnd: number;
+  proposedTotalVnd: number;
+  availableNowVnd: number;
+  changes: { goalId: string; title: string; previousVnd: number; proposedVnd: number }[];
+}
+
 export type PlanningResult =
   | (Simulation & { status: "READY"; planId: string; aiExplanation: string })
-  | (Simulation & { status: "PREVIEW"; aiExplanation: string })
+  | (Simulation & { status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null })
   | Clarification
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
@@ -335,6 +348,7 @@ export interface Draft {
   planId: string;
   planVersion: number;
   totalVnd: number;
+  proposalId?: string | null;
   transfers: Transfer[];
 }
 
@@ -429,10 +443,11 @@ export function plannerApi(sessionId: string) {
         body: { goal, ...options, includeGlidePath: true },
       }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
-      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null }>("POST", base + "/sandbox/transactions/simulate", {
+      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>("POST", base + "/sandbox/transactions/simulate", {
         body: { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined },
       }),
-    draft: (planId: string) => request<Draft>("POST", base + plan(planId) + "/execution-draft"),
+    draft: (planId: string, proposalId?: string) =>
+      request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId } }),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {
       body: {
         sessionId, amountVnd: draft.totalVnd,

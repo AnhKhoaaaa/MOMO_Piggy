@@ -5,13 +5,14 @@ import { Button, TextLink } from "@/components/ui/Button";
 import { Card, Checkbox, InfoDot, KV, Notice, OptionTile, Tag } from "@/components/ui/primitives";
 import { CashflowBars, Legend } from "@/components/charts";
 import { ApiError } from "@/core/api/client";
-import { defaultUnassessedRiskCap, newIdentifier, personas, plannerApi, productNames, type PlannerTrace } from "@/core/api/planner";
+import { defaultUnassessedRiskCap, newIdentifier, personas, plannerApi, productNames, type InstallmentProposal, type PlannerTrace } from "@/core/api/planner";
 import { num, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { CashflowCategories } from "./CashflowCategories";
 import { CashflowSchedule } from "./CashflowSchedule";
+import { InstallmentProposalCard } from "./InstallmentProposalCard";
 import {
   ErrorNotice, inputClass, MissingCashflow, NumberField, PlannerScreen, PlannerTraceDetails, readInteger,
   RequestStatus, type SessionProps, usePlannerAction, Values,
@@ -233,6 +234,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
   const [wallet, setWallet] = useState<number>();
   const [trace, setTrace] = useState<PlannerTrace | null>();
   const [budgetReduced, setBudgetReduced] = useState(false);
+  const [proposal, setProposal] = useState<InstallmentProposal | null>();
   const simulate = usePlannerAction(() => api.simulate(direction, readInteger(amount, "Số tiền", 1), memo.trim(), oneOff));
   const updateOneOff = usePlannerAction(api.updateOneOff);
   const review = usePlannerAction(api.reviewCashflow);
@@ -348,6 +350,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
                 cash.setData(result.updatedCashflow);
                 setWallet(result.newWalletBalanceVnd);
                 setTrace(result.trace);
+                setProposal(result.installmentProposal);
                 setAmount("");
               }
             }}>
@@ -370,13 +373,14 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
                 {simulate.pending ? "Đang ghi giao dịch…" : "Ghi giao dịch mô phỏng"}
               </Button>
               {wallet !== undefined && <Notice tone="success" role="status">Đã ghi giao dịch. Số dư ví {vnd(wallet)}.</Notice>}
-              {budgetReduced && <>
+              {budgetReduced && !proposal && <>
                 <Notice tone="info">Ngân sách góp kỳ này đã giảm. Hãy kiểm tra mức góp kỳ này trước khi tạo phiếu.</Notice>
                 <Button href="/app/plan" size="sm" variant="secondary">Kiểm tra kế hoạch</Button>
               </>}
               <PlannerTraceDetails trace={trace} />
             </form>
           </Card>
+          {proposal && <InstallmentProposalCard proposal={proposal} />}
         </>
       )}
     </PlannerScreen>

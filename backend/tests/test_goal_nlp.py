@@ -76,6 +76,23 @@ async def test_missing_horizon_returns_a_question_and_choices(gateway: AsyncMock
     assert result.extraction.goals[0].target_amount_vnd == 100000000
 
 
+@pytest.mark.parametrize(("month", "expected"), [(1, 23), (11, 13), (12, 12)])
+async def test_next_year_end_uses_calendar_and_only_changes_the_matching_goal(gateway, month, expected):
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN",
+        goals=[
+            {"title": "Đi Nhật", "target_amount_vnd": 50_000_000, "horizon_months": 24},
+            {"title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+        ],
+    )
+    request = PlanGenerateRequest(
+        raw_text="Mình muốn có 50 triệu đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.",
+    )
+    result = await GoalNLPService(gateway).analyze(request, reference_date=date(2026, month, 1))
+    assert [goal.horizon_months for goal in result.goals] == [expected, 60]
+    assert f"đi Nhật trong {expected} tháng" in json.loads(gateway.generate_structured.call_args.kwargs["prompt"])["user_message"]
+
+
 @pytest.mark.parametrize("model_marks_estimate", [True, False])
 async def test_estimated_amount_still_requires_confirmation_when_horizon_is_known(
     gateway: AsyncMock, model_marks_estimate: bool,

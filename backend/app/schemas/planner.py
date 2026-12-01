@@ -457,9 +457,29 @@ class ReadyPlanResponse(SimulationResult):
     ai_explanation: str = ""
 
 
+class InstallmentChange(PlannerModel):
+    goal_id: Identifier
+    title: str
+    previous_vnd: Vnd
+    proposed_vnd: Vnd
+
+
+class InstallmentProposal(PlannerModel):
+    proposal_id: Identifier
+    plan_id: Identifier
+    plan_version: PositiveInt
+    month: date
+    protected_goal_id: Identifier | None = None
+    previous_total_vnd: Vnd
+    proposed_total_vnd: Vnd
+    available_now_vnd: Vnd
+    changes: list[InstallmentChange]
+
+
 class PlanPreviewResponse(SimulationResult):
     status: Literal["PREVIEW"]
     ai_explanation: str = ""
+    installment_proposal: InstallmentProposal | None = None
 
 
 class AnswerSource(PlannerModel):
@@ -578,6 +598,7 @@ class ExecutionDraft(PlannerModel):
     plan_version: PositiveInt
     transfers: list[DraftTransfer] = Field(min_length=1)
     total_vnd: PositiveVnd
+    proposal_id: Identifier | None = None
     requires_user_confirm: Literal[True] = True
 
     @model_validator(mode="after")
@@ -627,6 +648,7 @@ class SimulatedTxResult(PlannerModel):
 class SimulatedTxResponse(SimulatedTxResult):
     agent_alert: str
     trace: PlannerTrace | None = None
+    installment_proposal: InstallmentProposal | None = None
 
 
 class ActivePlanState(PlannerModel):
@@ -661,6 +683,7 @@ class PlannerStateResponse(PlannerModel):
     buckets: list[BucketBalance] = Field(default_factory=list)
     active_plan: ActivePlanState | None = None
     withdrawal_capacity: WithdrawalCapacity | None = None
+    installment_proposal: InstallmentProposal | None = None
     cashflow_source: Literal["MANUAL", "CSV", "PERSONA", "WALLET"] | None = None
     cashflow_persona_id: str | None = None
     has_wallet_activity: bool = False

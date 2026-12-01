@@ -6,6 +6,8 @@ import { ApiError } from "@/core/api/client";
 import { plannerApi, productNames, type Draft, type WithdrawalCapacity } from "@/core/api/planner";
 import { vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
+import { useQueryParam } from "@/lib/useQueryParam";
+import { InstallmentProposalCard } from "./InstallmentProposalCard";
 import { ErrorNotice, PlannerScreen, PlannerTraceDetails, RequestStatus, type SessionProps, usePlannerAction, Values } from "./shared";
 
 const authMethods: Record<string, string> = {
@@ -57,6 +59,9 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
   const api = plannerApi(sessionId);
   const state = useApi(() => api.state(true), [sessionId]);
   const active = state.data?.activePlan;
+  const proposalId = useQueryParam("proposal");
+  const pending = state.data?.installmentProposal;
+  const proposal = proposalId && pending?.proposalId === proposalId ? pending : undefined;
   const draftKey = `piggy.planner.draft:${sessionId}`;
   const stored = useApi(async () => {
     const entry = sessionStorage.getItem(draftKey);
@@ -65,7 +70,8 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof api.execute>>>();
   const [shortageOpen, setShortageOpen] = useState(showShortage);
   const [conflict, setConflict] = useState<{ planId: string; message: string }>();
-  const draft = stored.data && active?.planId === stored.data.planId && active.version === stored.data.planVersion ? stored.data : null;
+  const draft = stored.data && active?.planId === stored.data.planId && active.version === stored.data.planVersion
+    && (!proposalId || stored.data.proposalId === proposalId) ? stored.data : null;
   const authDraft = draft && active?.status === "DRAFT" && !receipt ? draft : null;
   const auth = useApi(() => authDraft ? api.authPolicy(authDraft) : Promise.resolve(null), [authDraft?.draftId]);
 
@@ -91,12 +97,12 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
     }
   }
 
-  const prepare = usePlannerAction((planId: string) => withConflictRecovery(planId, () => api.draft(planId)));
+  const prepare = usePlannerAction((planId: string) => withConflictRecovery(planId, () => api.draft(planId, proposal?.proposalId)));
   const execute = usePlannerAction((input: Draft) => withConflictRecovery(input.planId, () => api.execute(input)));
   const busy = prepare.pending || execute.pending;
   const wallet = state.data?.walletBalanceVnd;
   const capacity = state.data?.withdrawalCapacity;
-  const planned = active?.simulation.plannedMonthlyVnd ?? 0;
+  const planned = draft?.totalVnd ?? proposal?.proposedTotalVnd ?? (proposalId ? 0 : active?.simulation.plannedMonthlyVnd ?? 0);
   const withinCapacity = capacity != null && planned <= capacity.availableNowVnd;
   const enough = draft != null && wallet !== undefined && wallet >= draft.totalVnd;
   const blocked = conflict && (state.loading || !active || conflict.planId === active.planId) ? conflict : undefined;
@@ -118,11 +124,15 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
       <RequestStatus loading={(state.loading && !state.data) || (stored.loading && !stored.data)}
         error={state.error ?? stored.error} retry={() => { state.reload(); stored.reload(); }} />
       {!state.loading && !state.error && !active && <Notice tone="info">Hãy lưu kế hoạch trước khi tạo phiếu góp.</Notice>}
+      {proposal && !receipt && <InstallmentProposalCard proposal={proposal} showLink={false} />}
+      {!state.loading && proposalId && !proposal && !draft && <Notice tone="info">
+        Đề xuất đã thay đổi hoặc hết hiệu lực. <Button href="/app/plan" variant="ghost">Về kế hoạch để xem lại</Button>
+      </Notice>}
       {active?.status === "DRAFT" && active.simulation.plannedMonthlyVnd === 0 && <Notice tone="info">Kế hoạch hiện có mức góp 0 ₫. Xem lại kế hoạch trước khi tạo phiếu góp.</Notice>}
       {!state.loading && !state.error && active?.status === "DRAFT" && planned > 0 && !awaitingConfirmation && <Card className="rounded-hero">
         <p className="text-sm text-muted">Tổng trích kỳ này</p>
         <p className="mt-1 text-[32px] leading-tight font-semibold tnum wrap-anywhere">{vnd(planned)}</p>
-        <p className="mt-1 text-xs text-muted">Mức góp kỳ đầu theo kế hoạch v{active.version} · Ví mô phỏng</p>
+        <p className="mt-1 text-xs text-muted">{proposal ? "Mức góp theo đề xuất kỳ này" : `Mức góp kỳ đầu theo kế hoạch v${active.version}`} · Ví mô phỏng</p>
       </Card>}
       {!state.loading && !state.error && shortfall > 0 && <Card tone="pink" className="flex flex-col gap-2">
         <Eyebrow tone="danger">Khoản dư kỳ này không đủ</Eyebrow>
@@ -153,7 +163,7 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
           <p className="mb-2 text-xs break-all text-muted">Mã phiếu {draft.draftId}</p>
           <h2 className="text-sm text-muted">Tổng trích kỳ này</h2>
           <p className="my-1 text-[32px] leading-tight font-semibold tnum wrap-anywhere">{vnd(draft.totalVnd)}</p>
-          <p className="text-xs text-muted">Mức góp kỳ đầu theo kế hoạch v{draft.planVersion}</p>
+          <p className="text-xs text-muted">{draft.proposalId ? "Mức góp theo đề xuất kỳ này" : `Mức góp kỳ đầu theo kế hoạch v${draft.planVersion}`}</p>
         </Card>
         <Card className="rounded-hero px-4 py-1">
           {wallet !== undefined && <KV label="Số dư ví trước khi góp" note="Ví mô phỏng" value={vnd(wallet)} />}

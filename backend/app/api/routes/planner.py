@@ -272,10 +272,10 @@ def simulate_event(
     response_model=ExecutionDraft,
 )
 def create_execution_draft(
-    session_id: str, plan_id: str, db: DatabaseSession
+    session_id: str, plan_id: str, db: DatabaseSession, proposal_id: str | None = None,
 ) -> ExecutionDraft:
     """Prepare the first installment for explicit confirmation."""
-    result = ExecutionService(db).create_draft(session_id, plan_id)
+    result = ExecutionService(db).create_draft(session_id, plan_id, proposal_id=proposal_id)
     db.commit()
     return result
 
@@ -301,9 +301,11 @@ def simulate_sandbox_transaction(
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
     result = SandboxService(db, categorizer=categorize_transactions).simulate_transaction(session_id, payload)
+    proposal = ExecutionService(db).propose_installment(session_id) if payload.direction == "OUTFLOW" else None
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
+        installment_proposal=proposal,
         trace=PlannerTrace(
             tools_used=["simulate_sandbox_transaction", "analyze_cashflow_and_leaks"],
             policy_version=load_policy().version, transaction_ids=[result.transaction_id],

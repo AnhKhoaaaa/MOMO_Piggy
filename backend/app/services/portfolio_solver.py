@@ -445,6 +445,9 @@ class PortfolioSolver:
         risk_level: int,
         skip_ef: bool = False,
         budget_override_vnd: int | None = None,
+        *,
+        installment_limits: dict[str, int] | None = None,
+        protected_goal_id: str | None = None,
     ) -> tuple[SimulationResult, dict[str, int]]:
         try:
             risk_level = TypeAdapter(RiskLevel).validate_python(risk_level)
@@ -495,7 +498,19 @@ class PortfolioSolver:
             )
         reserve = self._emergency_reserve(budget, goal_required, emergency_due)
         schedules = goal_schedules
-        budgets = self._budgets(goal_schedules, budget - reserve)
+        if installment_limits is None:
+            budgets = self._budgets(goal_schedules, budget - reserve)
+        else:
+            remaining = budget - reserve
+            budgets = [0] * len(goal_schedules)
+            for index, state in sorted(
+                enumerate(goal_schedules),
+                key=lambda item: (item[1].goal.goal_id != protected_goal_id,
+                                  -{"HIGH": 3, "MEDIUM": 2, "LOW": 1}[item[1].goal.priority]),
+            ):
+                amount = min(remaining, installment_limits.get(state.goal.goal_id, 0))
+                budgets[index] = amount
+                remaining -= sum(self._split(amount, state.weights).values())
         if reserve:
             schedules = [
                 self._emergency_schedule(ef_target, ef_current, reserve),
