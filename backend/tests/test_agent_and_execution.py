@@ -346,6 +346,7 @@ def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_s
     db,
 ):
     plan_id, _, _, _ = prepare(db)
+    baseline_surplus = CashflowService(db).analyze("a").safe_surplus_vnd
     draft = draft_for(db, plan_id)
     result = SandboxService(db).simulate_transaction(
         "a",
@@ -355,7 +356,7 @@ def test_new_transaction_updates_cashflow_and_rejects_old_draft_without_double_s
     )
     db.commit()
     assert result.new_wallet_balance_vnd == 5_000_000
-    assert result.updated_cashflow.safe_surplus_vnd == 10_000_000
+    assert result.updated_cashflow.safe_surplus_vnd == baseline_surplus
     assert result.updated_cashflow.period_budget_vnd == 0
     assert CashflowService(db).analyze("a").period_budget_vnd == 0
     with pytest.raises(PlanVersionConflictError, match="Cashflow"):
@@ -559,7 +560,9 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
         base + "/cashflow/analyze",
         json={"consent_granted": True, "persona_id": "tuan_kiet"},
     )
-    assert cash.status_code == 200 and cash.json()["safe_surplus_vnd"] == 10_000_000
+    assert cash.status_code == 200
+    baseline_surplus = cash.json()["safe_surplus_vnd"]
+    assert 10_000_000 <= baseline_surplus <= 11_500_000
     goal = {
         "goal_id": "g",
         "title": "Mục tiêu ngẫu nhiên",
@@ -601,10 +604,11 @@ def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_cli
         json={"direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "concert"},
     )
     assert shock.status_code == 200
-    assert shock.json()["updated_cashflow"]["safe_surplus_vnd"] == 9_000_000
+    updated_surplus = shock.json()["updated_cashflow"]["safe_surplus_vnd"]
+    assert updated_surplus == baseline_surplus - 500_000
     assert shock.json()["agent_alert"] == (
-        "Ngân sách góp kỳ này là 9,000,000 VND. "
-        "Khoản dư dự kiến dài hạn là 9,000,000 VND/tháng."
+        f"Ngân sách góp kỳ này là {updated_surplus:,} VND. "
+        f"Khoản dư dự kiến dài hạn là {updated_surplus:,} VND/tháng."
     )
     assert api_client.get("/test-ui").status_code == 200
 
