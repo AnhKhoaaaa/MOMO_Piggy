@@ -1,5 +1,7 @@
 """Persisted execution drafts and exactly-once first installments."""
 
+from datetime import UTC, datetime, time, timedelta
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,6 +16,7 @@ from app.schemas.planner import (
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlannerStateResponse,
+    ProductId,
     SimulationResult,
     SolverGoal,
 )
@@ -28,8 +31,15 @@ from app.services.ledger_service import (
 )
 from app.services.planner_contracts import PlanVersionConflictError
 from app.services.policy_loader import load_policy
-from app.services.portfolio_solver import PortfolioSolver
-from app.services.sandbox_adapter import SandboxAdapter
+from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
+from app.services.sandbox_adapter import (
+    PLANNING_TZ,
+    SandboxAdapter,
+    get_planning_config,
+    planning_date,
+    update_planning_config,
+)
+from app.services.suitability_service import get_session_suitability_cap
 
 
 class ExecutionService:
@@ -61,6 +71,9 @@ class ExecutionService:
         simulation = SimulationResult.model_validate(plan.simulation_json)
         if plan.policy_version != self.policy.version:
             raise PlanVersionConflictError("Policy changed; regenerate the plan")
+        suitability_cap = get_session_suitability_cap(self.db, session_id)
+        if suitability_cap is not None and simulation.effective_risk_level > suitability_cap:
+            raise PlanVersionConflictError("Suitability changed; regenerate the plan")
         if simulation.planned_monthly_vnd == 0:
             raise DomainValidationError("A zero-contribution plan cannot be executed")
         current = CashflowService(self.db).analyze(session_id)
@@ -74,7 +87,7 @@ class ExecutionService:
             raise DomainValidationError("Duplicate product allocation")
         ef_short = (
             current.emergency_fund.current_vnd
-            < self.policy.cashflow.emergency_fund_months * current.expense_fixed_vnd
+            < current.emergency_fund.target_vnd
         )
         for allocation in simulation.allocations_by_product:
             product = self.policy.products[allocation.product_id]
@@ -190,6 +203,30 @@ class ExecutionService:
             recovered = self._recover_goal_contributions(plan, simulation)
             if recovered is not None:
                 plan.goal_contributions_json = recovered
+        ttt_transfer_vnd = sum(
+            t.amount_vnd
+            for t in draft.transfers
+            if t.product_id == ProductId.TUI_THAN_TAI
+        )
+        if ttt_transfer_vnd > 0:
+            ef_goal_ids = {EMERGENCY_GOAL_ID} | {
+                g["goal_id"]
+                for g in (plan.goals_json or [])
+                if g.get("goal_type") == "EMERGENCY"
+            }
+            ef_contrib_vnd = sum(
+                int(v)
+                for k, v in (plan.goal_contributions_json or {}).items()
+                if k in ef_goal_ids
+            )
+            non_ef_delta = max(0, ttt_transfer_vnd - ef_contrib_vnd)
+            if non_ef_delta > 0:
+                prev_non_ef = int(
+                    get_planning_config(self.db, session_id).get("non_ef_ttt_vnd", 0)
+                )
+                update_planning_config(
+                    self.db, session_id, non_ef_ttt_vnd=prev_non_ef + non_ef_delta
+                )
         record.receipt_json, record.executed, plan.status = (
             receipt.model_dump(mode="json"),
             True,
@@ -218,6 +255,20 @@ class ExecutionService:
         self, session_id: str, plan_id: str, request: PlanExecuteRequest
     ) -> PlanExecuteResponse:
         return self.execute(session_id, plan_id, request)
+
+    def daily_executed_vnd(self, session_id: str, *, now: datetime | None = None) -> int:
+        """Sum committed first installments for the Vietnam calendar day."""
+        start = datetime.combine(planning_date(now), time.min, PLANNING_TZ).astimezone(UTC)
+        end = start + timedelta(days=1)
+        events = self.db.scalars(
+            select(AuditEvent.metadata_json).where(
+                AuditEvent.demo_session_id == session_id,
+                AuditEvent.event_type == "PLAN_EXECUTED",
+                AuditEvent.created_at >= start,
+                AuditEvent.created_at < end,
+            )
+        )
+        return sum(event["total_vnd"] for event in events)
 
     def state(self, session_id: str) -> PlannerStateResponse:
         # Share the writer lock so wallet, buckets, plan and progress form one view.

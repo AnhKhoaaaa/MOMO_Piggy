@@ -28,9 +28,13 @@ def test_policy_config_integrity() -> None:
     assert set(policy.products) == set(ProductId)
     assert all(product.min_order_vnd > 0 for product in policy.products.values())
     assert policy.allocation_matrix.lt_12m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
-    assert (
-        policy.allocation_matrix.m12_to_35m.default.get(ProductId.QUY_CO_PHIEU, 0) == 0
-    )
+    for band in (
+        policy.allocation_matrix.m12_to_35m.risk_1,
+        policy.allocation_matrix.m12_to_35m.risk_2,
+        policy.allocation_matrix.m12_to_35m.risk_3,
+        policy.allocation_matrix.m12_to_35m.risk_4_5,
+    ):
+        assert band.get(ProductId.QUY_CO_PHIEU, 0) == 0
 
 
 @pytest.mark.parametrize(
@@ -154,11 +158,11 @@ def test_minimum_order_merge_recalculates_actual_return_and_subminimum_budget():
         ProductId.TUI_THAN_TAI
     ]
     assert result.projection_series[-1].expected_vnd >= 200_001
-    tiny = solver.solve(cashflow(budget=9_999), [goal()], 5)
+    tiny = solver.solve(cashflow(budget=19_999), [goal()], 5)
     assert tiny.planned_monthly_vnd == 0 and tiny.allocations_by_product == []
     assert tiny.feasibility.status == "OVER_BUDGET"
-    exact = solver.solve(cashflow(budget=10_000), [goal()], 5)
-    assert exact.planned_monthly_vnd == 10_000
+    exact = solver.solve(cashflow(budget=20_000), [goal()], 5)
+    assert exact.planned_monthly_vnd == 20_000
 
 
 @pytest.mark.parametrize("override", [None, 0, 1_000_000, 100_000_000])
@@ -291,7 +295,7 @@ def test_cut_leaks_accounts_for_increased_emergency_reserve_and_override():
 
 def test_extend_crossing_month_60_uses_new_safety_weights():
     solver = PortfolioSolver()
-    target = int(future_value(0, 1_000_000, Decimal("0.055"), 60)) + 1
+    target = int(future_value(0, 1_000_000, Decimal("0.066"), 60)) + 1
     profile = cashflow(budget=1_000_000, emergency=0)
     options = assert_options_resolve(
         solver, profile, [goal(target=target, months=60)], 5, skip_ef=True
@@ -299,7 +303,7 @@ def test_extend_crossing_month_60_uses_new_safety_weights():
     extended = next(o for o in options if o.type == "EXTEND_HORIZON")
     assert extended.new_horizon_months == 61
     assert (
-        future_value(0, 1_000_000, Decimal("0.055"), extended.new_horizon_months)
+        future_value(0, 1_000_000, Decimal("0.066"), extended.new_horizon_months)
         >= target
     )
 
@@ -335,7 +339,7 @@ def test_tradeoff_changes_one_goal_without_breaking_other_goals_and_rounding():
     ]
     options = assert_options_resolve(solver, cashflow(budget=2_500_001), goals, 3)
     assert {o.goal_id for o in options if o.type == "REDUCE_TARGET"} == {"a", "b"}
-    assert all(o.monthly_vnd % 100_000 == 0 for o in options)
+    assert all(o.monthly_vnd % 50_000 == 0 for o in options)
     impossible = assert_options_resolve(solver, cashflow(budget=100_000), goals, 3)
     assert impossible == []  # changing one goal alone cannot fix the shortfall
 
@@ -364,7 +368,7 @@ def test_pessimistic_projection_uses_initial_portfolio_with_zero_contributions()
         + Decimal("0.35") * Decimal("-0.12")
         + Decimal("0.50") * Decimal("-0.28")
     )
-    expected = future_value(80_000_000, 0, Decimal("0.11625"), 12)
+    expected = future_value(80_000_000, 0, Decimal("0.10625"), 12)
     assert result.projection_series[12].expected_vnd == int(expected)
     assert result.projection_series[12].pessimistic_vnd == int(
         expected * (1 + drawdown)
@@ -470,4 +474,5 @@ def test_tiny_rounding_and_random_new_goal_values_are_not_fixture_outputs():
             )
             assert result.feasibility.status == "FEASIBLE"
             assert result.projection_series[-1].expected_vnd >= amount
-            assert result.total_monthly_required_vnd % 100_000 == 0
+            step = 50_000 if 0 < result.total_monthly_required_vnd < 3_000_000 else 100_000
+            assert result.total_monthly_required_vnd % step == 0

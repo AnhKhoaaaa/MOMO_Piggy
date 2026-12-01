@@ -8,64 +8,89 @@ from pathlib import Path
 from app.schemas.planner import AnswerSource, ProductQAResponse, UnavailablePlanResponse
 from app.services.grounding_validator import format_vnd
 
-
 _REDEMPTION = re.compile(r"\b(?:rút(?!\s+(?:ngắn|kinh nghiệm))|thanh khoản|thanh toán|tiền về|nhận tiền)\b")
 _SALE_FEES = re.compile(r"\bphí (?:bán|mua lại|rút)\b")
+_NATURE = re.compile(r"\b(?:bản chất|hợp tác|bảo hiểm|tiền gửi|tối thiểu)\b")
 _TAX = re.compile(r"\bthuế\b")
 _FEE = re.compile(r"\bphí\b")
+
+_VERIFIED_PRODUCTS: tuple[tuple[str, re.Pattern[str], str, str], ...] = (
+    ("TCBF", re.compile(r"\btcbf\b"), "tcbf.json", "TCBS"),
+    ("Túi Thần Tài", re.compile(r"\b(?:túi thần tài|tui than tai)\b"), "tui_than_tai.json", "MoMo"),
+    ("VIBF", re.compile(r"\bvibf\b"), "vibf.json", "VinaCapital"),
+    ("VESAF", re.compile(r"\bvesaf\b"), "vesaf.json", "VinaCapital"),
+)
+_UNVERIFIED_FUNDS = re.compile(r"\b(?:dcip|dcbf|vff|dcds|tcff|tcef)\b")
 
 
 def prospectus_answer(query: str) -> ProductQAResponse | UnavailablePlanResponse | None:
     query = query.casefold()
-    if not re.search(r"\btcbf\b", query):
+    matched = [
+        item for item in _VERIFIED_PRODUCTS if item[1].search(query)
+    ]
+    if not matched:
         return None
+    label, _, filename, issuer = matched[0]
+    is_ttt = label == "Túi Thần Tài"
     redemption = bool(_REDEMPTION.search(query))
     sale_fees = bool(_SALE_FEES.search(query))
     tax = bool(_TAX.search(query))
+    nature = bool(_NATURE.search(query)) if is_ttt else False
     unspecified_fee = bool(_FEE.search(_SALE_FEES.sub("", query)))
-    if not (redemption or sale_fees or tax or unspecified_fee):
+    if not (redemption or sale_fees or tax or nature or unspecified_fee):
         return None
-    if re.search(r"\b(?:dcip|dcbf|vff|vibf|vesaf|dcds|tcff|tcef)\b", query):
+    if len(matched) > 1 or _UNVERIFIED_FUNDS.search(query):
         return UnavailablePlanResponse(
             status="PRODUCT_QA_UNAVAILABLE",
-            ai_explanation="Mình chỉ có nguồn đã kiểm chứng cho TCBF trong các quỹ bạn nêu. Bạn muốn hỏi riêng thông tin nào của TCBF?",
+            ai_explanation=(
+                f"Mình chỉ có nguồn đã kiểm chứng cho {label} trong các quỹ/sản phẩm bạn nêu. "
+                f"Bạn muốn hỏi riêng thông tin nào của {label}?"
+            ),
         )
     missing_fee = (
-        "Mình chưa xác minh được khoản phí TCBF này. "
+        f"Mình chưa xác minh được khoản phí {label} này. "
         "Dữ liệu hiện có về phí áp dụng khi bán chứng chỉ quỹ."
     )
-    if not (redemption or sale_fees or tax):
+    if not (redemption or sale_fees or tax or nature):
         return UnavailablePlanResponse(
             status="PRODUCT_QA_UNAVAILABLE", ai_explanation=missing_fee,
         )
 
-    path = Path(__file__).resolve().parents[3] / "data/knowledge/tcbf.json"
+    path = Path(__file__).resolve().parents[3] / "data/knowledge" / filename
     if not path.exists():
         return UnavailablePlanResponse(
             status="PRODUCT_QA_UNAVAILABLE",
-            ai_explanation="Mình chưa có tài liệu TCBF đã kiểm chứng cho câu hỏi này.",
+            ai_explanation=f"Mình chưa có tài liệu {label} đã kiểm chứng cho câu hỏi này.",
         )
     data = json.loads(path.read_text(encoding="utf-8"))
     fields = []
     notes = []
     if redemption:
-        fields.append(("TCBS — Thanh toán TCBF", "redemption"))
+        fields.append((f"{issuer} — Thanh toán {label}", "redemption"))
         notes.append(data["redemption_note"])
-    if sale_fees or tax:
-        fields.append(("TCBS — Phí và thuế khi bán TCBF", "fees"))
-        if sale_fees:
+    if sale_fees or tax or nature:
+        fields.append((f"{issuer} — Phí, điều kiện & thuế {label}", "fees"))
+        if sale_fees or nature:
             notes.append(data["fees_note"])
-        notes.append(data["sale_tax_note"])
+        if tax:
+            notes.append(data["sale_tax_note"])
+        elif not is_ttt and sale_fees:
+            notes.append(data["sale_tax_note"])
     if unspecified_fee:
         notes.append(missing_fee)
     notes.append(data["limitation"])
+    unique_fields = list(dict.fromkeys(fields))
     return ProductQAResponse(
         status="PRODUCT_QA",
         ai_explanation=" ".join(notes),
         sources=[
-            AnswerSource(title=title, location=data[f"{key}_source"], checked_on=data["checked_on"],
-                         effective_on=data["effective_on"])
-            for title, key in fields
+            AnswerSource(
+                title=title,
+                location=data[f"{key}_source"],
+                checked_on=data["checked_on"],
+                effective_on=data["effective_on"],
+            )
+            for title, key in unique_fields
         ],
     )
 

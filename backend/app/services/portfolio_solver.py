@@ -26,6 +26,7 @@ from app.schemas.planner import (
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import require_vnd
 from app.services.policy_loader import PlannerPolicy, load_policy
+from app.services.suitability_service import capacity_cap_for_horizon
 
 MAX_MONTHS = 1200
 HORIZON_BANDS = ((1, 11), (12, 35), (36, 60), (61, MAX_MONTHS))
@@ -61,7 +62,7 @@ def monthly_payment(
         r = annual_rate / 12
         growth = (1 + r) ** months
         gap = max(ZERO, Decimal(target) - Decimal(initial) * growth)
-        raw = gap * r / (growth - 1) if r else gap / months
+        raw = gap / months if (not r or months == 1) else gap * r / (growth - 1)
         return int((raw / unit).to_integral_value(rounding=ROUND_CEILING)) * unit
 
 
@@ -85,6 +86,11 @@ class PortfolioSolver:
     def __init__(self, policy: PlannerPolicy | None = None):
         self.policy = policy or load_policy()
 
+    def _rounding_unit(self, amount_vnd: int) -> int:
+        """BR-04: use 50k rounding below 3M VND/month and policy 100k step at/above 3M."""
+        default_unit = self.policy.cashflow.rounding_unit_vnd
+        return 50_000 if 0 < amount_vnd < 3_000_000 else default_unit
+
     def _weights(
         self, months: int, risk: int, safety_locked: bool
     ) -> dict[ProductId, float]:
@@ -100,24 +106,31 @@ class PortfolioSolver:
         )
         weights = (
             band.default
-            if months < 36
-            else band.risk_1_2
-            if risk <= 2
+            if months < 12
+            else band.risk_1
+            if risk == 1
+            else band.risk_2
+            if risk == 2
             else band.risk_3
             if risk == 3
             else band.risk_4_5
         )
         if safety_locked:
-            weights = {
+            filtered = {
                 p: w
                 for p, w in weights.items()
                 if self.policy.products[p].group
                 in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
             }
+            total = sum(filtered.values())
+            if total > 0:
+                weights = {p: w / total for p, w in filtered.items()}
+            else:
+                weights = {}
         return dict(weights) or (
             {ProductId.TIET_KIEM_6M: 1.0}
             if months >= 12
-            else {ProductId.TUI_THAN_TAI: 1.0}
+            else {ProductId.TIET_KIEM_NGAN: 1.0}
         )
 
     def _rate(self, weights: dict[ProductId, int | float]) -> Decimal:
@@ -136,12 +149,17 @@ class PortfolioSolver:
             / total
         )
 
+    def _goal_risk(self, goal: SolverGoal, risk: int) -> int:
+        return 1 if goal.goal_type == "EMERGENCY" else min(
+            risk, capacity_cap_for_horizon(goal.horizon_months)
+        )
+
     def _goal_weights(
         self, goal: SolverGoal, risk: int, locked: bool
     ) -> dict[ProductId, float]:
         if goal.goal_type == "EMERGENCY":
             return {ProductId.TUI_THAN_TAI: 1.0}
-        return self._weights(goal.horizon_months, risk, locked)
+        return self._weights(goal.horizon_months, self._goal_risk(goal, risk), locked)
 
     def _goal_schedules(
         self, goals: list[SolverGoal], risk: int, locked: bool
@@ -210,49 +228,74 @@ class PortfolioSolver:
         ]:
             split[p] += 1
         pool = 0
+        popped_drawdowns: list[float] = []
         for p in list(split):
             if split[p] < self.policy.products[p].min_order_vnd:
+                popped_drawdowns.append(abs(self.policy.products[p].max_drawdown_12m))
                 pool += split.pop(p)
         if pool:
-            fallback = ProductId.TUI_THAN_TAI
-            if (
-                pool + split.get(fallback, 0)
-                >= self.policy.products[fallback].min_order_vnd
-            ):
-                split[fallback] = split.get(fallback, 0) + pool
+            max_popped_dd = max(popped_drawdowns)
+            same_or_lower_risk = [
+                p
+                for p in split
+                if abs(self.policy.products[p].max_drawdown_12m) <= max_popped_dd
+            ]
+            if same_or_lower_risk:
+                best = max(
+                    same_or_lower_risk,
+                    key=lambda p: (self.policy.products[p].annual_return, p.value),
+                )
+                split[best] += pool
             else:
-                eligible = [
-                    p
-                    for p in split
-                    if self.policy.products[p].group
-                    in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
-                ]
-                if eligible:
-                    p = min(
-                        eligible, key=lambda p: self.policy.products[p].annual_return
-                    )
-                    split[p] += pool
+                fallback = ProductId.TUI_THAN_TAI
+                if (
+                    pool + split.get(fallback, 0)
+                    >= self.policy.products[fallback].min_order_vnd
+                ):
+                    split[fallback] = split.get(fallback, 0) + pool
+                else:
+                    eligible = [
+                        p
+                        for p in split
+                        if self.policy.products[p].group
+                        in ("LIQUIDITY", "SAVINGS_SHORT", "SAVINGS_MED")
+                    ]
+                    if eligible:
+                        p = max(
+                            eligible,
+                            key=lambda p: (self.policy.products[p].annual_return, p.value),
+                        )
+                        split[p] += pool
         return {p: n for p, n in split.items() if n > 0}
 
     def _required(self, goal: SolverGoal, weights: dict[ProductId, float]) -> int:
-        unit = self.policy.cashflow.rounding_unit_vnd
-        candidate = monthly_payment(
+        raw = monthly_payment(
             goal.target_amount_vnd,
             goal.existing_savings_vnd,
             self._rate(weights),
             goal.horizon_months,
-            unit,
+            1,
         )
+        if raw == 0:
+            return 0
+        unit = self._rounding_unit(raw)
+        candidate = ((raw + unit - 1) // unit) * unit
         seen = set()
         for _ in range(16):
             allocated = self._split(candidate, weights)
             rate = self._rate(allocated) if allocated else self._rate(weights)
-            needed = monthly_payment(
+            raw_needed = monthly_payment(
                 goal.target_amount_vnd,
                 goal.existing_savings_vnd,
                 rate,
                 goal.horizon_months,
-                unit,
+                1,
+            )
+            needed_unit = self._rounding_unit(raw_needed)
+            needed = (
+                ((raw_needed + needed_unit - 1) // needed_unit) * needed_unit
+                if raw_needed
+                else 0
             )
             if needed == candidate:
                 return candidate
@@ -349,10 +392,15 @@ class PortfolioSolver:
         if selected is None:
             raise ValueError("Unknown goal")
         monthly = contributions[goal_id] + extra
+        locked = simulation.risk_cap_reason is not None
+        base_risk = (
+            min(risk_level, self.policy.emergency_fund.insufficient_risk_cap)
+            if locked
+            else risk_level
+        )
         for months in range(1, selected.horizon_months + 1):
             proposed = selected.model_copy(update={"horizon_months": months})
-            weights = self._weights(months, simulation.effective_risk_level,
-                                    simulation.risk_cap_reason is not None)
+            weights = self._goal_weights(proposed, base_risk, locked)
             required = self._required(proposed, weights)
             if required > monthly:
                 continue
@@ -415,17 +463,15 @@ class PortfolioSolver:
         budget = cashflow.safe_surplus_vnd
         if budget_override_vnd is not None:
             budget = min(budget, require_vnd(budget_override_vnd))
-        ef_target = (
-            self.policy.cashflow.emergency_fund_months * cashflow.expense_fixed_vnd
-        )
+        ef_target = cashflow.emergency_fund.target_vnd
         ef_current = cashflow.emergency_fund.current_vnd
         locked = ef_current < ef_target
-        effective_risk = (
+        base_risk = (
             min(risk_level, self.policy.emergency_fund.insufficient_risk_cap)
             if locked
             else risk_level
         )
-        goal_schedules = self._goal_schedules(goals, effective_risk, locked)
+        goal_schedules = self._goal_schedules(goals, base_risk, locked)
         goal_required = sum(state.required for state in goal_schedules)
         emergency_due = 0
         if (
@@ -461,7 +507,7 @@ class PortfolioSolver:
                 budget,
                 total_required,
                 emergency_due,
-                effective_risk,
+                base_risk,
                 locked,
             )
             if status == "OVER_BUDGET"
@@ -480,7 +526,7 @@ class PortfolioSolver:
             for p, value in sorted(allocations.items())
         ]
         simulation = SimulationResult(
-            effective_risk_level=effective_risk,
+            effective_risk_level=max(self._goal_risk(goal, base_risk) for goal in goals),
             risk_cap_reason="EMERGENCY_FUND_INSUFFICIENT" if locked else None,
             total_monthly_required_vnd=total_required,
             safe_surplus_vnd=cashflow.safe_surplus_vnd,
@@ -566,7 +612,7 @@ class PortfolioSolver:
             maximum = min(leak.monthly_avg_vnd, leak.suggested_cut_vnd)
             by_category[leak.category] = max(by_category.get(leak.category, 0), maximum)
         # At whole rounding units, flexible EF keeps total_required == goal_required whenever goal_required <= revised.
-        unit = self.policy.cashflow.rounding_unit_vnd
+        unit = self._rounding_unit(goal_required)
         first = (max(goal_required, budget) + unit - 1) // unit
         last = (budget + sum(by_category.values())) // unit
         candidates = range(first, last + 1)

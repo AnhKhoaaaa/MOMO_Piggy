@@ -1,4 +1,4 @@
-version: "2026.11.v1"
+version: "2026.11.v3"
 
 cashflow:
   window_months: 3
@@ -15,31 +15,31 @@ emergency_fund:
 
 products:
   TUI_THAN_TAI:
-    name: "Túi Thần Tài (MoMo)"
+    name: "Tích lũy linh hoạt — Hợp tác kinh doanh (Túi Thần Tài / Finsight)"
     group: "LIQUIDITY"
     annual_return: 0.040
     max_drawdown_12m: 0.00
-    min_order_vnd: 10000
+    min_order_vnd: 20000
     liquidity_days: 0
 
   TIET_KIEM_NGAN:
-    name: "Tiết kiệm Online 1–3 tháng"
+    name: "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (1–3 tháng)"
     group: "SAVINGS_SHORT"
-    annual_return: 0.038
+    annual_return: 0.0475
     max_drawdown_12m: 0.00
     min_order_vnd: 500000
-    liquidity_days: 1
+    liquidity_days: 0
 
   TIET_KIEM_6M:
-    name: "Tiết kiệm Online 6–12 tháng"
+    name: "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)"
     group: "SAVINGS_MED"
-    annual_return: 0.055
+    annual_return: 0.066
     max_drawdown_12m: 0.00
     min_order_vnd: 500000
-    liquidity_days: 1
+    liquidity_days: 0
 
   QUY_TRAI_PHIEU:
-    name: "Quỹ Trái phiếu mở (TCBF / DCIP)"
+    name: "Nhóm Quỹ Trái phiếu mở"
     group: "BOND_FUND"
     annual_return: 0.075
     max_drawdown_12m: -0.02
@@ -47,7 +47,7 @@ products:
     liquidity_days: 3
 
   QUY_CAN_BANG:
-    name: "Quỹ Cân bằng (VIBF)"
+    name: "Nhóm Quỹ Cân bằng mở"
     group: "BALANCED_FUND"
     annual_return: 0.100
     max_drawdown_12m: -0.12
@@ -55,9 +55,9 @@ products:
     liquidity_days: 3
 
   QUY_CO_PHIEU:
-    name: "Quỹ Cổ phiếu mở (VESAF / DCDS)"
+    name: "Nhóm Quỹ Cổ phiếu mở"
     group: "EQUITY_FUND"
-    annual_return: 0.140
+    annual_return: 0.120
     max_drawdown_12m: -0.28
     min_order_vnd: 100000
     liquidity_days: 3
@@ -65,14 +65,24 @@ products:
 allocation_matrix:
   lt_12m:
     default:
-      TUI_THAN_TAI: 0.50
-      TIET_KIEM_NGAN: 0.50
+      TIET_KIEM_NGAN: 1.00
   m12_to_35m:
-    default:
+    risk_1:
+      TIET_KIEM_6M: 1.00
+    risk_2:
+      TIET_KIEM_6M: 0.50
+      QUY_TRAI_PHIEU: 0.50
+    risk_3:
       TIET_KIEM_6M: 0.30
       QUY_TRAI_PHIEU: 0.70
+    risk_4_5:
+      TIET_KIEM_6M: 0.20
+      QUY_TRAI_PHIEU: 0.60
+      QUY_CAN_BANG: 0.20
   m36_to_60m:
-    risk_1_2:
+    risk_1:
+      TIET_KIEM_6M: 1.00
+    risk_2:
       TIET_KIEM_6M: 0.30
       QUY_TRAI_PHIEU: 0.60
       QUY_CAN_BANG: 0.10
@@ -85,10 +95,12 @@ allocation_matrix:
       QUY_CAN_BANG: 0.40
       QUY_CO_PHIEU: 0.30
   gt_60m:
-    risk_1_2:
-      QUY_TRAI_PHIEU: 0.40
-      QUY_CAN_BANG: 0.45
-      QUY_CO_PHIEU: 0.15
+    risk_1:
+      TIET_KIEM_6M: 1.00
+    risk_2:
+      TIET_KIEM_6M: 0.20
+      QUY_TRAI_PHIEU: 0.50
+      QUY_CAN_BANG: 0.30
     risk_3:
       QUY_TRAI_PHIEU: 0.25
       QUY_CAN_BANG: 0.45

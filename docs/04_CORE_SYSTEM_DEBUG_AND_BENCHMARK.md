@@ -211,13 +211,26 @@ Khi thấy thông báo lỗi trên `/test-ui` hoặc trong tab Network/Swagger:
 
 ---
 
-### 4.5. Baseline kiểm thử tự động hiện tại (tính đến đỉnh PR #18)
+### 4.5. Baseline kiểm thử tự động hiện tại (trước merge vào `develop`)
 
-Để benchmark xem code có bị hỏng sau mỗi lần sửa hoặc ghép nhánh mới của Dev B, luôn chạy 3 lệnh kiểm tra gốc trong `piggy/backend`:
+Để benchmark xem code có bị hỏng sau mỗi lần sửa hoặc ghép nhánh mới của Dev B, luôn chạy các lệnh kiểm tra gốc trong `piggy/backend`:
 
 1. **Toàn bộ bộ test Python (SQLite local & PostgreSQL 16 trên CI):**
-   `python -m pytest -q --tb=short` → **193 passed**
-2. **Kiểm tra JavaScript trang `/test-ui` (luồng khôi phục/khóa nút sau F5):**
-   `node --test tests/ui_restore.test.mjs` → **3/3 subtests passed**
+   `python -m pytest -q --tb=short` → **468+ passed** (toàn bộ Core, AI orchestrator và bộ regression `test_review_bugfixes.py`).
+2. **Kiểm tra JavaScript trang `/test-ui` (khôi phục nút, `0 đ` và thu hồi consent):**
+   `node --test tests/ui_restore.test.mjs` → **5/5 subtests passed**.
 3. **Kiểm tra chuẩn code & bảo toàn Contract v1:**
-   `ruff check app tests` → **chỉ còn 2 cảnh báo `I001`** (sắp xếp import) bên trong 2 file Contract đã đóng băng (`app/schemas/planner.py`, `app/services/planner_contracts.py`); đồng thời `data/policy_config.yaml` giữ nguyên bản `2026.11.v1`.
+   `ruff check ... --select F,B` trên toàn bộ mã vừa sửa/thêm đạt **All checks passed**; `data/policy_config.yaml` nâng lên `2026.11.v3`, và `app/schemas/planner.py` + `app/services/planner_contracts.py` giữ **0 thay đổi** so với `develop`.
+
+### 4.6. Logic để giai đoạn sau
+
+Mức rủi ro dưới đây phản ánh phạm vi ảnh hưởng khi triển khai, gồm thay đổi số tiền, số dư, hợp đồng API và khả năng phục hồi sau lỗi.
+
+| Nhóm logic | Hạng mục | Rủi ro khi triển khai | Điều kiện nghiệm thu |
+| --- | --- | --- | --- |
+| Dòng tiền và ngân sách | **BR-02 · Khoản dư dài hạn và khoản dư kỳ này** | **Cao.** Công thức mới đổi mức góp, đề xuất điều chỉnh, biểu đồ và điều kiện xác nhận. Một khoản chi đột xuất có thể bị trừ hai lần nếu đã xuất hiện trong sao kê. | Xác định độ phủ tháng, trung vị chi linh hoạt và cách gắn khoản chi một lần với kỳ của nó. Kiểm tra một biến cố chỉ làm giảm ngân sách kỳ chịu tác động, kể cả khi nhập lại qua chat hoặc CSV. |
+| Dòng tiền và ngân sách | **BR-06 · Số dư nhàn rỗi 30 ngày** | **Cao.** Gợi ý chuyển có thể dùng nhầm tiền dành cho hóa đơn hoặc mục tiêu. Dữ liệu lịch sử trước ngày mở phiên có thể chưa đủ để suy ra số dư thấp nhất. | Dựng lại số dư khả dụng từ sổ cái và mốc đầu kỳ theo ngày Việt Nam. Trừ tiền đã giữ chỗ theo mục tiêu, quy định hành vi khi thiếu lịch sử và đối soát trước khi gợi ý chuyển. UI demo hiện dùng số dư ví tại thời điểm đọc. |
+| Hoạch định và phân bổ | **BR-07 · Waterfall 100% cho cả Core và optimizer** | **Rất cao.** Thứ tự dùng tiền đổi đồng thời ở lập kế hoạch, nhiều mục tiêu, phương án đánh đổi và phiếu góp. Một phương án đang khả thi có thể hụt đích khi dành các tháng đầu xây quỹ. | Chốt một lịch góp dùng chung cho roadmap, xem trước, lưu và tạo phiếu. Kiểm thử quỹ đã đủ, bỏ qua tháng đầu, giao pha lẻ, kỳ hạn ngắn và kế hoạch đã lưu. Core và optimizer hiện giữ quy tắc trích quỹ linh hoạt. |
+| Sổ cái và thực thi | **BR-09 · Ví chờ gom 3 triệu theo mục tiêu** | **Rất cao.** Thêm trạng thái tiền giữ chỗ, mở sổ và ghi nhận tiến độ. Retry hoặc ghi sổ dở dang có thể tạo hai lệnh hoặc giải phóng nhầm tiền đã dành riêng. | Chốt cách định danh khoản chờ, giới hạn mở sổ, xử lý phần chưa đủ trước ngày đích và quy tắc hủy. Kiểm thử mỗi đồng chỉ được tính một lần giữa ví khả dụng, quỹ dự phòng, ví chờ và sổ tiết kiệm. |
+| Điều khoản và xác nhận | **BR-16 · Xác nhận điều khoản Túi Thần Tài lần đầu** | **Cao.** Một lỗi tại bước xác nhận có thể cho thực thi khi thiếu bằng chứng đã đọc hoặc chặn nhầm người đã đồng ý. | Lưu bằng chứng theo phiên bản điều khoản, kiểm tra ở bước xác nhận và giữ việc trả lại biên nhận cũ khi retry một phiếu đã thực thi. |
+| Xác thực và tích hợp | **BR-15 · Sinh trắc học và OTP thật** | **Rất cao.** Mở rộng từ sandbox sang luồng đối tác có định danh, hết hạn, thay đổi thiết bị và trạng thái thực thi chưa rõ. | Ràng buộc thử thách với số tiền, đích và mã phiếu. Kiểm thử hết hạn, retry, khóa sau số lần sai và đối soát giao dịch khi phản hồi đối tác bị mất. Tổng ngày hiện phục vụ quyết định xác thực mô phỏng trong sandbox. |

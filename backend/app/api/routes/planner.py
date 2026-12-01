@@ -22,14 +22,42 @@ from app.schemas.planner import (
     SimulateTransactionRequest,
 )
 from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
-from app.services.llm_gateway import LLMGatewayError
+from app.services.auth_policy_service import (
+    AuthPolicyRequest,
+    AuthPolicyResponse,
+    evaluate_auth_policy,
+)
 from app.services.cashflow_service import CashflowService
+from app.services.emergency_fund_service import (
+    EmergencyFundAssessRequest,
+    EmergencyFundAssessResponse,
+    assess_emergency_fund,
+    save_session_ef_assessment,
+)
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import explain_plan_basis, solver_explanation
+from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.roadmap_service import (
+    RoadmapRequest,
+    RoadmapResponse,
+    build_roadmap,
+)
 from app.services.sandbox_adapter import parse_cashflow_csv
 from app.services.sandbox_service import SandboxService
+from app.services.suitability_service import (
+    SuitabilityRequest,
+    SuitabilityResponse,
+    assess_suitability,
+    get_session_suitability_cap,
+    save_session_suitability_cap,
+)
+from app.services.yield_optimizer import (
+    OptimizePlanRequest,
+    OptimizePlanResponse,
+    optimize_goal_plan,
+)
 
 router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -43,6 +71,16 @@ def analyze_cashflow(
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
     result = CashflowService(db).configure(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.delete(
+    "/sessions/{session_id}/cashflow/consent", response_model=CashflowSetupResponse
+)
+def revoke_cashflow_consent(session_id: str, db: DatabaseSession) -> CashflowSetupResponse:
+    """Revoke transaction reads while preserving the saved manual inputs."""
+    result = CashflowService(db).revoke_read_consent(session_id)
     db.commit()
     return result
 
@@ -179,10 +217,16 @@ def solve_structured_plan(
 ) -> PlanGenerateResponse:
     """Independent Core entry point; the natural-language route remains Dev B's scope."""
     cashflow = CashflowService(db).analyze(session_id)
+    suitability_cap = get_session_suitability_cap(db, session_id)
+    capped_risk = (
+        min(payload.risk_level, suitability_cap)
+        if suitability_cap is not None
+        else payload.risk_level
+    )
     simulation, contributions = PortfolioSolver().solve_with_details(
         cashflow,
         payload.goals,
-        payload.risk_level,
+        capped_risk,
         payload.skip_emergency_fund,
         payload.monthly_budget_override_vnd,
     )
@@ -202,3 +246,58 @@ def solve_structured_plan(
     return ReadyPlanResponse(
         status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()
     )
+
+
+@router.post("/suitability/assess", response_model=SuitabilityResponse)
+def assess_user_suitability(
+    payload: SuitabilityRequest, db: DatabaseSession
+) -> SuitabilityResponse:
+    """Evaluate BR-12 3-question Suitability + hard vetoes + horizon capacity cap."""
+    result = assess_suitability(payload)
+    if payload.session_id:
+        save_session_suitability_cap(db, payload.session_id, result.willingness_level)
+        db.commit()
+    return result
+
+
+@router.post("/emergency-fund/assess", response_model=EmergencyFundAssessResponse)
+def assess_ef_multiplier(
+    payload: EmergencyFundAssessRequest, db: DatabaseSession
+) -> EmergencyFundAssessResponse:
+    """Evaluate BR-05 & BR-06 CFP emergency fund multiplier and idle-wallet sweep."""
+    result = assess_emergency_fund(payload)
+    if payload.session_id:
+        save_session_ef_assessment(db, payload.session_id, result)
+        db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/plan/roadmap", response_model=RoadmapResponse)
+def generate_three_phase_roadmap(
+    session_id: str, payload: RoadmapRequest, db: DatabaseSession
+) -> RoadmapResponse:
+    """Build BR-07 & BR-11 3-phase waterfall roadmap (EF fill -> growth -> glide path)."""
+    cashflow = CashflowService(db).analyze(session_id)
+    suitability_cap = get_session_suitability_cap(db, session_id)
+    return build_roadmap(cashflow, payload, suitability_cap=suitability_cap)
+
+
+@router.post("/auth-policy/evaluate", response_model=AuthPolicyResponse)
+def evaluate_transaction_auth(
+    payload: AuthPolicyRequest, db: DatabaseSession
+) -> AuthPolicyResponse:
+    """Evaluate BR-15 NHNN TT 50/2024 & TT 77/2025 authentication tier."""
+    if payload.session_id is not None:
+        total = ExecutionService(db).daily_executed_vnd(payload.session_id)
+        payload = payload.model_copy(update={"daily_cumulative_vnd": total})
+    return evaluate_auth_policy(payload)
+
+
+@router.post("/sessions/{session_id}/plan/optimize", response_model=OptimizePlanResponse)
+def optimize_session_plan(
+    session_id: str, payload: OptimizePlanRequest, db: DatabaseSession
+) -> OptimizePlanResponse:
+    """Run verifiable LP yield optimizer & 6-metric benchmark against static policy."""
+    cashflow = CashflowService(db).analyze(session_id)
+    suitability_cap = get_session_suitability_cap(db, session_id)
+    return optimize_goal_plan(cashflow, payload, suitability_cap=suitability_cap)

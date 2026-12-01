@@ -19,6 +19,9 @@ TUITION = ("ueh.edu.vn", "hust.edu.vn", "neu.edu.vn", "rmit.edu.vn")
 # Web search receives public product terms, never the chat transcript or wallet history.
 def budget_query(title: str, user_message: str) -> tuple[str, tuple[str, ...]] | None:
     title = title.casefold()
+    # BR-19: never run web search for emergency / contingency funds.
+    if re.search(r"khẩn cấp|phòng thân|dự phòng", title):
+        return None
     if re.search(r"du lịch|đi chơi|chuyến đi|đi nhật|đi đà lạt|đi hàn", title):
         places = ("nhật", "đà lạt", "hàn quốc", "thái lan", "phú quốc", "đà nẵng", "singapore")
         place = next((p for p in places if p in title and p in user_message.casefold()), None)
@@ -217,6 +220,96 @@ async def prices_on_source_pages(client: httpx.AsyncClient, estimate: BudgetRang
         if not re.search(pattern, pages[quote.source.location]):
             return False
     return True
+
+
+_STATIC_RANGES: tuple[tuple[re.Pattern[str], int, str, int, str, str], ...] = (
+    (
+        re.compile(r"ô tô|o to|xe hơi|xe hoi|xe 4 chỗ|xe 7 chỗ|sedan|suv"),
+        450_000_000,
+        "Xe ô tô phổ thông hạng A/B mới tại Việt Nam",
+        900_000_000,
+        "Xe ô tô gia đình hạng B/C / CUV phổ thông tại Việt Nam",
+        "một chiếc ô tô phổ thông mới",
+    ),
+    (
+        re.compile(r"xe máy|xe tay ga|mua xe|\bsh\b|vision|air\s*blade|lead|exciter|winner"),
+        25_000_000,
+        "Xe máy số / tay ga phổ thông mới tại Việt Nam",
+        55_000_000,
+        "Xe tay ga tầm trung mới tại Việt Nam",
+        "một chiếc xe máy mới",
+    ),
+    (
+        re.compile(r"laptop|macbook|máy tính xách tay"),
+        15_000_000,
+        "Laptop học tập / văn phòng cấu hình phổ thông",
+        32_000_000,
+        "Laptop mỏng nhẹ / MacBook tầm trung",
+        "một laptop mới",
+    ),
+    (
+        re.compile(r"du lịch|đi chơi|chuyến đi|đi nhật|đi đà lạt|đi hàn|thái lan|phú quốc|đà nẵng|singapore"),
+        8_000_000,
+        "Chuyến du lịch trong nước / Đông Nam Á 4–5 ngày",
+        35_000_000,
+        "Tour quốc tế 6–7 ngày (Nhật Bản / Hàn Quốc)",
+        "một chuyến du lịch tham khảo",
+    ),
+    (
+        re.compile(r"ielts|tiếng anh|ngoại ngữ|chứng chỉ"),
+        12_000_000,
+        "Lộ trình ôn luyện chứng chỉ ngắn hạn (1–2 khóa)",
+        30_000_000,
+        "Khóa luyện thi IELTS toàn diện kèm lệ phí thi",
+        "khóa học & lệ phí thi tham khảo",
+    ),
+    (
+        re.compile(r"thạc sĩ|cao học|mba"),
+        60_000_000,
+        "Học phí chương trình thạc sĩ trường công lập VN (tham khảo)",
+        180_000_000,
+        "Học phí chương trình cao học / MBA mở rộng (tham khảo)",
+        "học phí toàn khóa tham khảo",
+    ),
+    (
+        re.compile(r"cưới|đám cưới|kết hôn"),
+        80_000_000,
+        "Ngân sách tổ chức lễ cưới quy mô gọn nhẹ",
+        200_000_000,
+        "Ngân sách tổ chức lễ cưới tiêu chuẩn tại đô thị",
+        "ngân sách cưới tham khảo",
+    ),
+    (
+        re.compile(r"cọc.*nhà|thuê nhà|mua nhà|trả trước.*nhà"),
+        12_000_000,
+        "Tiền cọc thuê căn hộ / phòng trọ 2 tháng kèm đồ cơ bản",
+        300_000_000,
+        "Khoản tích lũy ban đầu cho mục tiêu nhà ở",
+        "ngân sách nhà ở tham khảo",
+    ),
+)
+
+
+def static_fallback_range(title: str, checked_on: date) -> tuple[BudgetRange, str] | None:
+    """BR-19 static Min–Max fallback for common 22–30 y/o goals when web search is unavailable."""
+    lowered = title.casefold()
+    if re.search(r"khẩn cấp|phòng thân|dự phòng", lowered):
+        return None
+    for pattern, low_amt, low_desc, high_amt, high_desc, unit in _STATIC_RANGES:
+        if pattern.search(lowered):
+            source = AnswerSource(
+                title="Bảng giá tham chiếu nội bộ Piggy (minh họa khi không tra cứu trực tiếp)",
+                location="Piggy Static Reference Table",
+                checked_on=checked_on,
+            )
+            return (
+                BudgetRange(
+                    low=BudgetQuote(amount_vnd=low_amt, description=low_desc, source=source),
+                    high=BudgetQuote(amount_vnd=high_amt, description=high_desc, source=source),
+                ),
+                unit,
+            )
+    return None
 
 
 async def verified_web_range(client: httpx.AsyncClient, body: dict, query: str,
