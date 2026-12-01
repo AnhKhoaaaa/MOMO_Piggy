@@ -227,6 +227,10 @@ def test_suitability_downgrade_blocks_draft_and_first_transfer(api_client) -> No
     api_client.post(
         root + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}
     ).raise_for_status()
+    api_client.post(
+        "/api/v1/planner/suitability/assess",
+        json={"session_id": sid, "q1_loss_reaction": 4, "q2_return_volatility": 4, "q3_experience": 4},
+    ).raise_for_status()
     plan = api_client.post(
         root + "/plan/solve",
         json={
@@ -249,6 +253,100 @@ def test_suitability_downgrade_blocks_draft_and_first_transfer(api_client) -> No
     assert blocked.status_code == 409
     assert "Suitability" in blocked.json()["detail"]
     assert api_client.get(root + "/state").raise_for_status().json() == before
+
+
+def test_unassessed_session_caps_risk_for_all_live_plan_routes(api_client) -> None:
+    root = "/api/v1/planner/sessions/unassessed-risk"
+    api_client.post(
+        root + "/cashflow/analyze",
+        json={"manual_cashflow": {
+            "income_stable_vnd": 20_000_000,
+            "expense_fixed_vnd": 0,
+            "expense_var_avg_vnd": 4_000_000,
+        }},
+    ).raise_for_status()
+    assert api_client.get(root + "/suitability").raise_for_status().json() is None
+    goal = {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 300_000_000, "horizon_months": 60}
+    for route, payload in (
+        ("solve", {"goals": [goal], "preview": True}),
+        ("generate", {"raw_text": "Mua nhà 300 triệu trong 60 tháng", "preview": True}),
+        ("roadmap", {"goal": goal}),
+        ("optimize", {"goal": goal}),
+    ):
+        result = api_client.post(
+            root + "/plan/" + route, json={"risk_level": 5, **payload},
+        ).raise_for_status().json()
+        assert result["effective_risk_level"] == 5, route
+    # Assessed suitability cap is still strictly enforced across all routes.
+    api_client.post(
+        "/api/v1/planner/suitability/assess",
+        json={"session_id": "unassessed-risk", "q1_loss_reaction": 2, "q2_return_volatility": 2, "q3_experience": 1},
+    ).raise_for_status()
+    capped = api_client.post(
+        root + "/plan/solve", json={"risk_level": 5, "goals": [goal], "preview": True},
+    ).raise_for_status().json()
+    assert capped["effective_risk_level"] == 2
+
+
+def test_saved_plan_keeps_cashflow_snapshot_until_recalculated_version_is_saved(api_client) -> None:
+    root = "/api/v1/planner/sessions/cashflow-version"
+
+    def change_cashflow(income, fixed, variable):
+        api_client.post(root + "/cashflow/analyze", json={"manual_cashflow": {
+            "income_stable_vnd": income, "expense_fixed_vnd": fixed, "expense_var_avg_vnd": variable,
+        }}).raise_for_status()
+
+    change_cashflow(20_000_000, 0, 4_000_000)
+    request = {
+        "goals": [{"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 500_000_000, "horizon_months": 60}],
+        "risk_level": 2, "skip_emergency_fund": True, "monthly_budget_override_vnd": 10_000_000,
+    }
+    saved = api_client.post(root + "/plan/solve", json=request).raise_for_status().json()
+    change_cashflow(12_000_000, 5_000_000, 6_000_000)
+    request["expected_active_plan_id"] = saved["plan_id"]
+    preview = api_client.post(root + "/plan/solve", json={**request, "preview": True}).raise_for_status().json()
+    assert preview["feasibility"]["status"] == "OVER_BUDGET"
+    assert preview["cashflow_inputs"]["safe_surplus_vnd"] == 1_000_000
+    assert preview["skip_emergency_fund"] is True
+    assert preview["monthly_budget_override_vnd"] == 10_000_000
+    state = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+    assert state["version"] == 1
+    assert state["simulation"]["cashflow_inputs"] == saved["cashflow_inputs"]
+    assert state["simulation"]["cashflow_inputs"]["safe_surplus_vnd"] == 16_000_000
+    new_plan = api_client.post(root + "/plan/solve", json=request).raise_for_status().json()
+    state = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+    assert state["version"] == 2
+    assert state["plan_id"] == new_plan["plan_id"]
+    assert state["simulation"]["cashflow_inputs"] == preview["cashflow_inputs"]
+    assert state["requested_risk_level"] == 2
+    assert api_client.post(root + "/plan/solve", json=request).status_code == 409
+
+
+def test_what_if_projection_and_zero_surplus_guidance(api_client) -> None:
+    root = "/api/v1/planner/sessions/p2-what-if"
+    cash = {"income_stable_vnd": 9_000_000, "expense_fixed_vnd": 5_000_000, "expense_var_avg_vnd": 4_000_000}
+    api_client.post(root + "/cashflow/analyze", json={"manual_cashflow": cash}).raise_for_status()
+    request = {
+        "goals": [{"goal_id": "bike", "title": "Mua xe", "target_amount_vnd": 24_000_000, "horizon_months": 12}],
+        "risk_level": 2, "preview": True, "skip_emergency_fund": True,
+    }
+    empty = api_client.post(root + "/plan/solve", json=request).raise_for_status().json()
+    assert empty["allocations_by_product"] == []
+    assert empty["feasibility"]["suggested_spending_cuts"]
+    assert "tổng chi biến đổi" in empty["ai_explanation"]
+    assert empty["goal_projections"][0]["expected_completion_month"] is None
+    cash["income_stable_vnd"] = 15_000_000
+    api_client.post(root + "/cashflow/analyze", json={"manual_cashflow": cash}).raise_for_status()
+    previews = [
+        api_client.post(root + "/plan/solve", json={**request, "monthly_budget_override_vnd": budget})
+        .raise_for_status().json()
+        for budget in (1_000_000, 3_000_000)
+    ]
+    low, high = previews
+    assert low["goal_projections"][0]["expected_completion_month"] > 12
+    assert high["goal_projections"][0]["expected_completion_month"] == 12
+    assert low["projection_series"][-1]["expected_vnd"] < high["projection_series"][-1]["expected_vnd"]
+    assert api_client.get(root + "/state").raise_for_status().json()["active_plan"] is None
 
 
 def test_br05_br06_br07_unified_ef_target_and_skip_flag(api_client) -> None:

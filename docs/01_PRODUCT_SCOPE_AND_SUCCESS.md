@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Luồng trải nghiệm chính (4 bước liền mạch)
+## 1. Luồng trải nghiệm chính (5 bước liền mạch)
 
 1. **Đọc & Phân tích Dòng tiền theo thời gian thực (Cashflow Profiler trên Sandbox 2 lớp):**
    Piggy hoạt động như một lớp trợ lý AI đặt phía trên **Ví/Ngân hàng Sandbox** (`Fintech-Sandbox-API`). Người dùng chọn đồng ý cho đọc lịch sử giao dịch (hoặc từ chối để chuyển sang tự nhập tay 3 số thu/chi), chọn hồ sơ mẫu hoặc **bấm tạo một giao dịch mới ngay trên ví giả lập**. Hệ thống phân loại *Thu nhập ổn định*, *Chi phí cố định*, *Chi phí biến đổi* để tính **Tiền nhàn rỗi an toàn mỗi tháng**, chỉ rõ điểm rò rỉ chi tiêu, kèm **khảo sát khẩu vị rủi ro 3 câu nhanh** (có nút bỏ qua để gán mặc định Mức 2 - Thận trọng).
@@ -20,6 +20,8 @@
    Hiển thị biểu đồ tăng trưởng theo thời gian (gốc đóng góp vs. tiền lãi kép) và mức sụt giảm tối đa trong kịch bản thị trường xấu. Nếu mục tiêu vượt quá sức tài chính hiện tại, hệ thống tự tính ra **3 phương án điều chỉnh cụ thể** (kéo dài thêm X tháng, giảm mục tiêu xuống Y triệu, hoặc bớt Z đồng chi tiêu biến đổi).
 4. **Tương tác, Bảo toàn vốn & Thực thi Sandbox:**
    Người dùng kéo thanh trượt thử thay đổi mức góp hàng tháng để xem ngày hoàn thành dịch chuyển ra sao. Khi ưng ý, bấm **"Thực thi kỳ đầu trên Ví Sandbox"** để hệ thống trừ tiền ví giả lập và chuyển vào các giỏ đầu tư, cập nhật tiến độ ngay lập tức.
+5. **Theo dõi và điều chỉnh:**
+   Khi khoản chi phát sinh làm giảm khả năng góp, Piggy đề xuất mức góp kỳ này và so sánh từng mục tiêu với kế hoạch đang lưu. Piggy ưu tiên mục tiêu người dùng nêu, cho xem phiếu và chỉ trích tiền sau khi người dùng xác nhận. Kế hoạch dài hạn được giữ nguyên.
 
 ---
 
@@ -35,8 +37,6 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
    Khi có biến cố (như *"Tháng này lỡ tiêu lố đám cưới bạn 3 củ, chỉnh lại kế hoạch giúp mình"*), Agent tự gọi chuỗi công cụ cập nhật tiền nhàn rỗi, tính lại tỷ trọng các giỏ và tạo sẵn bản nháp lệnh phân bổ mới chờ người dùng bấm xác nhận.
 4. **Tư vấn đối chiếu ngữ cảnh cá nhân với Bản cáo bạch (`Contextual Grounded Advisory`):**
    Kết hợp cấu trúc danh mục riêng của người dùng với tài liệu thật của quỹ để giải đáp chính xác câu hỏi rủi ro (mất tối đa bao nhiêu tiền, rút trước hạn mất phí gì).
-5. **Trí nhớ đồng hành dài hạn 3 tầng (`3-Tier Agent Memory`):**
-   Thay vì nhồi toàn bộ lịch sử chat vào prompt (dễ vỡ ngữ cảnh và gây ảo giác số), Agent tách trí nhớ thành 3 tầng: (1) *Trạng thái kế hoạch có đánh số phiên bản* (`v1` gốc vs `vN` đang chạy), (2) *Mạch hội thoại gần nhất* (8–10 tin nhắn), và (3) *Trí nhớ tâm lý & ưu tiên dài hạn* để đối chiếu độ lệch tiến độ thực tế (`Drift Check`) khi đề xuất điều chỉnh kế hoạch.
 
 ---
 
@@ -57,20 +57,20 @@ Sản phẩm dùng kiến trúc **Neuro-Symbolic Agent**: AI không tự nhẩm 
 ### SHOULD HAVE — Làm từ 30/11 đến 01/12 sau khi Must Have chạy ổn
 | Mã | Tính năng | Giá trị cộng thêm khi demo | PRD v.2 |
 | :--- | :--- | :--- | :--- |
-| **S1** | **Cơ chế Bảo toàn vốn khi gần đích (Glide-path) & Nút Stress Test** | Nút bấm giả lập *"Còn 6 tháng tới ngày lấy tiền"* (tự đề xuất chuyển vốn từ Quỹ cổ phiếu về Túi Thần Tài/Tiết kiệm) và *"Thị trường giảm -20%"* (trấn an không bán tháo đáy). | US6.02, US6.04, US6.07 |
+| **S1** | **Cảnh báo mốc gần đích (Glide-path) & Mô phỏng độ nhạy (-20%)** | Nút bấm giả lập *"Còn 6 tháng tới ngày lấy tiền"* (cảnh báo mốc gần đích để người dùng cân nhắc tỷ trọng an toàn giữa nhóm quỹ và Túi Thần Tài/Tiết kiệm) và *"Thị trường giảm -20%"* (mô phỏng độ nhạy danh mục theo kịch bản giả định để người dùng tự cân nhắc, không khuyến nghị mua/bán/nắm giữ). | US6.02, US6.04, US6.07 |
 | **S2** | **Hỏi đáp RAG dựa trên Bản cáo bạch thật** | Cho phép hỏi chi tiết về phí, thanh khoản, mức lỗ lịch sử của từng quỹ trong lộ trình và trả lời có trích dẫn nguồn tài liệu. | US6.01 |
 | **S4** | **Xử lý giao dịch chuyển khoản không nội dung / không rõ người nhận (4 tầng thực tế)** | (1) Nhận diện chu kỳ ngày/số tiền & lọc chuyển khoản nội bộ giữa các TK của chính mình (tránh tính trùng); (2) Tạm giữ vào nhóm *"Chưa phân loại"* theo nguyên tắc an toàn; (3) Hỏi xác nhận 1 chạm cho 2–3 khoản lớn nhất; (4) Ghi nhớ quy tắc riêng cho các tháng sau. | US2.03, BR-04 |
-| **S5** | **Trí nhớ hành vi dài hạn & Kiểm tra độ lệch (`AgentCore Memory & Drift Check`)** | Bật **Amazon Bedrock AgentCore Memory** (hoặc `user_memory_facts` có trạng thái `superseded`) để nhớ tâm lý/ưu tiên dài hạn của user; so sánh số dư thực tế trên Sandbox với kế hoạch gốc (`progress_gap_vnd`) để đề xuất bản `version + 1` hợp lý. | US6.07, US3.04 |
 
 ### COULD HAVE — Chỉ làm nếu còn dư thời gian ngày 02/12
 * **C1:** Upload file CSV sao kê nhiều định dạng ngân hàng khác nhau ngoài mẫu 4 cột cố định *(PRD: US2.04)*.
-* **C2:** Bộ kiểm tra nhanh lời mời chào đầu tư lãi cao (quy đổi %/ngày sang %/năm để cảnh báo lừa đảo) *(PRD: US7.01, US7.03, US7.05)*.
 * **C3:** Nhập mục tiêu bằng giọng nói (tái sử dụng Gipformer ONNX STT từ `voice-pay-mvp` nếu còn dư thời gian và RAM trên EC2).
 
 ### WON'T HAVE — Cấm đụng vào trong phạm vi dự án này
 * **W1:** Dự báo giá cổ phiếu lên/xuống hàng ngày để khuyên bán cắt lỗ sớm (bất khả thi về kỹ thuật, sai nguyên tắc tích lũy dài hạn và rủi ro pháp lý).
 * **W2:** Kết nối API ngân hàng thật hoặc chuyển tiền thật.
 * **W3:** Màn hình quản trị nội bộ cho Vận hành / Pháp chế / CSKH (A8 trong PRD cũ).
+* **W4:** Ghi nhớ tâm lý dài hạn bằng AgentCore Memory. Piggy lưu kế hoạch theo phiên bản, hội thoại gần đây và ưu tiên người dùng xác nhận trong phiên hiện tại.
+* **W5:** Kiểm tra tin hoặc lời mời đầu tư lừa đảo (US7.01, US7.03, US7.05).
 
 ---
 

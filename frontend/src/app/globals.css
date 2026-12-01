@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens Piggy — nguồn: Brand guideline (board 03 · Màu sắc, 04 · Typography).
+ * Dùng qua class Tailwind: bg-ink, text-muted, bg-pink-50, text-visor-700, rounded-card…
+ */
+@theme {
+  --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+
+  /* Nền & chữ */
+  --color-ink: #1b153c;          /* Midnight — chữ chính, nút chính */
+  --color-muted: #5b5675;        /* chữ phụ */
+  --color-line: #e6e3ef;         /* viền, kẻ */
+  --color-canvas: #f3f1fd;       /* nền màn */
+
+  /* Hồng Piggy */
+  --color-pink-25: #fff3f8;
+  --color-pink-50: #ffe9f2;
+  --color-pink-200: #ffc2da;
+  --color-pink-400: #fe7fb4;
+  --color-pink-600: #d54e82;
+  --color-pink-700: #b03a6a;
+
+  /* Tím Visor */
+  --color-visor-50: #f3f1fd;
+  --color-visor-200: #cfc8f7;
+  --color-visor-400: #8b7fe8;
+  --color-visor-700: #4b3fa8;
+  --color-visor-900: #1b153c;
+
+  /* Vàng Xu */
+  --color-gold-50: #fff8d6;
+  --color-gold-200: #ffea80;
+  --color-gold-400: #ffd700;
+  --color-gold-600: #e0a800;
+  --color-gold-800: #7a5600;
+
+  /* Trạng thái */
+  --color-success-50: #e6f9f2;
+  --color-success-500: #23b88e;
+  --color-success-700: #0e7a5c;
+  --color-warn-50: #fff6d6;
+  --color-warn-700: #8a5a00;
+  --color-warn-900: #3a2e00;
+  --color-danger-50: #fdecee;
+  --color-danger-300: #e8a3ac;
+  --color-danger-700: #b42335;
+  --color-info-50: #e3eeff;
+  --color-info-700: #1f4fa8;
+
+  /* App chủ (wireframe xám, không thuộc Piggy) */
+  --color-host-bg: #f4f4f6;
+  --color-host-block: #e3e3e8;
+  --color-host-dot: #dcdce2;
+  --color-host-ink: #2e2e33;
+  --color-host-muted: #5e5e66;
+  --color-host-faint: #9c9ca6;
+
+  /* Bo góc: 12 nút nhỏ · 14 ô nhập · 18 thẻ · 22 thẻ nổi bật · 28 tấm trượt */
+  --radius-btn: 12px;
+  --radius-field: 14px;
+  --radius-card: 18px;
+  --radius-hero: 22px;
+  --radius-sheet: 28px;
+
+  --shadow-float: 0 10px 24px rgb(213 78 130 / 0.45);
+  --shadow-bubble: 0 12px 28px rgb(27 21 60 / 0.16);
+
+  --animate-spin-slow: spin 1.1s linear infinite;
+  --animate-bob: bob 2.4s ease-in-out infinite;
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+:root {
+  /* Độ rộng cột app trên desktop */
+  --app-w: 430px;
+}
+
+html, body { background: var(--color-canvas); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.tnum { font-variant-numeric: tabular-nums; }
+input::placeholder { color: var(--color-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

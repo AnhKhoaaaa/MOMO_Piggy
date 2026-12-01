@@ -92,25 +92,28 @@ async def test_bedrock_error_falls_back_with_the_same_schema(error_code: str) ->
     assert gateway._gemini.call_args.args == gateway._bedrock.call_args.args
 
 
-async def test_bedrock_timeout_starts_gemini() -> None:
+@pytest.mark.parametrize("provider", ["openai", "bedrock"])
+async def test_primary_timeout_starts_gemini(provider) -> None:
     gateway = make_gateway(
+        llm_provider=provider,
         gemini_api_key="test-key",
         llm_bedrock_timeout_seconds=0.02,
+        llm_openai_timeout_seconds=0.02,
         llm_request_timeout_seconds=1,
     )
-    bedrock_cancelled = asyncio.Event()
+    primary_cancelled = asyncio.Event()
 
-    async def slow_bedrock(*args):
+    async def slow_primary(*args):
         try:
             await asyncio.Event().wait()
         finally:
-            bedrock_cancelled.set()
+            primary_cancelled.set()
 
-    gateway._bedrock = slow_bedrock
+    setattr(gateway, f"_{provider}", slow_primary)
     gateway._gemini = AsyncMock(return_value=VALID_JSON)
 
     assert (await generate(gateway)).intent == "CREATE_PLAN"
-    assert bedrock_cancelled.is_set()
+    assert primary_cancelled.is_set()
     gateway._gemini.assert_awaited_once()
 
 
@@ -305,7 +308,7 @@ async def test_gemini_transient_error_retries_once_with_same_schema(monkeypatch)
     assert json.loads(calls[0].content) == json.loads(calls[1].content)
 
 
-async def test_openai_responses_uses_strict_schema_and_never_falls_back(monkeypatch):
+async def test_openai_responses_uses_strict_schema_and_stays_primary_on_success(monkeypatch):
     gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
     gateway._gemini = AsyncMock()
     gateway._bedrock = AsyncMock()
@@ -359,9 +362,19 @@ async def test_openai_normalizes_auth_errors_and_unusable_output(monkeypatch, st
         **kwargs,
     ))
     with pytest.raises(LLMGatewayError, match=f"openai: {reason}") as error:
-        await generate(gateway)
+        await generate(gateway, allow_fallback=False)
     assert "confidential" not in str(error.value)
     gateway._gemini.assert_not_awaited()
+
+
+async def test_openai_without_credentials_uses_configured_gemini() -> None:
+    gateway = make_gateway(llm_provider="openai", openai_api_key=None, gemini_api_key="test-key")
+    gateway._bedrock = AsyncMock()
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+
+    assert (await generate(gateway)).intent == "CREATE_PLAN"
+    gateway._gemini.assert_awaited_once()
+    gateway._bedrock.assert_not_awaited()
 
 
 async def test_bedrock_does_not_use_gemini_without_explicit_opt_in():

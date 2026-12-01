@@ -33,10 +33,23 @@ def gateway() -> AsyncMock:
     ("2 lít nước và 5 lốp xe", "2 lít nước và 5 lốp xe"),
     ("hai chục người làm 2 ca sáng", "hai chục người làm 2 ca sáng"),
     ("mục tiêu năm 2027, số 0912456789", "mục tiêu năm 2027, số 0912456789"),
+    ("mua xe 50tr vào tháng 3 năm sau", "mua xe 50000000 VND vào tháng 3 năm sau"),
     ("1.2.3 triệu", "1.2.3 triệu"),
 ])
 def test_financial_normalization(text: str, expected: str) -> None:
     assert normalize_vi_financial_text(text) == expected
+
+
+@pytest.mark.parametrize("deadline", ["tháng 3 năm sau", "tháng Ba năm sau", "tháng Ba, năm sau"])
+async def test_march_next_year_disambiguates_calendar_month(gateway, deadline):
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN", goals=[{"title": "Mua xe", "target_amount_vnd": 50_000_000, "horizon_months": 36}],
+    )
+    result = await GoalNLPService(gateway, rule_extraction=False).analyze(
+        PlanGenerateRequest(raw_text=f"thêm một mục tiêu mua xe 50tr vào {deadline}"),
+        reference_date=date(2026, 12, 1),
+    )
+    assert result.goals[0].horizon_months == 3
 
 
 async def test_goal_extraction_uses_the_shared_model_and_normalized_input(gateway: AsyncMock) -> None:
@@ -55,6 +68,7 @@ async def test_goal_extraction_uses_the_shared_model_and_normalized_input(gatewa
     assert json.loads(kwargs["prompt"]) == {
         "reference_date": "2026-11-26",
         "user_message": "Để dành 45000000 VND mua xe máy trong 12 tháng",
+        "raw_user_message": request.raw_text,
         "context": None,
     }
 
@@ -74,6 +88,48 @@ async def test_missing_horizon_returns_a_question_and_choices(gateway: AsyncMock
     assert result.quick_options == ["12 tháng", "24 tháng", "36 tháng"]
     assert result.original_request == request
     assert result.extraction.goals[0].target_amount_vnd == 100000000
+
+
+async def test_japan_budget_followup_looks_up_an_example_without_losing_other_goal(gateway):
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN",
+        goals=[
+            {"title": "Đi Nhật", "horizon_months": 12},
+            {"title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+        ],
+    )
+    gateway.search_budget_range.return_value = None
+    service = GoalNLPService(gateway)
+    first = await service.analyze(PlanGenerateRequest(
+        raw_text="Mình muốn đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.",
+    ), reference_date=date(2026, 12, 1))
+    assert "Gợi ý ngân sách" in first.quick_options
+    result = await service.analyze(PlanGenerateRequest(
+        raw_text="hãy đề xuất số tiền", clarification_id=first.clarification_id,
+    ), context={"pending_clarification": first.model_dump(mode="json")})
+    gateway.search_budget_range.assert_awaited_once()
+    assert "7 ngày" in gateway.search_budget_range.call_args.args[0]
+    assert "tour Nhật 7 ngày, một khách" in result.clarification_question
+    assert result.budget_range.low.amount_vnd == 32_000_000
+    assert result.budget_range.high.amount_vnd == 38_000_000
+    assert result.extraction.goals[1].target_amount_vnd == 400_000_000
+
+
+@pytest.mark.parametrize(("month", "expected"), [(1, 23), (11, 13), (12, 12)])
+async def test_next_year_end_uses_calendar_and_only_changes_the_matching_goal(gateway, month, expected):
+    gateway.generate_structured.return_value = GoalExtractionResult(
+        intent="CREATE_PLAN",
+        goals=[
+            {"title": "Đi Nhật", "target_amount_vnd": 50_000_000, "horizon_months": 24},
+            {"title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+        ],
+    )
+    request = PlanGenerateRequest(
+        raw_text="Mình muốn có 50 triệu đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.",
+    )
+    result = await GoalNLPService(gateway).analyze(request, reference_date=date(2026, month, 1))
+    assert [goal.horizon_months for goal in result.goals] == [expected, 60]
+    assert f"đi Nhật trong {expected} tháng" in json.loads(gateway.generate_structured.call_args.kwargs["prompt"])["user_message"]
 
 
 @pytest.mark.parametrize("model_marks_estimate", [True, False])
@@ -267,10 +323,10 @@ async def test_tuition_estimate_requires_confirmation_and_preserves_horizon(gate
     assert isinstance(result, PendingClarification)
     assert result.extraction.goals[0].horizon_months == 24
     assert result.extraction.goals[0].target_amount_vnd is None
-    assert result.quick_options == ["Nhập số tiền"]
+    assert result.quick_options == ["60.000.000 VND", "180.000.000 VND", "Nhập số tiền khác"]
     assert result.clarification_question.count("?") == 1
-    assert "chưa tra được hai mức giá" in result.clarification_question
-    assert result.budget_range is None
+    assert "bảng giá tham khảo nội bộ" in result.clarification_question
+    assert result.budget_range.low.source.location == "Piggy Static Reference Table"
 
 
 async def test_confirmed_estimate_is_not_asked_again(gateway: AsyncMock) -> None:

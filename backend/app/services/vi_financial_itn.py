@@ -15,7 +15,7 @@ _DIGITS = {
 }
 _MULTIPLIERS = {
     "tỷ": 1_000_000_000, "tỉ": 1_000_000_000,
-    "triệu": 1_000_000, "tr": 1_000_000, "củ": 1_000_000, "chai": 1_000_000,
+    "triệu": 1_000_000, "tr": 1_000_000, "củ": 1_000_000, "cu": 1_000_000, "chai": 1_000_000,
     "lít": 100_000, "lốp": 100_000, "chục": 10_000,
     "nghìn": 1_000, "ngàn": 1_000, "k": 1_000, "cành": 1_000, "ca": 1_000,
     "đồng": 1, "vnd": 1, "vnđ": 1, "đ": 1, "₫": 1,
@@ -36,6 +36,7 @@ _MONEY = re.compile(
 )
 _LITERAL_ITEMS = {
     "củ": {"cải", "khoai", "hành", "tỏi", "gừng", "sắn"},
+    "cu": {"cai", "khoai", "hanh", "toi", "gung", "san"},
     "chai": {"nước", "bia", "rượu", "sữa"},
     "lít": {"nước", "xăng", "dầu", "sữa", "bia"},
     "lốp": {"xe", "ô"},
@@ -92,6 +93,8 @@ def _money_amount(match: re.Match[str]) -> str:
 
 
 def _months(match: re.Match[str]) -> str:
+    if re.search(r"\btháng\s+$", match.string[:match.start()], re.IGNORECASE):
+        return match[0]
     years = _parse_number(match["years"])
     if years >= 100:
         return match[0]
@@ -106,5 +109,61 @@ def _months(match: re.Match[str]) -> str:
 def normalize_vi_financial_text(text: str) -> str:
     """Rewrite explicit amounts and year durations, leaving ambiguous amounts as written."""
     text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"(?<=\d)\s+thang\b", " tháng", text, flags=re.IGNORECASE)
     text = _HALF_YEAR.sub("6 tháng", _YEARS.sub(_months, text))
     return _MONEY.sub(_money_amount, text)
+
+
+def bind_normalized_quote(quote: str, raw_text: str) -> str | None:
+    """Recover a real source span after our exact unit normalization, never fuzzy text.
+
+    Every replacement character carries its original span. Matching only the tail
+    of 12 triệu cannot produce proof for 2 triệu: the recovered whole numeric
+    span must normalize back to the complete requested quote.
+    """
+    if not quote or unicodedata.normalize("NFC", raw_text) != raw_text:
+        return None
+    text = raw_text
+    spans = [(i, i + 1) for i in range(len(text))]
+
+    def apply(pattern, replacement):
+        nonlocal text, spans
+        parts, mapped, cursor = [], [], 0
+        for match in pattern.finditer(text):
+            parts.append(text[cursor:match.start()])
+            mapped.extend(spans[cursor:match.start()])
+            value = replacement(match) if callable(replacement) else replacement
+            parts.append(value)
+            if value == match.group():
+                mapped.extend(spans[match.start():match.end()])
+            else:
+                covered = spans[match.start():match.end()]
+                mapped.extend([(covered[0][0], covered[-1][1])] * len(value))
+            cursor = match.end()
+        parts.append(text[cursor:])
+        mapped.extend(spans[cursor:])
+        text, spans = "".join(parts), mapped
+
+    apply(re.compile(r"(?<=\d)\s+thang\b", re.IGNORECASE), " tháng")
+    apply(_YEARS, _months)
+    apply(_HALF_YEAR, "6 tháng")
+    apply(_MONEY, _money_amount)
+    normalized = normalize_vi_financial_text(quote).strip()
+    if len(normalized) >= 2 and (normalized[0], normalized[-1]) in (("“", "”"), ('"', '"'), ("'", "'")):
+        normalized = normalized[1:-1]
+    # Lowercasing Vietnamese/ASCII is length-preserving. Other case expansions
+    # are not accepted because their offsets would require another source map.
+    if not normalized or len(text.lower()) != len(text):
+        return None
+    cursor = 0
+    while (start := text.lower().find(normalized.lower(), cursor)) >= 0:
+        end = start + len(normalized)
+        cursor = start + 1
+        if normalized[0].isdigit() and start and text[start - 1] in "0123456789.,+-":
+            continue
+        if normalized[-1].isdigit() and end < len(text) and text[end] in "0123456789.,":
+            continue
+        candidate = raw_text[spans[start][0]:spans[end - 1][1]]
+        if normalize_vi_financial_text(candidate).lower() == normalized.lower():
+            return candidate
+    return None

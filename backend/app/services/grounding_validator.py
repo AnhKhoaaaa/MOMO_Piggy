@@ -4,7 +4,15 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CutLeaksOption, SimulationResult
+from app.schemas.planner import (
+    CashflowAnalyzeResponse,
+    CashflowCategory,
+    CutLeaksOption,
+    SimulationResult,
+    SolverGoal,
+    TradeoffExplanationItem,
+    TradeoffOption,
+)
 from app.services.policy_loader import PlannerPolicy, load_policy
 
 
@@ -58,13 +66,23 @@ def explain_plan_basis(
             f"chi cố định {format_vnd(cashflow.expense_fixed_vnd)}",
             f"{variable_label} {format_vnd(basis.variable_expenses_vnd)}",
         ]
-        if basis.additional_expenses_vnd:
-            cashflow_parts.append(f"chi phát sinh tính thêm {format_vnd(basis.additional_expenses_vnd)}")
         section = (
             f"Nguồn thu chi là {source}. Phép tính dùng " + ", ".join(cashflow_parts) + ". "
             f"Sau khi trừ các khoản chi và làm tròn xuống theo bước {format_vnd(basis.rounding_unit_vnd)}, "
             f"khoản dư an toàn là {format_vnd(cashflow.safe_surplus_vnd)}/tháng."
         )
+        if basis.additional_expenses_vnd and cashflow.period_budget_vnd is not None:
+            section += (
+                f" Chi một lần trong kỳ là {format_vnd(basis.additional_expenses_vnd)}. "
+                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
+            )
+        if cashflow.manual_period_spending_vnd and cashflow.period_budget_vnd is not None:
+            section += (
+                f" Chi khác đã ghi trên ví mô phỏng trong kỳ là {format_vnd(cashflow.manual_period_spending_vnd)}. "
+                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
+            )
+        if basis.shock_note:
+            section += f" {basis.shock_note}"
         if simulation.safe_surplus_vnd != cashflow.safe_surplus_vnd:
             section += (
                 f" Trong bản xem thử, khoản dư an toàn được điều chỉnh thành "
@@ -86,7 +104,21 @@ def explain_plan_basis(
     # Manual input provides only a combined variable expense, with no category history.
     leaks = {leak.category: leak for leak in cashflow.leaks} if cashflow._basis and cashflow._basis.history_months else {}
     cut = next((option for option in simulation.feasibility.options if isinstance(option, CutLeaksOption)), None)
-    if cut and all(item.category in leaks and item.category in categories for item in cut.cuts):
+    if simulation.feasibility.status == "NO_SURPLUS" and cashflow.safe_surplus_vnd == 0:
+        suggestions = simulation.feasibility.suggested_spending_cuts
+        if suggestions:
+            amounts = [
+                f"{format_vnd(item.amount_vnd)}/tháng ở "
+                + (categories.get(item.category, "chi biến đổi") if leaks else "tổng chi biến đổi")
+                for item in suggestions
+            ]
+            sections.append(
+                "Hãy rà soát chi biến đổi trước khi lập mức góp. Có thể xem xét giảm "
+                + ", ".join(amounts) + " và tính lại khoản dư."
+            )
+        else:
+            sections.append("Hãy rà soát các khoản chi biến đổi có thể giảm rồi tính lại khoản dư.")
+    elif cut and all(item.category in leaks and item.category in categories for item in cut.cuts):
         parts = [
             f"nhóm {categories[item.category]} trung bình {format_vnd(leaks[item.category].monthly_avg_vnd)}/tháng"
             for item in cut.cuts
@@ -182,3 +214,264 @@ def ground_explanation(
     if remainder.strip():
         return GroundingResult(fallback, True)
     return GroundingResult(candidate, False)
+
+
+def _select_diverse_tradeoffs(
+    options: list[TradeoffOption], goals: list[SolverGoal], limit: int = 3,
+) -> list[tuple[int, TradeoffOption]]:
+    horizons = {g.goal_id: g.horizon_months for g in goals}
+    targets = {g.goal_id: g.target_amount_vnd for g in goals}
+    indexed = list(enumerate(options))
+    picked: list[tuple[int, TradeoffOption]] = []
+    used_indices: set[int] = set()
+
+    def pick(match_type: str, key_fn=None) -> None:
+        if len(picked) >= limit:
+            return
+        candidates = [(i, o) for i, o in indexed if i not in used_indices and o.type == match_type]
+        if not candidates:
+            return
+        if key_fn is not None:
+            candidates.sort(key=key_fn)
+        idx, opt = candidates[0]
+        picked.append((idx, opt))
+        used_indices.add(idx)
+
+    pick("CUT_LEAKS")
+    pick("EXTEND_HORIZON", key_fn=lambda item: (-horizons.get(item[1].goal_id, 0), item[0]))
+    pick("ADJUST_GOALS")
+    pick("PRIORITIZE_GOAL", key_fn=lambda item: (horizons.get(item[1].goal_id, 9999), item[0]))
+    pick("REDUCE_TARGET", key_fn=lambda item: (-targets.get(item[1].goal_id, 0), item[0]))
+
+    for idx, opt in indexed:
+        if len(picked) >= limit:
+            break
+        if idx not in used_indices:
+            picked.append((idx, opt))
+            used_indices.add(idx)
+    return picked
+
+
+def deterministic_tradeoff_explanations(
+    simulation: SimulationResult, goals: list[SolverGoal],
+) -> list[TradeoffExplanationItem]:
+    """Build deterministic 3-option pros/cons explanations strictly from Solver outputs."""
+    options = simulation.feasibility.options
+    if simulation.feasibility.status != "OVER_BUDGET" or not options:
+        return []
+    titles = {g.goal_id: g.title for g in goals}
+    horizons = {g.goal_id: g.horizon_months for g in goals}
+    selected = _select_diverse_tradeoffs(options, goals, limit=3)
+    items: list[TradeoffExplanationItem] = []
+
+    for opt_idx, opt in selected:
+        if opt.type == "CUT_LEAKS":
+            items.append(TradeoffExplanationItem(
+                option_index=opt_idx,
+                option_type=opt.type,
+                title="Tối ưu chi tiêu linh hoạt",
+                summary=(
+                    f"Giảm chi {format_vnd(opt.cut_vnd)}/tháng từ các khoản rò rỉ để nâng "
+                    f"ngân sách góp lên {format_vnd(opt.monthly_vnd)}/tháng."
+                ),
+                pros=[
+                    "Giữ nguyên 100% số tiền đích và thời hạn của các mục tiêu.",
+                    f"Bù đủ phần thiếu {format_vnd(simulation.feasibility.gap_vnd)}/tháng mà không giảm quy mô kế hoạch.",
+                ],
+                cons=[
+                    "Cần kỷ luật cắt giảm chi tiêu biến đổi đều đặn mỗi tháng.",
+                    "Khoản chi sinh hoạt thoải mái sẽ thu hẹp hơn trước.",
+                ],
+            ))
+        elif opt.type == "EXTEND_HORIZON":
+            g_title = titles.get(opt.goal_id, "mục tiêu")
+            old_m = horizons.get(opt.goal_id)
+            old_part = f" từ {old_m} tháng" if old_m else ""
+            items.append(TradeoffExplanationItem(
+                option_index=opt_idx,
+                option_type=opt.type,
+                title=f"Giãn kỳ hạn {g_title}",
+                summary=(
+                    f"Kéo dài mục tiêu {g_title}{old_part} lên {opt.new_horizon_months} tháng "
+                    f"(góp {format_vnd(opt.monthly_vnd)}/tháng)."
+                ),
+                pros=[
+                    "Giữ nguyên số tiền mục tiêu và không tạo áp lực cắt chi mạnh.",
+                    "Các mục tiêu còn lại vẫn giữ đúng thời hạn dự kiến.",
+                ],
+                cons=[
+                    f"Thời điểm hoàn thành mục tiêu {g_title} lùi muộn hơn ban đầu.",
+                    "Tổng thời gian đóng góp kéo dài hơn.",
+                ],
+            ))
+        elif opt.type == "PRIORITIZE_GOAL":
+            g_title = titles.get(opt.goal_id, "mục tiêu")
+            items.append(TradeoffExplanationItem(
+                option_index=opt_idx,
+                option_type=opt.type,
+                title=f"Ưu tiên mục tiêu {g_title}",
+                summary=(
+                    f"Dồn mức góp {format_vnd(opt.monthly_vnd)}/tháng cho {g_title}; "
+                    "mục tiêu còn lại nhận phần ngân sách dư còn lại."
+                ),
+                pros=[
+                    f"Bảo vệ tiến độ cho mục tiêu ưu tiên {g_title} với ngân sách hiện tại.",
+                    "Không cần điều chỉnh giảm số tiền đích hay ép cắt chi ngay.",
+                ],
+                cons=[
+                    "Mục tiêu xếp sau sẽ góp ít hơn và về đích chậm hơn dự kiến.",
+                    "Tổng ngân sách hiện tại vẫn chưa đủ hoàn thành song song cả hai đúng hạn.",
+                ],
+            ))
+        elif opt.type == "ADJUST_GOALS":
+            parts = []
+            for change in opt.adjustments:
+                c_title = titles.get(change.goal_id, "mục tiêu")
+                if change.type == "EXTEND_HORIZON":
+                    parts.append(f"giãn {c_title} lên {change.new_horizon_months} tháng")
+                else:
+                    parts.append(f"điều chỉnh {c_title} còn {format_vnd(change.new_target_vnd)}")
+            items.append(TradeoffExplanationItem(
+                option_index=opt_idx,
+                option_type=opt.type,
+                title="Cân bằng lại các mục tiêu",
+                summary=(
+                    f"Điều chỉnh đồng thời ({', '.join(parts)}) để tổng góp "
+                    f"{format_vnd(opt.monthly_vnd)}/tháng vừa khít ngân sách."
+                ),
+                pros=[
+                    "Giữ được tất cả mục tiêu cùng chạy song song trong khả năng tài chính.",
+                    "Kế hoạch khả thi ngay với khoản dư hiện có.",
+                ],
+                cons=[
+                    "Thời hạn hoặc quy mô của các mục tiêu phải nới nhẹ so với dự kiến đầu.",
+                    "Cần cập nhật lại nếu thu nhập hoặc tiền nhàn rỗi thay đổi.",
+                ],
+            ))
+        elif opt.type == "REDUCE_TARGET":
+            g_title = titles.get(opt.goal_id, "mục tiêu")
+            items.append(TradeoffExplanationItem(
+                option_index=opt_idx,
+                option_type=opt.type,
+                title=f"Giảm ngân sách {g_title}",
+                summary=(
+                    f"Điều chỉnh ngân sách mục tiêu {g_title} còn {format_vnd(opt.new_target_vnd)} "
+                    f"(góp {format_vnd(opt.monthly_vnd)}/tháng) để giữ đúng thời hạn."
+                ),
+                pros=[
+                    "Giữ đúng mốc thời gian hoàn thành như kế hoạch ban đầu.",
+                    "Cân đối được ngay trong ngân sách tháng hiện tại.",
+                ],
+                cons=[
+                    f"Quy mô mục tiêu {g_title} thấp hơn con số kỳ vọng ban đầu.",
+                    "Cần bổ sung vốn ngoài kế hoạch nếu muốn giữ mức cũ.",
+                ],
+            ))
+    return items
+
+
+def format_tradeoff_summary(items: list[TradeoffExplanationItem]) -> str:
+    if not items:
+        return ""
+    lines = ["Các phương án đánh đổi theo dữ liệu Solver:"]
+    for idx, item in enumerate(items, start=1):
+        lines.append(
+            f"{idx}. {item.title}: {item.summary} "
+            f"Ưu điểm: {' '.join(item.pros)} Nhược điểm: {' '.join(item.cons)}"
+        )
+    return "\n".join(lines)
+
+
+def allowed_simulation_numbers(
+    simulation: SimulationResult, goals: list[SolverGoal],
+) -> set[int]:
+    allowed = {
+        0, 1, 2, 3, 5, 100,
+        simulation.effective_risk_level,
+        simulation.total_monthly_required_vnd,
+        simulation.safe_surplus_vnd,
+        simulation.budget_vnd,
+        simulation.planned_monthly_vnd,
+        simulation.feasibility.gap_vnd,
+    }
+    if simulation.monthly_budget_override_vnd is not None:
+        allowed.add(simulation.monthly_budget_override_vnd)
+    for goal in goals:
+        allowed.update((goal.target_amount_vnd, goal.horizon_months, goal.existing_savings_vnd))
+    for item in simulation.allocations_by_product:
+        allowed.add(item.monthly_vnd)
+    for item in simulation.goal_allocations:
+        allowed.update((item.required_monthly_vnd, item.planned_monthly_vnd))
+        if item.expected_completion_month is not None:
+            allowed.add(item.expected_completion_month)
+        for bucket in item.buckets:
+            allowed.add(bucket.monthly_vnd)
+    for item in simulation.goal_projections:
+        allowed.update((item.target_amount_vnd, item.horizon_months))
+        if item.expected_completion_month is not None:
+            allowed.add(item.expected_completion_month)
+    for opt in simulation.feasibility.options:
+        allowed.add(opt.monthly_vnd)
+        if opt.type == "CUT_LEAKS":
+            allowed.add(opt.cut_vnd)
+            for cut in opt.cuts:
+                allowed.add(cut.amount_vnd)
+        elif opt.type == "EXTEND_HORIZON":
+            allowed.add(opt.new_horizon_months)
+        elif opt.type == "REDUCE_TARGET":
+            allowed.add(opt.new_target_vnd)
+        elif opt.type == "ADJUST_GOALS":
+            for change in opt.adjustments:
+                allowed.add(change.monthly_vnd)
+                if change.type == "EXTEND_HORIZON":
+                    allowed.add(change.new_horizon_months)
+                else:
+                    allowed.add(change.new_target_vnd)
+    if simulation.cashflow_inputs is not None:
+        cf = simulation.cashflow_inputs
+        allowed.update((
+            cf.income_stable_vnd, cf.expense_fixed_vnd, cf.expense_var_avg_vnd,
+            cf.safe_surplus_vnd, cf.emergency_fund.current_vnd, cf.emergency_fund.target_vnd,
+        ))
+        for leak in cf.leaks:
+            allowed.update((leak.monthly_avg_vnd, leak.suggested_cut_vnd))
+    return allowed
+
+
+_NUMBER_TOKEN = re.compile(
+    r"(?<!\w)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(%|triệu|tr|tỷ|nghìn|ngàn|k)?\b",
+    re.IGNORECASE,
+)
+
+
+def verify_numeric_tokens(
+    text: str, allowed_numbers: set[int], allowed_percents: set[str] | None = None,
+) -> bool:
+    """Reject natural-language narratives containing numbers absent from Solver outputs."""
+    if not text or not text.strip():
+        return False
+    percents = allowed_percents or set()
+    for match in _NUMBER_TOKEN.finditer(text):
+        whole_raw, frac_raw, unit_raw = match.group(1), match.group(2), (match.group(3) or "").casefold()
+        whole_clean = whole_raw.replace(".", "")
+        if not whole_clean.isdigit():
+            return False
+        if unit_raw == "%":
+            token = f"{whole_clean},{frac_raw}%" if frac_raw else f"{whole_clean}%"
+            if token not in percents and int(whole_clean) not in allowed_numbers:
+                return False
+            continue
+        if frac_raw is not None:
+            val_dec = Decimal(f"{whole_clean}.{frac_raw}")
+            multiplier = {"triệu": 1_000_000, "tr": 1_000_000, "tỷ": 1_000_000_000, "nghìn": 1_000, "ngàn": 1_000, "k": 1_000}.get(unit_raw)
+            if multiplier is None:
+                return False
+            scaled = int(val_dec * multiplier)
+            if scaled not in allowed_numbers:
+                return False
+            continue
+        value = int(whole_clean)
+        multiplier = {"triệu": 1_000_000, "tr": 1_000_000, "tỷ": 1_000_000_000, "nghìn": 1_000, "ngàn": 1_000, "k": 1_000}.get(unit_raw, 1)
+        if value * multiplier not in allowed_numbers:
+            return False
+    return True

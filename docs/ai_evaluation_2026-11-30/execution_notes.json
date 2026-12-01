@@ -1,0 +1,9 @@
+{
+  "assistant_baseline": "9a04c0d",
+  "assistant_runs": "Golden 15 prompts, holdout 20 cases/21 turns, new diagnostic 42 cases/67 turns; each once.",
+  "judge_recovery": "The initial auxiliary-review configuration returned two LLMGatewayError results without usable reviews. Review resumed from stored conversations with timeout45s/max_output2600; assistant conversations were not rerun.",
+  "judge_validation": "Exact substring and per-low-dimension evidence checks only. No fuzzy quote repair. Invalid reviews excluded, no human-comprehension pass rate inferred.",
+  "state": "All assistant evaluation cases used isolated SQLite. UI provenance check used a fresh synthetic session in the existing local preview and did not execute a transaction.",
+  "product_changes": "No application prompts, routing, models or financial services changed during this evaluation.",
+  "independent_review": "A separate agent inspected raw conversations, sources and direct Core results. No actual user panel or independent-provider judge was used."
+}

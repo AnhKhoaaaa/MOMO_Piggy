@@ -142,9 +142,13 @@ function resetSessionState(noteText) {
 function addGoal(values = {}) { const node = document.createElement('div'); node.className = 'goal'; node.dataset.id = values.goal_id || crypto.randomUUID(); const names = [['title', 'Mục tiêu', 'text', values.title || 'Mục tiêu mới'], ['target', 'Số tiền cần có (VND)', 'number', values.target_amount_vnd ?? 20000000], ['months', 'Kỳ hạn (tháng)', 'number', values.horizon_months ?? 12], ['savings', 'Vốn đã dành riêng (VND)', 'number', values.existing_savings_vnd ?? 0]]; for (const [name, label, type, value] of names) { const l = document.createElement('label'), input = document.createElement('input'); input.id = node.dataset.id + '-' + name; l.htmlFor = input.id; l.textContent = label; input.dataset.field = name; input.type = type; input.value = value; if (type === 'number') { input.min = '0'; input.step = '1'; } node.append(l, input); } const remove = document.createElement('button'); remove.textContent = 'Xóa mục tiêu'; remove.className = 'secondary'; remove.onclick = () => node.remove(); node.append(remove); $('goals').append(node); }
 function goals() { return [...$('goals').children].map(node => { const read = name => node.querySelector('[data-field="' + name + '"]').value; const ints = ['target', 'months', 'savings'].map(name => Number(read(name))); if (ints.some(n => !Number.isSafeInteger(n) || n < 0) || ints[0] === 0 || ints[1] === 0) throw Error('Mục tiêu cần số tiền và kỳ hạn nguyên dương.'); return { goal_id: node.dataset.id, title: read('title'), target_amount_vnd: ints[0], horizon_months: ints[1], existing_savings_vnd: ints[2], priority: 'MEDIUM', goal_type: 'GENERAL' }; }); }
 function formatTradeoff(o) {
+  const title = id => [...$('goals').children].find(node => node.dataset.id === id)?.querySelector('[data-field="title"]')?.value ?? id;
   if (o.type === 'EXTEND_HORIZON') return 'Kéo dài thời gian lên ' + o.new_horizon_months + ' tháng (góp ' + money(o.monthly_vnd) + '/tháng)';
   if (o.type === 'REDUCE_TARGET') return 'Điều chỉnh mục tiêu về ' + money(o.new_target_vnd) + ' (góp ' + money(o.monthly_vnd) + '/tháng)';
   if (o.type === 'CUT_LEAKS') return 'Giảm chi tiêu không cần thiết ' + money(o.cut_vnd) + '/tháng';
+  if (o.type === 'PRIORITIZE_GOAL') return 'Ưu tiên ' + title(o.goal_id) + ' (góp ' + money(o.monthly_vnd) + '/tháng)';
+  if (o.type === 'ADJUST_GOALS') return 'Điều chỉnh các mục tiêu cùng lúc: ' + o.adjustments.map(change =>
+    title(change.goal_id) + ' · ' + formatTradeoff(change)).join(' / ');
   return o.type;
 }
 function signedDelta(val) {
@@ -211,7 +215,7 @@ function renderPlan(result) {
     + (result.risk_cap_reason === 'EMERGENCY_FUND_INSUFFICIENT' ? '\nĐã giữ trần rủi ro mức ' + result.effective_risk_level + ' vì quỹ khẩn cấp chưa đủ 3 tháng chi cố định.' : '')
     + (result.allocations_by_product.length ? '\n' + result.allocations_by_product.map(a => a.name + ': ' + money(a.monthly_vnd)).join('\n') : '');
   if (result.feasibility.options.length) {
-    $('plan').textContent += '\nGợi ý điều chỉnh để đạt mục tiêu:\n• ' + result.feasibility.options.map(formatTradeoff).join('\n• ');
+    $('plan').textContent += '\nPhương án khi thiếu ngân sách:\n• ' + result.feasibility.options.map(formatTradeoff).join('\n• ');
   }
   renderSummaryAndMilestones(result);
   draw();

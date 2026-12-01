@@ -1,0 +1,50 @@
+[
+  {
+    "path": "data/policy_config.yaml",
+    "sha256": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c"
+  },
+  {
+    "path": "data/knowledge/tcbf.json",
+    "sha256": "686d6d199c4010e3c4335e050b28298e123d7495b40c12f7cffe704ccf6ece94"
+  },
+  {
+    "path": "backend/app/services/core_chat_service.py",
+    "sha256": "b9be27ccc3e15e2d9f9297ad1fcdc046fc68545d09181f8d31f207d31af20e8d"
+  },
+  {
+    "path": "backend/app/services/goal_nlp_service.py",
+    "sha256": "c03aa4a7c5e3834c0c856b202c63f841a5288f14205face2e0a68d0b19fe91bb"
+  },
+  {
+    "path": "backend/app/services/agent_orchestrator.py",
+    "sha256": "626dd88be42245b746bde7a0b8a1755cb9648d7b550af9333072a14fc41345d3"
+  },
+  {
+    "path": "backend/app/services/grounding_validator.py",
+    "sha256": "8c4842e5802063c8ccad69efc68c3e192352fac8a4adc11c537831d1e3025fd7"
+  },
+  {
+    "path": "backend/app/services/suitability_service.py",
+    "sha256": "a68132c3a83b1beeb4605277d8c1d9dfea4b327801f5ffc37badb16ff7d51075"
+  },
+  {
+    "path": "backend/app/services/emergency_fund_service.py",
+    "sha256": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1"
+  },
+  {
+    "path": "backend/app/services/auth_policy_service.py",
+    "sha256": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c"
+  },
+  {
+    "path": "backend/app/services/roadmap_service.py",
+    "sha256": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b"
+  },
+  {
+    "path": "backend/app/services/yield_optimizer.py",
+    "sha256": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c"
+  },
+  {
+    "path": "frontend/src/screens/planner/PlanScreens.tsx",
+    "sha256": "e51c135bdaad979a4c5d2a3c829ee58f4d3482e8a27af84a97218a90b7cb7261"
+  }
+]

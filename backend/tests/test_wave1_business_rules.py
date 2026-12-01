@@ -95,6 +95,7 @@ async def test_br19_ef_excluded_from_web_search_and_static_fallback_for_motorbik
     assert static_fallback_range("Quỹ khẩn cấp", date(2026, 11, 30)) is None
 
     gateway = AsyncMock()
+    gateway.search_budget_range.return_value = None
     gateway.generate_structured.return_value = GoalExtractionResult(
         intent="CREATE_PLAN",
         goals=[{"title": "Mua xe máy", "target_amount_vnd": None, "horizon_months": 12}],
@@ -106,4 +107,4 @@ async def test_br19_ef_excluded_from_web_search_and_static_fallback_for_motorbik
     assert res.budget_range is not None
     assert res.budget_range.low.amount_vnd == 25_000_000
     assert res.budget_range.high.amount_vnd == 55_000_000
-    gateway.search_budget_range.assert_not_awaited()
+    gateway.search_budget_range.assert_awaited_once()

@@ -1,0 +1,22 @@
+{
+  "status": "PRODUCT_QA",
+  "source_count_in_backend": 2,
+  "source_links_before_reload": 2,
+  "source_links_after_reload": 0,
+  "answer_retained": true,
+  "request": "TCBF rút mất bao lâu, thuế và phí bán thế nào?",
+  "sources": [
+    {
+      "title": "TCBS — Thanh toán TCBF",
+      "location": "https://help.tcbs.com.vn/ufaq/18-ngay-khach-hang-nhan-tien-du-kien-khi-ban-chung-chi-quy-tcbf-ngay-giao-dich-goi-tat-la-ngay-t/",
+      "checked_on": "2026-11-26",
+      "effective_on": null
+    },
+    {
+      "title": "TCBS — Phí, điều kiện & thuế TCBF",
+      "location": "https://www.tcbs.com.vn/ca-nhan/ifund/tcbf/",
+      "checked_on": "2026-11-26",
+      "effective_on": null
+    }
+  ]
+}

@@ -1,0 +1,440 @@
+{
+  "commit": "9a04c0d2288fad21d0718dbb158a6c634b9106a6",
+  "policy": "2026.11.v3",
+  "method": "Direct Python Core methods; in-memory SQLite; seeded Tuấn Kiệt at 2026-11-30 Vietnam date; no model call",
+  "cashflow_fixture": {
+    "method": "app.services.cashflow_service.CashflowService.configure",
+    "input": {
+      "persona_id": "tuan_kiet",
+      "consent_granted": true,
+      "manual_cashflow": null,
+      "override_transactions": []
+    },
+    "output": {
+      "session_id": "manual-review",
+      "income_stable_vnd": 26000000,
+      "expense_fixed_vnd": 9000000,
+      "expense_var_avg_vnd": 7000000,
+      "safe_surplus_vnd": 10000000,
+      "volatility_flag": false,
+      "emergency_fund": {
+        "target_vnd": 27000000,
+        "current_vnd": 45000000,
+        "is_sufficient": true
+      },
+      "leaks": [],
+      "uncategorized_review_items": [
+        {
+          "tx_id": "75cae5bb-8587-4c97-b8f4-8d706e848b44",
+          "amount_vnd": 4000000,
+          "date": "2026-11-11",
+          "memo": "",
+          "suggested_options": [
+            "EXPENSE_FIXED",
+            "EXPENSE_OTHER",
+            "ONE_OFF"
+          ]
+        }
+      ]
+    }
+  },
+  "oracles": [
+    {
+      "id": "ef-full",
+      "method": "app.services.emergency_fund_service.assess_emergency_fund",
+      "interpretation_source": "core_chat_service.QUESTIONS: 1 · Trung bình; 2 · Khó tìm",
+      "transcript": [
+        {
+          "file": "conversations.json",
+          "case_id": "ef-full",
+          "case_index_zero_based": 20,
+          "turn_index_zero_based": 0,
+          "json_pointer": "/cases/20/turns/0/traces/0/output",
+          "input": "Tính quỹ khẩn cấp: chi thiết yếu 5 triệu/tháng, một nguồn lương, tìm việc mức trung bình, nghĩa vụ mức trung bình."
+        },
+        {
+          "file": "conversations.json",
+          "case_id": "ef-full",
+          "case_index_zero_based": 20,
+          "turn_index_zero_based": 1,
+          "json_pointer": "/cases/20/turns/1/after/ef_target",
+          "input": "Xác nhận lưu đánh giá"
+        }
+      ],
+      "user_intent": {
+        "input": {
+          "essential_monthly_vnd": 5000000,
+          "current_liquid_vnd": 45000000,
+          "wallet_idle_vnd": 0,
+          "income_structure": "single",
+          "job_search_buffer": 1,
+          "obligations": "medium",
+          "session_id": null
+        },
+        "output": {
+          "base_floor_months": 3.0,
+          "target_multiplier": 6.0,
+          "risk_tier_key": "STANDARD",
+          "risk_tier_label": "Tiêu chuẩn",
+          "kpi_message": "Mức an toàn cân bằng giữa phòng thủ và tăng trưởng.",
+          "target_vnd": 30000000,
+          "current_liquid_vnd": 45000000,
+          "gap_vnd": 0,
+          "suggested_wallet_transfer_vnd": 0,
+          "cash_drag_warning": false,
+          "cash_drag_message": null,
+          "segments": [
+            {
+              "key": "base_floor",
+              "label": "Mức sàn cơ bản (CFP®)",
+              "months": 3.0
+            },
+            {
+              "key": "income_structure",
+              "label": "Rủi ro nguồn thu",
+              "months": 1.5
+            },
+            {
+              "key": "job_search_buffer",
+              "label": "Rủi ro tìm việc",
+              "months": 1.0
+            },
+            {
+              "key": "obligations",
+              "label": "Nghĩa vụ cố định",
+              "months": 0.5
+            }
+          ]
+        }
+      },
+      "actual_extraction": {
+        "input": {
+          "essential_monthly_vnd": 5000000,
+          "current_liquid_vnd": 45000000,
+          "wallet_idle_vnd": 0,
+          "income_structure": "single",
+          "job_search_buffer": 2,
+          "obligations": "medium",
+          "session_id": null
+        },
+        "output": {
+          "base_floor_months": 3.0,
+          "target_multiplier": 7.0,
+          "risk_tier_key": "STANDARD",
+          "risk_tier_label": "Tiêu chuẩn",
+          "kpi_message": "Mức an toàn cân bằng giữa phòng thủ và tăng trưởng.",
+          "target_vnd": 35000000,
+          "current_liquid_vnd": 45000000,
+          "gap_vnd": 0,
+          "suggested_wallet_transfer_vnd": 0,
+          "cash_drag_warning": false,
+          "cash_drag_message": null,
+          "segments": [
+            {
+              "key": "base_floor",
+              "label": "Mức sàn cơ bản (CFP®)",
+              "months": 3.0
+            },
+            {
+              "key": "income_structure",
+              "label": "Rủi ro nguồn thu",
+              "months": 1.5
+            },
+            {
+              "key": "job_search_buffer",
+              "label": "Rủi ro tìm việc",
+              "months": 2.0
+            },
+            {
+              "key": "obligations",
+              "label": "Nghĩa vụ cố định",
+              "months": 0.5
+            }
+          ]
+        }
+      },
+      "observed_saved_target_vnd": 35000000
+    },
+    {
+      "id": "roadmap-scenario",
+      "method": "app.services.roadmap_service.build_roadmap",
+      "transcript": [
+        {
+          "file": "conversations.json",
+          "case_id": "roadmap-scenario",
+          "case_index_zero_based": 26,
+          "turn_index_zero_based": 0,
+          "json_pointer": "/cases/26/turns/0/traces/0/output",
+          "input": "Xem lộ trình nếu tôi chỉ góp 2 triệu mỗi tháng cho mua xe, đừng dùng toàn bộ khoản dư."
+        },
+        {
+          "file": "conversations.json",
+          "case_id": "roadmap-scenario",
+          "case_index_zero_based": 26,
+          "turn_index_zero_based": 0,
+          "json_pointer": "/cases/26/turns/0/answer",
+          "input": "Xem lộ trình nếu tôi chỉ góp 2 triệu mỗi tháng cho mua xe, đừng dùng toàn bộ khoản dư."
+        }
+      ],
+      "intended_monthly_budget_vnd": 2000000,
+      "user_intent": {
+        "input": {
+          "goal": {
+            "title": "Mua xe",
+            "target_amount_vnd": 45000000,
+            "horizon_months": 12,
+            "priority": "MEDIUM",
+            "goal_type": "GENERAL",
+            "is_estimated_by_ai": false,
+            "existing_savings_vnd": 0,
+            "goal_id": "car"
+          },
+          "risk_level": 2,
+          "monthly_budget_vnd": 2000000,
+          "ef_target_vnd": null,
+          "ef_current_vnd": null,
+          "skip_emergency_fund": false
+        },
+        "output": {
+          "ef_target_vnd": 27000000,
+          "ef_current_vnd": 45000000,
+          "ef_gap_vnd": 0,
+          "monthly_budget_vnd": 2000000,
+          "effective_risk_level": 2,
+          "is_what_if_simulation": true,
+          "what_if_overrides": [
+            "monthly_budget_vnd"
+          ],
+          "phase1_months": 0,
+          "transition_month_ef_vnd": 0,
+          "transition_month_goal_vnd": 0,
+          "phase2_months": 12,
+          "glide_path_start_month": null,
+          "phases": [
+            {
+              "phase": 2,
+              "name": "Pha 2 · Tích lũy / Đầu tư hướng tới mục tiêu",
+              "start_month": 1,
+              "end_month": 12,
+              "monthly_contribution_vnd": 2000000,
+              "annual_rate_pct": 7.05,
+              "allocations": {
+                "TIET_KIEM_6M": 0.5,
+                "QUY_TRAI_PHIEU": 0.5
+              },
+              "note": "Phân bổ 100% tiền dư hàng tháng theo khẩu vị và kỳ hạn mục tiêu còn lại."
+            }
+          ],
+          "projected_goal_value_vnd": 24790889,
+          "shortfall_vnd": 20209111,
+          "is_feasible": false,
+          "suggested_extended_horizon_months": 22,
+          "edge_case_notes": [
+            "Kịch bản giả định (What-if): đang dùng tham số nhập tay (monthly_budget_vnd) khác với số dư/dòng tiền thực tế của phiên.",
+            "Quỹ khẩn cấp đã đạt mục tiêu từ đầu: đi thẳng vào Pha 2 ngay tháng 1.",
+            "Cuối kỳ dự kiến hụt 20,209,111 đ do dành 0 tháng đầu xây Quỹ khẩn cấp; giữ nguyên Pha 1 và cân nhắc kéo dài kỳ hạn hoặc tăng mức góp Pha 2."
+          ]
+        }
+      },
+      "actual_dispatch": {
+        "input": {
+          "goal": {
+            "title": "Mua xe",
+            "target_amount_vnd": 45000000,
+            "horizon_months": 12,
+            "priority": "MEDIUM",
+            "goal_type": "GENERAL",
+            "is_estimated_by_ai": false,
+            "existing_savings_vnd": 0,
+            "goal_id": "car"
+          },
+          "risk_level": 2,
+          "monthly_budget_vnd": null,
+          "ef_target_vnd": null,
+          "ef_current_vnd": null,
+          "skip_emergency_fund": false
+        },
+        "output": {
+          "ef_target_vnd": 27000000,
+          "ef_current_vnd": 45000000,
+          "ef_gap_vnd": 0,
+          "monthly_budget_vnd": 10000000,
+          "effective_risk_level": 2,
+          "is_what_if_simulation": false,
+          "what_if_overrides": [],
+          "phase1_months": 0,
+          "transition_month_ef_vnd": 0,
+          "transition_month_goal_vnd": 0,
+          "phase2_months": 12,
+          "glide_path_start_month": null,
+          "phases": [
+            {
+              "phase": 2,
+              "name": "Pha 2 · Tích lũy / Đầu tư hướng tới mục tiêu",
+              "start_month": 1,
+              "end_month": 12,
+              "monthly_contribution_vnd": 10000000,
+              "annual_rate_pct": 7.05,
+              "allocations": {
+                "TIET_KIEM_6M": 0.5,
+                "QUY_TRAI_PHIEU": 0.5
+              },
+              "note": "Phân bổ 100% tiền dư hàng tháng theo khẩu vị và kỳ hạn mục tiêu còn lại."
+            }
+          ],
+          "projected_goal_value_vnd": 123954447,
+          "shortfall_vnd": 0,
+          "is_feasible": true,
+          "suggested_extended_horizon_months": null,
+          "edge_case_notes": [
+            "Quỹ khẩn cấp đã đạt mục tiêu từ đầu: đi thẳng vào Pha 2 ngay tháng 1."
+          ]
+        }
+      }
+    },
+    {
+      "id": "optimize-explain",
+      "method": "app.services.yield_optimizer.optimize_goal_plan",
+      "transcript": [
+        {
+          "file": "conversations.json",
+          "case_id": "optimize-explicit",
+          "case_index_zero_based": 28,
+          "turn_index_zero_based": 0,
+          "json_pointer": "/cases/28/turns/0/answer",
+          "input": "Tối ưu danh mục mua xe. Vì sao phương án này tốt hơn phương án đang có?"
+        },
+        {
+          "file": "conversations.json",
+          "case_id": "optimize-explain",
+          "case_index_zero_based": 30,
+          "turn_index_zero_based": 0,
+          "json_pointer": "/cases/30/turns/0/answer",
+          "input": "Tối ưu danh mục cho xe, giải thích dễ hiểu tôi được lợi gì, đừng dùng thuật ngữ LP hay Pareto."
+        }
+      ],
+      "direct_comparison": {
+        "input": {
+          "goal": {
+            "title": "Mua xe",
+            "target_amount_vnd": 45000000,
+            "horizon_months": 12,
+            "priority": "MEDIUM",
+            "goal_type": "GENERAL",
+            "is_estimated_by_ai": false,
+            "existing_savings_vnd": 0,
+            "goal_id": "car"
+          },
+          "risk_level": 2,
+          "skip_emergency_fund": false,
+          "monthly_budget_override_vnd": null,
+          "include_glide_path": true
+        },
+        "output": {
+          "effective_risk_level": 2,
+          "risk_cap_reason": null,
+          "monthly_required_vnd": 3700000,
+          "monthly_budget_vnd": 10000000,
+          "monthly_planned_vnd": 3700000,
+          "emergency_reserve_vnd": 0,
+          "optimized_allocations": [
+            {
+              "product_id": "QUY_TRAI_PHIEU",
+              "name": "Nhóm Quỹ Trái phiếu mở",
+              "weight": 0.65,
+              "monthly_vnd": 2405000,
+              "annual_return_pct": 7.5,
+              "max_drawdown_12m_pct": -2.0
+            },
+            {
+              "product_id": "QUY_CAN_BANG",
+              "name": "Nhóm Quỹ Cân bằng mở",
+              "weight": 0.2,
+              "monthly_vnd": 740000,
+              "annual_return_pct": 10.0,
+              "max_drawdown_12m_pct": -12.0
+            },
+            {
+              "product_id": "TIET_KIEM_6M",
+              "name": "Tiền tiết kiệm gửi có kỳ hạn trực tuyến (6–12 tháng)",
+              "weight": 0.15,
+              "monthly_vnd": 555000,
+              "annual_return_pct": 6.6,
+              "max_drawdown_12m_pct": 0.0
+            }
+          ],
+          "strategies": [
+            {
+              "strategy": "cash_only",
+              "label": "Giữ tiền mặt (0%)",
+              "annual_return_pct": 0.0,
+              "max_drawdown_12m_pct": 0.0,
+              "monthly_planned_vnd": 3700000,
+              "projected_value_vnd": 44400000,
+              "pessimistic_value_vnd": 44400000,
+              "estimated_redemption_tax_vnd": 0,
+              "net_projected_value_vnd": 44400000
+            },
+            {
+              "strategy": "savings_only",
+              "label": "100% Tiền gửi tiết kiệm",
+              "annual_return_pct": 6.6,
+              "max_drawdown_12m_pct": 0.0,
+              "monthly_planned_vnd": 3700000,
+              "projected_value_vnd": 45768030,
+              "pessimistic_value_vnd": 45768030,
+              "estimated_redemption_tax_vnd": 0,
+              "net_projected_value_vnd": 45768030
+            },
+            {
+              "strategy": "static_policy",
+              "label": "Bảng tỷ trọng tĩnh (Baseline)",
+              "annual_return_pct": 7.05,
+              "max_drawdown_12m_pct": -1.0,
+              "monthly_planned_vnd": 3700000,
+              "projected_value_vnd": 45863145,
+              "pessimistic_value_vnd": 45404514,
+              "estimated_redemption_tax_vnd": 22931,
+              "net_projected_value_vnd": 45840214
+            },
+            {
+              "strategy": "optimized",
+              "label": "Tối ưu lãi suất kiểm chứng LP",
+              "annual_return_pct": 7.86,
+              "max_drawdown_12m_pct": -3.7,
+              "monthly_planned_vnd": 3700000,
+              "projected_value_vnd": 46036015,
+              "pessimistic_value_vnd": 44332683,
+              "estimated_redemption_tax_vnd": 39130,
+              "net_projected_value_vnd": 45996885
+            }
+          ],
+          "metrics": {
+            "wealth_uplift_vs_cash_vnd": 1636015,
+            "wealth_uplift_vs_savings_vnd": 267985,
+            "wealth_uplift_vs_static_vnd": 172870,
+            "is_pareto_efficient": true,
+            "optimality_gap_bps": 4.5,
+            "calmar_ratio": 0.341,
+            "capital_utilization_ratio": 1.0,
+            "months_saved_vs_cash": 1,
+            "monthly_contribution_saved_vs_cash_vnd": 100000,
+            "pessimistic_coverage_ratio": 0.9852
+          },
+          "certificate": {
+            "constraints_passed": true,
+            "is_pareto_efficient": true,
+            "evaluated_candidates": 2935,
+            "dominating_candidates": 0,
+            "lp_max_annual_return_pct": 7.91,
+            "selected_annual_return_pct": 7.865,
+            "selected_drawdown_pct": 3.7,
+            "max_drawdown_allowed_pct": 5.0,
+            "optimality_gap_bps": 4.5,
+            "summary": "Đạt ràng buộc. So sánh với 2935 danh mục hợp lệ trên lưới 5% ở cùng mức góp; 0 phương án trội hơn. Chênh lệch cận LP: 4.50 bps."
+          }
+        }
+      }
+    }
+  ]
+}

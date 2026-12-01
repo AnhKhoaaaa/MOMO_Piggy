@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.routes.planner import router as planner_router
 from app.services.errors import DomainValidationError
+from app.services.execution_service import WithdrawalScheduleConflict
 from app.services.ledger_service import InsufficientFundsError, ServiceNotFoundError
 from app.services.planner_contracts import (
     CashflowNotConfiguredError,
@@ -40,6 +41,13 @@ def domain_validation_handler(
 @app.exception_handler(CashflowNotConfiguredError)
 async def conflict_error(_request, exc):
     return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(WithdrawalScheduleConflict)
+async def withdrawal_schedule_error(_request, exc):
+    return JSONResponse(
+        status_code=409, content={"detail": str(exc), "code": "WITHDRAWAL_SCHEDULE"}
+    )
 
 
 @app.exception_handler(ServiceNotFoundError)

@@ -1,3 +1,4 @@
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -6,14 +7,26 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.schemas.core import CorePlanSolveRequest
 from app.schemas.planner import (
+    AdvancePeriodResponse,
+    ApplyShockV2Request,
     CashflowAnalyzeRequest,
+    CashflowAnalyzeResponse,
+    CashflowCategoryPage,
+    CashflowCategoryReviewUpdate,
+    CashflowReportCategory,
+    CashflowScheduleUpdate,
     CashflowSetupResponse,
+    Direction,
     ExecutionDraft,
+    OneOffExpenseUpdate,
+    PersonaReference,
     PlanExecuteRequest,
     PlanExecuteResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
+    PlannerChatResponse,
     PlannerStateResponse,
+    PlannerTrace,
     PlanPreviewResponse,
     ReadyPlanResponse,
     SimulatedTxResponse,
@@ -27,6 +40,7 @@ from app.services.auth_policy_service import (
     AuthPolicyResponse,
     evaluate_auth_policy,
 )
+from app.services.cashflow_categorizer import categorize_transactions
 from app.services.cashflow_service import CashflowService
 from app.services.emergency_fund_service import (
     EmergencyFundAssessRequest,
@@ -35,9 +49,17 @@ from app.services.emergency_fund_service import (
     save_session_ef_assessment,
 )
 from app.services.execution_service import ExecutionService
-from app.services.grounding_validator import explain_plan_basis, solver_explanation
-from app.services.llm_gateway import LLMGatewayError
+from app.services.grounding_validator import (
+    deterministic_tradeoff_explanations,
+    explain_plan_basis,
+    format_tradeoff_summary,
+    solver_explanation,
+)
+from app.services.ledger_service import lock_session
+from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
+from app.services.persona_seed import PERSONAS
+from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.roadmap_service import (
     RoadmapRequest,
@@ -50,6 +72,7 @@ from app.services.suitability_service import (
     SuitabilityRequest,
     SuitabilityResponse,
     assess_suitability,
+    get_session_suitability_assessment,
     get_session_suitability_cap,
     save_session_suitability_cap,
 )
@@ -63,6 +86,17 @@ router = APIRouter()
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
+@router.get("/personas", response_model=list[PersonaReference])
+def list_personas() -> list[PersonaReference]:
+    return [
+        PersonaReference(
+            persona_id=persona_id, name=name, monthly_income_vnd=income,
+            fixed_expense_vnd=fixed, initial_emergency_fund_vnd=emergency,
+        )
+        for persona_id, (name, income, fixed, _, emergency) in PERSONAS.items()
+    ]
+
+
 @router.post(
     "/sessions/{session_id}/cashflow/analyze", response_model=CashflowSetupResponse
 )
@@ -70,7 +104,7 @@ def analyze_cashflow(
     session_id: str, payload: CashflowAnalyzeRequest, db: DatabaseSession
 ) -> CashflowSetupResponse:
     """Configure consent/manual/history and compute cashflow from persisted input."""
-    result = CashflowService(db).configure(session_id, payload)
+    result = CashflowService(db, categorizer=categorize_transactions).configure(session_id, payload)
     db.commit()
     return result
 
@@ -85,6 +119,43 @@ def revoke_cashflow_consent(session_id: str, db: DatabaseSession) -> CashflowSet
     return result
 
 
+@router.delete("/sessions/{session_id}/cashflow/ai-consent", status_code=204)
+def revoke_cashflow_ai_consent(session_id: str, db: DatabaseSession) -> None:
+    CashflowService(db).revoke_ai_categorization(session_id)
+    db.commit()
+
+
+@router.post("/sessions/{session_id}/cashflow/refresh", response_model=CashflowAnalyzeResponse)
+def refresh_cashflow(session_id: str, db: DatabaseSession) -> CashflowAnalyzeResponse:
+    """Recalculate from the persisted source without reseeding or changing consent."""
+    lock_session(db, session_id)
+    result = CashflowService(db, categorizer=categorize_transactions).analyze(session_id)
+    db.commit()
+    return result
+
+
+@router.put("/sessions/{session_id}/cashflow/schedule", response_model=CashflowAnalyzeResponse)
+def update_cashflow_schedule(
+    session_id: str, payload: CashflowScheduleUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).update_schedule(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.get(
+    "/sessions/{session_id}/cashflow/categories/{direction}/{category}",
+    response_model=CashflowCategoryPage,
+)
+def get_cashflow_category_transactions(
+    session_id: str, direction: Direction, category: CashflowReportCategory, db: DatabaseSession,
+    offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> CashflowCategoryPage:
+    return CashflowService(db).category_transactions(
+        session_id, direction, category, offset=offset, limit=limit,
+    )
+
+
 @router.post(
     "/sessions/{session_id}/cashflow/import-csv", response_model=CashflowSetupResponse
 )
@@ -93,6 +164,7 @@ def import_cashflow_csv(
     db: DatabaseSession,
     content: Annotated[str, Body(media_type="text/csv")],
     consent_granted: bool = False,
+    ai_categorization_granted: bool = False,
 ) -> CashflowSetupResponse:
     if not consent_granted:
         raise HTTPException(status_code=403, detail="Explicit read consent is required")
@@ -100,17 +172,43 @@ def import_cashflow_csv(
         rows = parse_cashflow_csv(content)
         return analyze_cashflow(
             session_id,
-            CashflowAnalyzeRequest(consent_granted=True, override_transactions=rows),
+            CashflowAnalyzeRequest(
+                consent_granted=True, override_transactions=rows,
+                ai_categorization_granted=ai_categorization_granted,
+            ),
             db,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.put("/sessions/{session_id}/cashflow/one-off", response_model=CashflowAnalyzeResponse)
+def update_cashflow_one_off(
+    session_id: str, payload: OneOffExpenseUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).update_one_off(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.put("/sessions/{session_id}/cashflow/review", response_model=CashflowAnalyzeResponse)
+def resolve_cashflow_review_item(
+    session_id: str, payload: CashflowCategoryReviewUpdate, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).resolve_review_item(session_id, payload)
+    db.commit()
+    return result
+
+
 def get_agent(db: DatabaseSession) -> AgentOrchestrator:
+    settings = LLMSettings()
     return AgentOrchestrator(
-        cashflow=CashflowService(db), solver=PortfolioSolver(),
-        memory=PlannerMemoryStore(db), execution=ExecutionService(db),
+        cashflow=CashflowService(db),
+        solver=PortfolioSolver(),
+        memory=PlannerMemoryStore(db),
+        execution=ExecutionService(db),
+        semantic_routing=settings.llm_semantic_routing_enabled,
+        semantic_narration=settings.llm_semantic_narration_enabled,
     )
 
 
@@ -152,9 +250,32 @@ async def generate_plan(
 
 
 @router.get("/sessions/{session_id}/state", response_model=PlannerStateResponse)
-def get_planner_state(session_id: str, db: DatabaseSession) -> PlannerStateResponse:
+def get_planner_state(
+    session_id: str, db: DatabaseSession, include_withdrawal_capacity: bool = False,
+) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
-    return ExecutionService(db).state(session_id)
+    return ExecutionService(db).state(
+        session_id, include_withdrawal_capacity=include_withdrawal_capacity,
+    )
+
+
+@router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
+def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatResponse:
+    memory = PlannerMemoryStore(db).load(session_id)
+    messages = []
+    for message in memory.recent_messages:
+        if message.role == "ASSISTANT":
+            try:
+                content = json.loads(message.content)
+            except ValueError:
+                content = None
+            if isinstance(content, dict) and "reviewed_plan" in content:
+                content.pop("reviewed_plan")
+                message = message.model_copy(update={"content": json.dumps(content, ensure_ascii=False)})
+        messages.append(message)
+    return PlannerChatResponse(
+        messages=messages, clarification=memory.pending_clarification,
+    )
 
 
 @router.post(
@@ -175,10 +296,10 @@ def simulate_event(
     response_model=ExecutionDraft,
 )
 def create_execution_draft(
-    session_id: str, plan_id: str, db: DatabaseSession
+    session_id: str, plan_id: str, db: DatabaseSession, proposal_id: str | None = None,
 ) -> ExecutionDraft:
     """Prepare the first installment for explicit confirmation."""
-    result = ExecutionService(db).create_draft(session_id, plan_id)
+    result = ExecutionService(db).create_draft(session_id, plan_id, proposal_id=proposal_id)
     db.commit()
     return result
 
@@ -196,6 +317,36 @@ def execute_plan(
 
 
 @router.post(
+    "/sessions/{session_id}/sandbox/advance-period",
+    response_model=AdvancePeriodResponse,
+)
+def advance_sandbox_period(
+    session_id: str, db: DatabaseSession
+) -> AdvancePeriodResponse:
+    """Advance the Sandbox simulation to the next monthly period."""
+    result = ExecutionService(db).advance_period(session_id)
+    db.commit()
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/plan/apply-shock-v2",
+    response_model=ReadyPlanResponse,
+)
+def apply_shock_v2(
+    session_id: str,
+    db: DatabaseSession,
+    payload: ApplyShockV2Request | None = None,
+) -> ReadyPlanResponse:
+    """Create a lightweight v2 catch-up plan after a period shock while protecting priority goals."""
+    result = ExecutionService(db).apply_shock_v2(
+        session_id, proposal_id=payload.proposal_id if payload else None,
+    )
+    db.commit()
+    return result
+
+
+@router.post(
     "/sessions/{session_id}/sandbox/transactions/simulate",
     response_model=SimulatedTxResponse,
 )
@@ -203,11 +354,20 @@ def simulate_sandbox_transaction(
     session_id: str, payload: SimulateTransactionRequest, db: DatabaseSession
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
-    result = SandboxService(db).simulate_transaction(session_id, payload)
+    result = SandboxService(db, categorizer=categorize_transactions).simulate_transaction(session_id, payload)
+    proposal = ExecutionService(db).propose_installment(session_id) if payload.direction == "OUTFLOW" else None
     db.commit()
     return SimulatedTxResponse(
         **result.model_dump(),
-        agent_alert=f"Tiền nhàn rỗi an toàn hiện là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng. Tính lại kế hoạch để xem phương án phù hợp.",
+        installment_proposal=proposal,
+        trace=PlannerTrace(
+            tools_used=["simulate_sandbox_transaction", "analyze_cashflow_and_leaks"],
+            policy_version=load_policy().version, transaction_ids=[result.transaction_id],
+        ),
+        agent_alert=(
+            f"Ngân sách góp kỳ này là {result.updated_cashflow.period_budget_vnd:,} VND. "
+            f"Khoản dư dự kiến dài hạn là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng."
+        ),
     )
 
 
@@ -217,12 +377,7 @@ def solve_structured_plan(
 ) -> PlanGenerateResponse:
     """Independent Core entry point; the natural-language route remains Dev B's scope."""
     cashflow = CashflowService(db).analyze(session_id)
-    suitability_cap = get_session_suitability_cap(db, session_id)
-    capped_risk = (
-        min(payload.risk_level, suitability_cap)
-        if suitability_cap is not None
-        else payload.risk_level
-    )
+    capped_risk = min(payload.risk_level, get_session_suitability_cap(db, session_id))
     simulation, contributions = PortfolioSolver().solve_with_details(
         cashflow,
         payload.goals,
@@ -230,7 +385,13 @@ def solve_structured_plan(
         payload.skip_emergency_fund,
         payload.monthly_budget_override_vnd,
     )
-    explanation = "\n\n".join((solver_explanation(simulation), explain_plan_basis(simulation, cashflow)))
+    if simulation.feasibility.status == "OVER_BUDGET" and simulation.feasibility.options:
+        simulation.tradeoff_explanations = deterministic_tradeoff_explanations(simulation, payload.goals)
+    tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
+    explanation = "\n\n".join(
+        part for part in (solver_explanation(simulation), tradeoff_summary, explain_plan_basis(simulation, cashflow))
+        if part
+    )
     if payload.preview:
         return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
     memory = PlannerMemoryStore(db).save_plan(
@@ -255,9 +416,16 @@ def assess_user_suitability(
     """Evaluate BR-12 3-question Suitability + hard vetoes + horizon capacity cap."""
     result = assess_suitability(payload)
     if payload.session_id:
-        save_session_suitability_cap(db, payload.session_id, result.willingness_level)
+        save_session_suitability_cap(
+            db, payload.session_id, result.willingness_level, assessment=result,
+        )
         db.commit()
     return result
+
+
+@router.get("/sessions/{session_id}/suitability", response_model=SuitabilityResponse | None)
+def get_suitability(session_id: str, db: DatabaseSession) -> SuitabilityResponse | None:
+    return get_session_suitability_assessment(db, session_id)
 
 
 @router.post("/emergency-fund/assess", response_model=EmergencyFundAssessResponse)

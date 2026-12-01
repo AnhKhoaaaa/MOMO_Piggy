@@ -14,6 +14,19 @@ JAPAN_TOUR_TABLE = "https://hoangviettravel.vn/tour-du-lich-nhat-ban/"
 TRAVEL = ("travel.com.vn", "saigontourist.net", "hoangviettravel.vn")
 LAPTOP = ("apple.com", "fptshop.com.vn", "thegioididong.com", "phongvu.vn")
 TUITION = ("ueh.edu.vn", "hust.edu.vn", "neu.edu.vn", "rmit.edu.vn")
+VEHICLES = ("toyota.com.vn", "hyundai.thanhcong.vn", "honda.com.vn", "yamaha-motor.com.vn", "vinfastauto.com")
+ELECTRONICS = ("apple.com", "samsung.com", "fptshop.com.vn", "thegioididong.com")
+
+
+def _trip_days(place: str, message: str) -> int | None:
+    duration = re.search(
+        re.escape(place) + r"(?: bản| quốc)?[\s,]+(?:trong\s+|kéo dài\s+)?(\d{1,2}|một|hai)\s*(ngày|tuần)\b",
+        message.casefold(),
+    )
+    if not duration:
+        return None
+    count = int({"một": "1", "hai": "2"}.get(duration[1], duration[1]))
+    return (count * (7 if duration[2] == "tuần" else 1)) or None
 
 
 # Web search receives public product terms, never the chat transcript or wallet history.
@@ -28,22 +41,21 @@ def budget_query(title: str, user_message: str) -> tuple[str, tuple[str, ...]] |
         if not place:
             return None
         # Use a trip length supplied by the user. The time left to save can differ.
-        duration = re.search(re.escape(place) + r"(?: bản| quốc)?[\s,]+(?:trong\s+|kéo dài\s+)?"
-                             r"(\d{1,2}|một|hai)\s*(ngày|tuần)\b", user_message.casefold())
-        if not duration or "tự túc" in user_message.casefold():
-            return None
-        days = int({"một": "1", "hai": "2"}.get(duration[1], duration[1]))
-        if duration[2] == "tuần":
-            days *= 7
-        if not days:
+        days = _trip_days(place, user_message)
+        if not days or "tự túc" in user_message.casefold():
             return None
         if place == "nhật":
-            return ("Bảng giá tour Nhật Bản theo số ngày và thời điểm của Hoàng Việt Travel tại "
-                    f"{JAPAN_TOUR_TABLE}. Chọn đúng dòng cho {days} ngày, "
-                    "trích mức thấp nhất và cao nhất của cùng dòng. Đơn vị VND cho một khách, nêu mùa và năm giá.",
-                    ("hoangviettravel.vn",))
-        return (f"Giá tour trọn gói đi {place}, {days} ngày, một khách người lớn từ Việt Nam. "
-                "Nêu điểm khởi hành, thời lượng và kỳ giá của từng ví dụ.", TRAVEL)
+            query = (
+                "Bảng giá tour Nhật Bản theo số ngày và thời điểm của Hoàng Việt Travel tại "
+                f"{JAPAN_TOUR_TABLE}. Chọn đúng dòng cho {days} ngày, "
+                "trích mức thấp nhất và cao nhất của cùng dòng. Đơn vị VND cho một khách, nêu mùa và năm giá."
+            )
+            return query, ("hoangviettravel.vn",)
+        query = (
+            f"Giá tour trọn gói đi {place}, {days} ngày, một khách người lớn từ Việt Nam. "
+            "Nêu điểm khởi hành, thời lượng và kỳ giá của từng ví dụ."
+        )
+        return query, TRAVEL
     if re.search(r"laptop|macbook|máy tính xách tay", title):
         # Keep any explicit public model/configuration from the goal title.
         query = re.findall(r"macbook|air|pro|m[1-9]|asus|vivobook|dell|lenovo|thinkpad|hp|acer|"
@@ -58,6 +70,14 @@ def budget_query(title: str, user_message: str) -> tuple[str, tuple[str, ...]] |
                 + (" chương trình MBA" if "mba" in title else "")
                 + ". Nêu tên chương trình, trường và khóa tuyển sinh. Loại học phí từng kỳ/tín chỉ.",
                 (school,) if school else TUITION)
+    for pattern, product, domains in (
+        (r"ô tô|xe hơi|xe 4 chỗ|xe 7 chỗ|sedan|suv", "ô tô phổ thông mới", VEHICLES),
+        (r"xe máy|xe tay ga|xe số", "xe máy phổ thông mới", VEHICLES),
+        (r"điện thoại|smartphone|iphone", "điện thoại thông minh mới", ELECTRONICS),
+        (r"máy tính bảng|ipad", "máy tính bảng mới", ELECTRONICS),
+    ):
+        if re.search(pattern, title) and not re.search(r"\bcũ\b|đã qua sử dụng", title + " " + user_message.casefold()):
+            return f"Giá bán trọn một {product} tại Việt Nam. Nêu rõ model và giá niêm yết từng ví dụ.", domains
     return None
 
 
@@ -66,6 +86,30 @@ def _completed_search(body: dict) -> bool:
         item.get("type") == "web_search_call" and item.get("status") == "completed"
         for item in body.get("output", [])
     )
+
+
+def _quote(line: str, citation: dict, domains: tuple[str, ...], checked_on: date) -> BudgetQuote | None:
+    url = urlsplit(citation["url"])
+    host = url.hostname or ""
+    if (url.scheme != "https" or url.username or url.password or url.port not in (None, 443)
+            or not any(host == d or host.endswith("." + d) for d in domains)):
+        return None
+    match = re.fullmatch(r"(?:[-*]\s*)?(\d+|\d{1,3}(?:[., ]\d{3})+)\s*(?:VND|VNĐ|đ|₫)?"
+                         r"\s*\|\s*([^|\n]{3,400})", line.strip().rstrip(" |(["), re.IGNORECASE)
+    if match and citation.get("title"):
+        amount = int(re.sub(r"\D", "", match[1]))
+        if 0 < amount <= 10**12:
+            return BudgetQuote(amount_vnd=amount, description=match[2].strip(),
+                               source=AnswerSource(title=citation["title"], location=citation["url"],
+                                                   checked_on=checked_on))
+    return None
+
+
+def _quote_range(quotes: list[BudgetQuote]) -> BudgetRange | None:
+    if len(quotes) != 2 or quotes[0].amount_vnd == quotes[1].amount_vnd:
+        return None
+    low, high = sorted(quotes, key=lambda quote: quote.amount_vnd)
+    return BudgetRange(low=low, high=high)
 
 
 def cited_range(body: dict, domains: tuple[str, ...], checked_on: date) -> BudgetRange | None:
@@ -87,24 +131,42 @@ def cited_range(body: dict, domains: tuple[str, ...], checked_on: date) -> Budge
                                  and line.start() <= a["start_index"] < a["end_index"] <= line.end()), None)
                 if not citation:
                     continue
-                url = urlsplit(citation["url"])
-                host = url.hostname or ""
-                if (url.scheme != "https" or url.username or url.password or url.port not in (None, 443)
-                        or not any(host == d or host.endswith("." + d) for d in domains)):
-                    continue
-                prefix = text[line.start():citation["start_index"]].strip().rstrip(" |([")
-                match = re.fullmatch(r"(?:[-*]\s*)?(\d+|\d{1,3}(?:[., ]\d{3})+)\s*(?:VND|VNĐ|đ|₫)?"
-                                     r"\s*\|\s*([^|\n]{3,400})", prefix, re.IGNORECASE)
-                if match:
-                    amount = int(re.sub(r"\D", "", match[1]))
-                    if 0 < amount <= 10**12 and citation.get("title"):
-                        quotes.append(BudgetQuote(amount_vnd=amount, description=match[2].strip(),
-                                                  source=AnswerSource(title=citation["title"], location=citation["url"],
-                                                                      checked_on=checked_on)))
-    if len(quotes) != 2 or quotes[0].amount_vnd == quotes[1].amount_vnd:
+                if quote := _quote(text[line.start():citation["start_index"]], citation, domains, checked_on):
+                    quotes.append(quote)
+    return _quote_range(quotes)
+
+
+async def gemini_web_range(client: httpx.AsyncClient, steps: list[dict],
+                           domains: tuple[str, ...], checked_on: date, *, query: str = "") -> BudgetRange | None:
+    if not any(step["type"] == "google_search_result" for step in steps):
         return None
-    low, high = sorted(quotes, key=lambda quote: quote.amount_vnd)
-    return BudgetRange(low=low, high=high)
+    if domains == ("hoangviettravel.vn",) and JAPAN_TOUR_TABLE in query:
+        days = re.search(r"Chọn đúng dòng cho (\d+) ngày", query)
+        return await japan_tour_range(client, int(days[1]), checked_on) if days else None
+    quotes = []
+    for step in steps:
+        if step["type"] != "model_output":
+            continue
+        for part in step.get("content", []):
+            if part["type"] != "text":
+                continue
+            text = part["text"]
+            for line in re.finditer(r"[^\r\n]+", text):
+                for citation in part.get("annotations", []):
+                    if citation["type"] != "url_citation" or not (
+                        line.start() <= citation["start_index"] < citation["end_index"] <= line.end()
+                    ):
+                        continue
+                    uri = urlsplit(citation["url"])
+                    if (uri.netloc == "vertexaisearch.cloud.google.com" and uri.scheme == "https"
+                            and uri.path.startswith("/grounding-api-redirect/")):
+                        redirect = await client.get(citation["url"], follow_redirects=False, timeout=3)
+                        citation = {**citation, "url": redirect.headers.get("location", "")}
+                    if quote := _quote(line[0], citation, domains, checked_on):
+                        quotes.append(quote)
+                        break
+    estimate = _quote_range(quotes)
+    return estimate if estimate and await prices_on_source_pages(client, estimate) else None
 
 
 class _VisibleText(HTMLParser):
@@ -169,7 +231,7 @@ class _TourTable(HTMLParser):
             return
         value = " ".join("".join(self.buffer).split())
         if tag == "h2" and not self.rows:
-            match = re.search(r"Giá tour du lịch Nhật Bản (20[0-9]{2})", value, re.I)
+            match = re.search(r"Giá tour du lịch Nhật Bản (20[0-9]{2})", value, re.IGNORECASE)
             self.year = int(match[1]) if match else None
             self.seasonal = False
         elif tag == "h3":
@@ -189,13 +251,13 @@ async def japan_tour_range(client: httpx.AsyncClient, days: int, checked_on: dat
     if len(header) < 3 or header[0].casefold() != "thời gian tour":
         return None
     for row in rows:
-        if len(row) != len(header) or not re.fullmatch(rf"Tour Nhật Bản {days} Ngày [0-9]+ Đêm", row[0], re.I):
+        if len(row) != len(header) or not re.fullmatch(rf"Tour Nhật Bản {days} Ngày [0-9]+ Đêm", row[0], re.IGNORECASE):
             continue
         source = AnswerSource(title=f"Hoàng Việt Travel · Bảng giá tour Nhật Bản {table.year}",
                               location=JAPAN_TOUR_TABLE, checked_on=checked_on)
         quotes = []
         for season, cell in zip(header[1:], row[1:], strict=True):
-            if not season or not re.fullmatch(r"[1-9]\d{0,2}(?:[.]\d{3})+\s*đ", cell, re.I):
+            if not season or not re.fullmatch(r"[1-9]\d{0,2}(?:[.]\d{3})+\s*đ", cell, re.IGNORECASE):
                 return None
             quotes.append(BudgetQuote(amount_vnd=int(re.sub(r"\D", "", cell)), source=source,
                                       description=f"{row[0]}, {season}, năm {table.year}, một khách"))
@@ -290,11 +352,21 @@ _STATIC_RANGES: tuple[tuple[re.Pattern[str], int, str, int, str, str], ...] = (
 )
 
 
-def static_fallback_range(title: str, checked_on: date) -> tuple[BudgetRange, str] | None:
+def static_fallback_range(title: str, checked_on: date, message: str = "") -> tuple[BudgetRange, str] | None:
     """BR-19 static Min–Max fallback for common 22–30 y/o goals when web search is unavailable."""
     lowered = title.casefold()
     if re.search(r"khẩn cấp|phòng thân|dự phòng", lowered):
         return None
+    if re.search(r"\bnhật\b", lowered):
+        context = (message or title).casefold()
+        if "tự túc" in context or _trip_days("nhật", context) != 7:
+            return None
+        source = AnswerSource(title="Hoàng Việt Travel · Bảng giá tour Nhật Bản 2026",
+                              location=JAPAN_TOUR_TABLE, checked_on=date(2026, 11, 30))
+        return BudgetRange(
+            low=BudgetQuote(amount_vnd=32_000_000, description="Tour Nhật 7 ngày 6 đêm, mùa thấp điểm 2026", source=source),
+            high=BudgetQuote(amount_vnd=38_000_000, description="Tour Nhật 7 ngày 6 đêm, dịp lễ/Tết theo bảng 2026", source=source),
+        ), "một khách đi tour"
     for pattern, low_amt, low_desc, high_amt, high_desc, unit in _STATIC_RANGES:
         if pattern.search(lowered):
             source = AnswerSource(
