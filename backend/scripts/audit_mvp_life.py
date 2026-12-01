@@ -225,8 +225,14 @@ def execute(output, dataset, settings):
                             record["turns"].append({"input": step["text"], "outcome": "DEPENDENCY_BLOCKED"})
                             continue
                         request = {"raw_text": step["text"], "preview": not step["save"]}
+                        request.update({k:v for k,v in step.get("controls",{}).items()
+                            if k in ("risk_level","risk_level_explicit","monthly_budget_override_vnd")})
                         if step["follow_pending"] or (last and last.get("status")=="NEEDS_CLARIFICATION"):
                             request["clarification_id"] = last["clarification_id"]
+                        if step.get("clarification_from_turn") is not None:
+                            request["clarification_id"] = record["turns"][step["clarification_from_turn"]]["response"]["clarification_id"]
+                        if step.get("reviewed_from_turn") is not None:
+                            request["reviewed_preview_id"] = record["turns"][step["reviewed_from_turn"]]["response"]["preview_id"]
                         before = snapshot(engine, sid)
                         offset, started = len(events), monotonic()
                         response = client.post(prefix + "/plan/generate", params={"apply_changes": str(step["save"]).lower()}, json=request)
@@ -265,6 +271,26 @@ def execute(output, dataset, settings):
                             checks["pending_field"] = (after.get("core_pending") or {}).get("field") == step["expected_pending_field"]
                         if step.get("requires_options"):
                             checks["actionable_clarification"] = len(body.get("quick_options", [])) >= 2
+                        registry = after["planning_config"].get("preview_task_graph_v2") or {}
+                        task_map = {str(t["ordinal"]):t for t in registry.get("tasks",{}).values()}
+                        if "expected_task_count" in step:
+                            checks["task_count"] = len(task_map) == step["expected_task_count"]
+                        if "expected_selected_task" in step:
+                            selected = registry.get("tasks",{}).get(registry.get("active_task_id")) or {}
+                            checks["selected_task"] = selected.get("ordinal",0) == step["expected_selected_task"]
+                        if step.get("expected_task_goals"):
+                            for number, wanted in step["expected_task_goals"].items():
+                                task = task_map.get(number,{})
+                                gs = task.get("goals") or (task.get("pending") or {}).get("extraction",{}).get("goals",[])
+                                actual = [[g.get("target_amount_vnd"),g.get("horizon_months")] for g in gs]
+                                checks["task_"+number+"_facts"] = sorted(actual,key=str) == sorted(wanted,key=str)
+                        for field, spec in (("requested_budget_vnd","expected_task_budgets"),("risk_level","expected_task_risks"),("status","expected_task_statuses")):
+                            for number, wanted in step.get(spec,{}).items():
+                                checks["task_"+number+"_"+field] = task_map.get(number,{}).get(field) == wanted
+                        before_map = {str(t["ordinal"]):t for t in (before["planning_config"].get("preview_task_graph_v2") or {}).get("tasks",{}).values()}
+                        for number in step.get("unchanged_tasks",[]):
+                            fields = ("goals","risk_level","requested_budget_vnd","pending","original_goals")
+                            checks["task_"+str(number)+"_unchanged"] = all(before_map.get(str(number),{}).get(k)==task_map.get(str(number),{}).get(k) for k in fields)
                         unavailable = response.status_code in (503, 504)
                         row = {"input": step["text"], "request": request, "http": response.status_code,
                                "seconds": seconds, "answer": content(body), "response": trim(body),

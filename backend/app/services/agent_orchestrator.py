@@ -23,9 +23,11 @@ from app.services.grounded_composer import compose_grounded_answer
 from app.services.ledger_service import lock_session
 from app.services.planning_options import resolve_planning_options, StoredPlanningOptionsUnavailable
 from app.services.preview_task_graph import CURRENT_TURN, PreviewTaskTurn, ReviewedChatPlan
+from app.services.preview_task_graph import TaskSelectionQuestion
+from app.services.preview_task_router import choose_preview_task, task_label
 from app.services.recurring_contribution import monthly_contribution_vnd
 from app.services.sandbox_adapter import PLANNING_TZ, get_planning_config, planning_date, update_planning_config
-from app.services.semantic_router import choose_semantic_action, verified_quote
+from app.services.semantic_router import SemanticDecision, choose_semantic_action, verified_quote
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import (
@@ -372,6 +374,7 @@ class AgentOrchestrator:
         semantic_narration: bool = False,
         semantic_contract_checks: bool = True,
         preview_task_graph: bool | None = None,
+        multi_task_graph: bool | None = None,
     ) -> None:
         self.semantic_contract_checks = semantic_contract_checks
         self.semantic_narration = semantic_narration
@@ -379,6 +382,8 @@ class AgentOrchestrator:
         self.rule_routing = rule_routing
         self.preview_task_graph = (LLMSettings().llm_preview_task_graph_enabled
                                    if preview_task_graph is None else preview_task_graph)
+        self.multi_task_graph = (LLMSettings().llm_multi_task_graph_enabled
+                                if multi_task_graph is None else multi_task_graph)
         self.cashflow, self.solver = cashflow, solver
         self.memory, self.execution = memory, execution
         self.gateway = gateway if gateway is not None else LLMGateway()
@@ -419,18 +424,68 @@ class AgentOrchestrator:
         active_id = memory.active_plan.plan_id if memory.active_plan else None
         recalculating_preview = False
         recalculation_note = ""
+        task_navigation = False
         task_turn = None
         if self.preview_task_graph and self.semantic_routing and isinstance(cashflow_db, Session):
             task_turn = PreviewTaskTurn(cashflow_db, session_id, active_id)
             CURRENT_TURN.set(task_turn)
-            if task_turn.task is None:
+            if not task_turn.registry.tasks:
                 # Adopt a still-visible pre-trial preview without changing its identity.
                 previous_review = _latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
+        if task_turn and self.multi_task_graph and not saving_review and task_turn.registry.tasks:
+            # A stale UI question may belong to a suspended task, but never to
+            # another session. Validate ownership before asking the model.
+            known_question = task_turn.question_task(request.clarification_id)
+            if (request.clarification_id and not known_question and
+                    (not memory.pending_clarification or request.clarification_id != memory.pending_clarification.clarification_id)):
+                raise AgentToolError("Clarification does not belong to this session")
+            choice = await choose_preview_task(self.gateway, request, task_turn,
+                core_pending=get_planning_config(cashflow_db, session_id).get("core_chat_pending"))
+            task_turn.routing = choice.action
+            if choice.action in ("list", "clarify"):
+                tasks = [t for t in task_turn.registry.tasks.values() if t.status != "CANCELLED"
+                    and (choice.action == "list" or not choice.candidates or t.task_id in choice.candidates)]
+                labels = [task_label(t) for t in tasks]
+                question = ("Mình đang giữ các bản sau:\n" if choice.action == "list" else "Bạn muốn tiếp tục bản nào? Mình chưa áp dụng thay đổi:\n") + "\n".join(labels)
+                answer = pending_response(request, question, ["Tiếp tục " + label for label in labels[:4]])
+                task_turn.registry.selection_question = TaskSelectionQuestion(
+                    clarification_id=answer.clarification_id, candidates=[t.task_id for t in tasks],
+                    choices={"Tiếp tục " + task_label(t): t.task_id for t in tasks[:4]})
+                return self._save_turn(session_id, request, memory, answer, tools=["select_preview_task"])
+            if choice.action in ("pause", "cancel"):
+                task_turn.transition(choice.action, target_id=choice.task_id)
+                answer = ProductQAResponse(status="PRODUCT_QA", ai_explanation=(
+                    "Đã tạm gác bản này và giữ dữ liệu để bạn quay lại." if choice.action == "pause" else
+                    "Đã hủy nhiệm vụ xem thử này. Các bản khác vẫn được giữ; kế hoạch đã lưu và số dư ví không thay đổi."),
+                    sources=[AnswerSource(title="Trạng thái nhiệm vụ của phiên", location="backend/app/services/preview_task_graph.py", checked_on=planning_date())])
+                return self._save_turn(session_id, request, memory, answer, tools=["manage_preview_tasks"])
+            if choice.action == "new":
+                task_turn.transition("replace", user_text=request.raw_text)
+            elif choice.action in ("current", "resume"):
+                task_turn.transition("select", target_id=choice.task_id)
+                task_navigation = choice.navigation_only and not choice.has_new_inputs
+            if task_turn.selected and task_turn.task:
+                selected = task_turn.task
+                pending = selected.pending
+                if pending is None and selected.semantic_pending:
+                    saved = selected.semantic_pending
+                    pending = pending_response(PlanGenerateRequest.model_validate(saved["original_request"]), saved["question"], [])
+                    pending = pending.model_copy(update={"clarification_id": saved["clarification_id"]})
+                memory = memory.model_copy(update={"pending_clarification": pending,
+                    "recent_messages": selected.messages, "conversation_summary": None})
+                request = request.model_copy(update={"clarification_id": pending.clarification_id if pending else None})
+                if task_navigation and pending:
+                    prefix = "Đang tiếp tục " + task_label(selected) + ". "
+                    if not pending.clarification_question.startswith("Đang tiếp tục Bản"):
+                        pending = pending.model_copy(update={"clarification_question": prefix + pending.clarification_question})
+                    return self._save_turn(session_id, request, memory, pending, tools=["resume_preview_task"])
+            elif memory.pending_clarification and task_turn.question_task(memory.pending_clarification.clarification_id):
+                memory = memory.model_copy(update={"pending_clarification": None})
+                request = request.model_copy(update={"clarification_id": None})
         if saving_review:
-            reviewed = (task_turn.task.review if task_turn and task_turn.task
-                        else _latest_chat_review(memory, latest_only=True))
+            reviewed = (task_turn.task.review if task_turn and task_turn.task else None) if task_turn else _latest_chat_review(memory, latest_only=True)
             if not reviewed:
                 if request.reviewed_preview_id:
                     raise PlanVersionConflictError("Bản xem thử đã thay đổi. Hãy xem lại trước khi lưu.")
@@ -492,6 +547,8 @@ class AgentOrchestrator:
                 configuration = get_planning_config(cashflow_db, session_id)
                 saved_core = configuration.get("core_chat_pending")
                 semantic_pending = configuration.get("semantic_chat_pending")
+                if task_turn and task_turn.selected and task_turn.routing:
+                    semantic_pending = task_turn.task.semantic_pending
                 exact_confirmation = bool(
                     saved_core and request.clarification_id == saved_core.get("clarification_id")
                     and saved_core.get("field") == "confirm"
@@ -499,7 +556,7 @@ class AgentOrchestrator:
                 )
                 if not exact_confirmation:
                     record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan else None
-                    plan_state = None if record is None else {
+                    plan_state = None if record is None or (task_turn and task_turn.selected and task_turn.routing) else {
                         "plan_id": record.id, "version": record.version,
                         "risk_level_input": record.risk_level_input, "policy_version": record.policy_version,
                         "goals": record.goals_json,
@@ -508,7 +565,7 @@ class AgentOrchestrator:
                         "required_monthly_vnd": record.simulation_json.get("total_monthly_required_vnd"),
                     }
                     try:
-                        semantic = await choose_semantic_action(
+                        semantic = SemanticDecision(action="delegate_planner", preview_task_relation="resume", preview_operation="recalculate") if task_navigation and task_turn.task.goals else await choose_semantic_action(
                             self.gateway, request, memory, saved_core, semantic_pending,
                             plan_state, validate_contract=self.semantic_contract_checks,
                             preview_task=task_turn.task.packet() if task_turn and task_turn.task else None,
@@ -529,7 +586,7 @@ class AgentOrchestrator:
                         return self._save_turn(session_id, request, memory, answer, tools=["semantic_scope_check"])
                     if semantic.action in ("cancel", "clarify"):
                         if semantic.action == "cancel":
-                            if task_turn:
+                            if task_turn and task_turn.routing != "none":
                                 task_turn.transition("cancel")
                             update_planning_config(cashflow_db, session_id, core_chat_pending=None, semantic_chat_pending=None)
                             answer = ProductQAResponse(
@@ -583,11 +640,11 @@ class AgentOrchestrator:
                         # A model cannot replace a preview that does not exist;
                         # the existing saved-plan context still belongs to NLP.
                         relation = semantic.preview_task_relation if task_turn.task else "unrelated"
-                        explicit_replace = relation == "replace"
+                        explicit_replace = relation == "replace" if not task_turn.routing else task_turn.routing == "new"
                         starting_task = task_turn.task is None
                         if not task_turn.task and request.preview:
                             relation = "replace"
-                        task = task_turn.transition({"resume": "resume", "replace": "replace", "unrelated": "ignore"}[relation])
+                        task = task_turn.task if task_turn.routing and task_turn.selected else task_turn.transition({"resume": "resume", "replace": "replace", "unrelated": "ignore"}[relation], user_text=request.raw_text)
                         if relation == "resume" and task is None and not starting_task:
                             raise PlanVersionConflictError("Kế hoạch gốc của bản xem thử đã thay đổi. Hãy tạo lại bản xem thử trước khi chỉnh.")
                         if explicit_replace:
@@ -620,7 +677,7 @@ class AgentOrchestrator:
                                 request = request.model_copy(update={"clarification_id": None})
                                 effective_request = request.model_copy(update={"clarification_id": None, "preview": True})
                             context = _extraction_context(memory, effective_request)
-                            if explicit_replace or (planner_pending and planner_pending.extraction.intent == "CREATE_PLAN"):
+                            if explicit_replace or (task_turn.routing and not task.goals) or (planner_pending and planner_pending.extraction.intent == "CREATE_PLAN"):
                                 context.update(active_goals=[], original_plan=None, structured_state="{}")
                             if explicit_replace:
                                 context.update(messages=[], conversation_summary=None)
@@ -628,6 +685,12 @@ class AgentOrchestrator:
                                 context["active_goals"] = [g.model_dump(mode="json") for g in task.goals]
                                 context["preview_reference_date"] = task.reference_date.isoformat()
                             context["preview_task"] = task.packet()
+                            if self.multi_task_graph:
+                                context["messages"] = [_message_for_extraction(m) for m in task.messages]
+                                context["conversation_summary"] = None
+                                context["original_plan"] = json.dumps([g.model_dump(mode="json") for g in task.original_goals], ensure_ascii=False)
+                                context["structured_state"] = json.dumps({"preview_task_id": task.task_id,
+                                    "goals": [g.model_dump(mode="json") for g in task.goals]}, ensure_ascii=False)
                             # Any edit must be reviewed again before it can be saved.
                             task_turn.invalidate_review()
                     context["semantic_scope_verified"] = True
@@ -686,6 +749,17 @@ class AgentOrchestrator:
         } if adding_goals else context)
         extracted = (GoalExtractionResult(intent="ADJUST_PLAN") if recalculating_preview
                      else await self.nlp.analyze(effective_request, context=extraction_context))
+        selected_task = task_turn.task if task_turn and task_turn.selected else None
+        independent_draft = bool(selected_task and not selected_task.goals and
+            (task_turn.routing in ("new", "current", "resume") or not memory.active_plan))
+        if independent_draft:
+            # A task that has never reached a complete review is a draft being
+            # created, even if NLP calls a short answer an adjustment. It cannot
+            # inherit preferences or goals from the actual saved plan.
+            if isinstance(extracted, PendingClarification) and extracted.extraction.intent == "ADJUST_PLAN":
+                extracted = extracted.model_copy(update={"extraction": extracted.extraction.model_copy(update={"intent": "CREATE_PLAN"})})
+            elif isinstance(extracted, GoalExtractionResult) and extracted.intent == "ADJUST_PLAN":
+                extracted = extracted.model_copy(update={"intent": "CREATE_PLAN"})
         if isinstance(extracted, (PendingClarification, UnavailablePlanResponse)):
             response = extracted
             if isinstance(extracted, PendingClarification):
@@ -695,8 +769,8 @@ class AgentOrchestrator:
             tools = ["lookup_budget_range"] if isinstance(extracted, PendingClarification) and extracted._budget_lookup_attempted else []
             return self._save_turn(session_id, request, memory, response, tools=tools)
 
-        selected_task = task_turn.task if task_turn and task_turn.selected else None
-        planning_active = selected_task.goal_reference() if selected_task and selected_task.goals else memory.active_plan
+        planning_active = (selected_task.goal_reference() if selected_task and selected_task.goals
+            else None if independent_draft else memory.active_plan)
         protected_ids = extracted.protected_goal_ids
         if protected_ids:
             valid_ids = {g.goal_id for g in planning_active.active_goals} if planning_active else set()
@@ -715,9 +789,10 @@ class AgentOrchestrator:
                     tools=[],
                 )
         if self.semantic_routing and extracted.intent in ("CREATE_PLAN", "ADJUST_PLAN"):
-            record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan and isinstance(cashflow_db, Session) else None
+            record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if not independent_draft and memory.active_plan and isinstance(cashflow_db, Session) else None
             try:
-                options = resolve_planning_options(effective_request, extracted, record,
+                preference_extraction = extracted.model_copy(update={"intent": "ADJUST_PLAN"}) if adding_goals and selected_task and selected_task.goals else extracted
+                options = resolve_planning_options(effective_request, preference_extraction, record,
                     preview_options=(selected_task.risk_level,
                         selected_task.requested_budget_vnd if selected_task.options_version == 2 else selected_task.budget_vnd)
                     if selected_task and selected_task.risk_level is not None and selected_task.budget_vnd is not None else None)
@@ -1116,6 +1191,9 @@ class AgentOrchestrator:
         public_response.trace = _turn_trace(public_response.trace, tools or [])
         if pending:
             pending = pending.model_copy(update={"trace": public_response.trace})
+            if pending.extraction.risk_hint is not None:
+                pending = pending.model_copy(update={"original_request": pending.original_request.model_copy(update={
+                    "risk_level": pending.extraction.risk_hint, "risk_level_explicit": True})})
         entry = public_response.model_dump(mode="json")
         if changed_goal_ids:
             entry["changed_goal_ids"] = changed_goal_ids
@@ -1123,7 +1201,13 @@ class AgentOrchestrator:
             entry["reviewed_plan"] = reviewed.model_dump(mode="json", exclude={"simulation", "explanation"})
         task_turn = CURRENT_TURN.get()
         if task_turn:
-            task_turn.transition("observe", pending=pending, review=reviewed, ready=response.status == "READY")
+            compact = {key: entry[key] for key in ("status", "clarification_question", "quick_options", "preview_id") if key in entry}
+            task_semantic = None
+            if task_turn.selected and pending and pending.extraction.intent == "ASK_PRODUCT_QA":
+                task_semantic = get_planning_config(task_turn.db, session_id).get("semantic_chat_pending")
+            task_turn.transition("observe", pending=pending, review=reviewed, ready=response.status == "READY",
+                saved_plan_id=getattr(response, "plan_id", None), user_text=request.raw_text,
+                assistant_text=json.dumps(compact, ensure_ascii=False), semantic_pending=task_semantic)
             task_turn.persist()
         self.memory.save_turn(
             session_id, user_message=ChatMessage(role="USER", content=request.raw_text),

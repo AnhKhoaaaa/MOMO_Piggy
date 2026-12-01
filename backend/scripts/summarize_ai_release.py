@@ -9,6 +9,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def financial_snapshot(snapshot):
+    state = snapshot["state"]
+    result = {"wallet_balance_vnd": state["wallet_balance_vnd"], "posted": snapshot["posted"],
+        "active_plan_id": (state.get("active_plan") or {}).get("plan_id")}
+    registry = snapshot.get("planning_config", {}).get("preview_task_graph_v2")
+    if registry:
+        result["preview_tasks"] = {"active_task_id": registry["active_task_id"],
+            "revision": registry["revision"], "tasks": [{
+                key: task.get(key) for key in ("task_id", "ordinal", "status", "base_plan_id",
+                    "goals", "risk_level", "requested_budget_vnd", "original_goals", "saved_plan_id")
+            } | {"pending": task.get("pending"), "semantic_pending": task.get("semantic_pending"),
+                 "reviewed_preview_id": (task.get("review") or {}).get("preview_id")}
+            for task in registry["tasks"].values()]}
+    return result
+
+
 def summarize(folder):
     cases, manifests = [], []
     for path in sorted(folder.glob("shard_*/conversations.json")):
@@ -35,8 +51,9 @@ def summarize(folder):
                 "solver_calls": core, "tools": row.get("tools"), "checks": row.get("checks"),
                 "outcome": row["outcome"], "seconds": row.get("seconds"),
                 "decisions": [e["output"] for e in row.get("traces", []) if e.get("schema") == "SemanticDecision" and e.get("output")],
-                "financial_evidence": {phase: {"wallet_balance_vnd": row[phase]["state"]["wallet_balance_vnd"],
-                    "posted": row[phase]["posted"], "active_plan_id": (row[phase]["state"].get("active_plan") or {}).get("plan_id")}
+                "task_decisions": [{"schema": e["schema"], "output": e["output"]} for e in row.get("traces", [])
+                    if e.get("schema") in ("TaskRoutingDecision", "TaskRoutingReview") and e.get("output")],
+                "financial_evidence": {phase: financial_snapshot(row[phase])
                     for phase in ("before", "after") if phase in row},
             })
         evidence.append(compact)
@@ -54,6 +71,7 @@ def summarize(folder):
         "wallet_or_ledger_write_violations": sum(not t.get("checks", {}).get("no_wallet_or_ledger_write", True) for t in turns),
         "preview_plan_write_violations": sum(not t.get("checks", {}).get("preview_plan_unchanged", True) for t in turns),
         "model": manifests[0]["model"], "graph_enabled": manifests[0]["graph_enabled"],
+        "multi_task_enabled": manifests[0].get("multi_task_enabled", False),
         "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."}
     return summary, evidence, manifests
 

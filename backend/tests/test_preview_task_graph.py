@@ -160,6 +160,7 @@ def test_edit_preview_preserves_identity_options_and_requires_fresh_review(api_c
     assert stale.status_code == 409
     assert api_client.get(base + "/state").json()["active_plan"] is None
     saved = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=changed["preview_id"])
+    assert saved.status_code == 200, saved.text
     assert saved.json()["status"] == "READY", saved.text
     with Session(db_engine) as db:
         assert get_planning_config(db, "task-test")[KEY] is None
@@ -207,7 +208,9 @@ def test_changed_saved_plan_cannot_resume_stale_draft(db):
     db.commit()
     reloaded = PreviewTaskTurn(db, "stale-task", "new-plan")
     assert reloaded.transition("resume") is None
-    assert reloaded.task is None
+    assert reloaded.task is not None  # Stale facts are retained, never silently discarded.
+    assert reloaded.transition("select", target_id=reloaded.task.task_id) is not None
+    assert reloaded.task.base_plan_id == "new-plan"
 
 
 def test_competing_task_revision_is_rejected(db_engine):
@@ -254,7 +257,9 @@ def test_new_task_with_saved_plan_does_not_inherit_old_target(api_client, db_eng
     _, controls = trial_agent
     base = setup(api_client)
     preview = send(api_client, base, "Mình muốn mua xe 45 triệu trong 12 tháng").json()
-    saved = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=preview["preview_id"]).json()
+    response = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=preview["preview_id"])
+    assert response.status_code == 200, response.text
+    saved = response.json()
     assert saved["status"] == "READY"
     pending = send(api_client, base, "Bỏ xe, lập mục tiêu mua laptop").json()
     assert pending["status"] == "NEEDS_CLARIFICATION"

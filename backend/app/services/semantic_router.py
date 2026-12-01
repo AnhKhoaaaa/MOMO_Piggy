@@ -567,6 +567,14 @@ Nếu câu hiện tại có sửa tiền/hạn/vốn/ưu tiên/thu chi thì prev
                             "preview_task_relation": "resume", "preview_operation": "recalculate"})
                     elif decision.preview_operation == "recalculate":
                         decision = decision.model_copy(update={"preview_operation": "edit"})
+            if (preview_task and preview_task.get("goals") and not preview_task.get("pending")
+                    and decision.action == "delegate_planner" and decision.preview_operation != "recalculate"
+                    and decision.clarification_question and len(decision.clarification_options) >= 2):
+                # An actor that offers unresolved alternatives cannot also authorize
+                # financial extraction. Keep its question instead of silently choosing
+                # a role for a number. Verified explicit recalculation above is separate.
+                decision = decision.model_copy(update={"action": "clarify", "arguments": None,
+                    "resume_action": "delegate_planner"})
             return decision
     if validate_contract and decision.action in QUESTIONS_TOOL_NAMES:
         # A failed candidate is never a partially validated source of pending state.

@@ -173,8 +173,17 @@ năng retry và phục hồi tiến độ cho kế hoạch cũ.
 
 Khi semantic routing bật, LangGraph quản lý nhiệm vụ tạo/chỉnh preview theo phiên.
 `LLM_PREVIEW_TASK_GRAPH_ENABLED` mặc định `true`; đặt `false` để dùng lại luồng cũ.
+`LLM_MULTI_TASK_GRAPH_ENABLED=true` bật kho nhiều nhiệm vụ: mỗi bản giữ riêng mục
+tiêu, cấu hình yêu cầu, câu hỏi đang chờ và lịch sử rút gọn. Có thể nói “tạm gác bản
+xe, lập riêng bản laptop”, rồi “quay lại bản xe”. AI chọn nhiệm vụ trước khi trích
+xuất; tham chiếu mơ hồ phải hỏi chọn bản. Một bản có thể chứa nhiều mục tiêu.
+
+Kho lưu tối đa 64 nhiệm vụ trong mỗi session, gồm bản đã lưu/hủy; không tự xóa bản
+cũ khi đầy. Không phải bộ nhớ dùng chung giữa các session. Đặt riêng cờ multi-task
+`false` để tắt lựa chọn nhiều bản; dữ liệu kho vẫn giữ trong SQL.
+
 Task lưu trong cấu hình PLANNING cùng giao dịch SQL của lượt chat, độc lập với 10
-tin nhắn gần nhất. Không cần migration mới. Đây là lưu ở ranh giới lượt HTTP,
+tin nhắn gần nhất của từng nhiệm vụ. Không cần migration mới. Đây là lưu ở ranh giới lượt HTTP,
 không phải native checkpointer khôi phục từng node của LangGraph.
 
 AI chọn hành động và trích xuất dữ liệu theo schema Pydantic. Backend kiểm chứng
@@ -196,3 +205,8 @@ Các lệnh gọi provider đang cấu hình và có chi phí tương ứng. Ch�
 để giữ nguyên kết quả cũ. Đánh giá tiền/hạn thực sự truyền vào Core, câu trả lời và
 nguồn, cùng việc kế hoạch/ví/sổ có đổi ngoài yêu cầu hay không. Xem
 [kết quả và phần còn cần Core](../docs/ai_release_2026-12-02/REPORT.md).
+
+Kiểm thử nhiều nhiệm vụ dùng `scripts/audit_multi_task.py FRESH_OUTPUT/shard_0 0/3`
+(lặp với shard 1/3 và 2/3). Thêm `--baseline` để chạy lại 46 ca cũ với chế độ nhiều
+nhiệm vụ bật. Xuất bằng chứng bằng `summarize_ai_release.py` như trên. Xem
+[thiết kế, phạm vi và kết quả nhiều nhiệm vụ](../docs/multi_task_2026-12-02/REPORT.md).
