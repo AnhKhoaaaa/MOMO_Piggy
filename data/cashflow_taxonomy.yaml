@@ -112,6 +112,9 @@ protected_non_name_phrases:
   - "gia dinh"
   - "o to"
   - "thu do"
+  - "bao duong"
+  - "dinh ky"
+  - "duong so"
   - "ha noi"
   - "ho chi minh"
   - "van phong"
@@ -182,6 +185,9 @@ protected_follow_tokens:
   - "cinema"
   - "bookstore"
   - "mart"
+  - "so"
+  - "ky"
+  - "duong"
 
 # Deterministic inflow rules (checked in order; INCOME_ONEOFF before INCOME_STABLE).
 inflow_rules:
