@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { EmergencyFactorFields } from "../flow/EmergencyFundScreen";
 import { CashflowCategories, cashflowCategoryNames } from "./CashflowCategories";
+import { CashflowSchedule } from "./CashflowSchedule";
 import {
   ErrorNotice, inputClass, MissingCashflow, NumberField, PlannerDetails, PlannerScreen, readInteger,
   RequestStatus, type SessionProps, usePlannerAction, Values,
@@ -567,6 +568,16 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
               </ul>
               <ErrorNotice error={review.error} />
             </Card>
+          )}
+
+          {data.schedule && (
+            <CashflowSchedule
+              sessionId={sessionId}
+              schedule={data.schedule}
+              onSaved={() => {
+                void cash.reload();
+              }}
+            />
           )}
 
           <Card className="space-y-2.5">

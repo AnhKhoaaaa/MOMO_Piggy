@@ -233,7 +233,15 @@ export function InlineExpenseCard({
 
       {f.questions.length > 0 && (
         <Notice tone="info" className="text-xs">
-          {f.questions[0]}
+          <span>{f.questions[0]}</span>
+          {view.terms.calendarReviewed && (
+            <Link
+              href="/app/cash-flow"
+              className="mt-1.5 inline-block font-semibold text-visor-700 underline"
+            >
+              Mở lịch thu chi →
+            </Link>
+          )}
         </Notice>
       )}
 
