@@ -36,6 +36,7 @@ class ReviewedChatPlan(PlannerModel):
     requested_risk_level: int
     options_version: Literal[1, 2] = 1
     requested_budget_vnd: Vnd | None = None
+    standalone: bool = False
 
 
 class PreviewTask(PlannerModel):
@@ -189,12 +190,13 @@ def _recalculate(state: Transition) -> dict:
 
 
 def _observe(state: Transition) -> dict:
-    bank = state["registry"].model_copy(deep=True)
-    task = bank.tasks.get(bank.active_task_id)
+    bank = state["registry"]
     review, pending = state.get("review"), state.get("pending")
+    if not state.get("selected") and (bank.tasks or not review or review.standalone):
+        return {}
+    bank = bank.model_copy(deep=True)
+    task = bank.tasks.get(bank.active_task_id)
     planner_pending = pending and pending.extraction.intent in ("CREATE_PLAN", "ADJUST_PLAN")
-    if not state.get("ready") and not review and not state.get("selected"):
-        return {}  # Interleaved Q&A and Core questionnaires cannot overwrite facts.
     if task is None:
         if not review:
             return {}
@@ -206,6 +208,7 @@ def _observe(state: Transition) -> dict:
         values |= {"pending": pending, "review": None, "semantic_pending": None}
     if state.get("semantic_pending") is not None:
         values["semantic_pending"] = state["semantic_pending"]
+        values["review"] = None
     if review:
         values |= {"review": review, "goals": review.goals, "risk_level": review.requested_risk_level,
                    "budget_vnd": review.simulation.budget_vnd, "reference_date": planning_date(),

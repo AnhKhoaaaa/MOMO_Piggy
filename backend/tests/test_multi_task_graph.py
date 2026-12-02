@@ -10,9 +10,12 @@ from app.api.routes.planner import get_agent
 from app.database.session import get_db
 from app.main import app
 from app.schemas.planner import ContextualGoalExtraction, GoalExtractionResult, PendingClarification
+from app.services import agent_orchestrator as orch
 from app.services.agent_orchestrator import AgentOrchestrator
 from app.services.cashflow_service import CashflowService
+from app.services.core_chat_service import CoreChatInput
 from app.services.execution_service import ExecutionService
+from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.preview_task_graph import KEY, STORE_KEY, PreviewTaskRegistry, PreviewTaskTurn
@@ -426,3 +429,81 @@ def test_first_preview_of_saved_plan_edit_still_uses_its_authorized_context(api_
     task=by_number(bank(db_engine),1)
     assert [(g.target_amount_vnd,g.horizon_months)for g in task.goals]==[(45_000_000,18)]
     assert api_client.get(base+"/state").json()["active_plan"]==original
+
+
+def test_resume_preserves_semantic_question(api_client, db_engine, multi_agent, monkeypatch):
+    base = setup(api_client)
+    create_pair(api_client, base, multi_agent)
+    monkeypatch.setattr(orch, "choose_semantic_action", AsyncMock(side_effect=[
+        SemanticDecision(action="clarify", clarification_question="50 triệu cho xe dùng làm gì?",
+                         clarification_options=["Đổi giá xe", "Vốn đã có"]),
+        SemanticDecision(action="clarify", clarification_question="30 triệu cho laptop dùng làm gì?"),
+    ]))
+    multi_agent.update(route="current", number=1)
+    car = send(api_client, base, "Xe: 50 triệu").json()
+    assert car["status"] == "NEEDS_CLARIFICATION", car
+    multi_agent.update(route="current", number=2)
+    laptop = send(api_client, base, "Laptop: 30 triệu").json()
+    assert laptop["status"] == "NEEDS_CLARIFICATION", laptop
+    multi_agent.update(route="resume", number=1, navigation=True)
+    resumed = send(api_client, base, "Quay lại bản xe").json()
+    assert resumed["clarification_id"] == car["clarification_id"], resumed
+    assert resumed["quick_options"] == car["quick_options"]
+    registry = bank(db_engine)
+    assert by_number(registry, 1).semantic_pending["clarification_id"] == car["clarification_id"]
+    assert by_number(registry, 2).semantic_pending["clarification_id"] == laptop["clarification_id"]
+
+
+def test_exact_assessment_confirm_does_not_call_llm(api_client, multi_agent, monkeypatch):
+    base = setup(api_client)
+    create_pair(api_client, base, multi_agent)
+    multi_agent.update(route="none", number=None)
+    monkeypatch.setattr(orch, "choose_semantic_action", AsyncMock(return_value=SemanticDecision(
+        action="assess_risk", arguments=CoreChatInput(tool="assess_risk", q1_loss_reaction=1, q2_return_volatility=1, q3_experience=1)
+    )))
+    question = send(api_client, base, "Đánh giá rủi ro, cả ba chọn 1").json()
+    assert question["quick_options"] == ["Xác nhận lưu đánh giá"], question
+    router = AsyncMock(side_effect=LLMGatewayError("offline"))
+    monkeypatch.setattr(orch, "choose_preview_task", router)
+    response = send(api_client, base, "Xác nhận lưu đánh giá", clarification_id=question["clarification_id"], preview=False)
+    assert response.status_code == 200, response.text
+    router.assert_not_awaited()
+    assert api_client.get(base + "/suitability").json()["willingness_level"] == 1
+
+
+def test_cannot_save_preview_after_semantic_edit_needs_clarification(api_client, multi_agent, monkeypatch):
+    base = setup(api_client)
+    old = send(api_client, base, "Mua xe 45 triệu trong 12 tháng").json()
+    assert old["status"] == "PREVIEW", old
+    monkeypatch.setattr(orch, "choose_semantic_action", AsyncMock(return_value=SemanticDecision(
+        action="clarify", clarification_question="50 triệu là giá xe mới hay tiền đang có?"
+    )))
+    clarification = send(api_client, base, "Đổi bản xe: 50 triệu").json()
+    assert clarification["status"] == "NEEDS_CLARIFICATION", clarification
+    response = send(api_client, base, "Lưu kế hoạch", reviewed_preview_id=old["preview_id"], preview=False)
+    assert response.status_code == 409, response.text
+    assert api_client.get(base + "/state").json()["active_plan"] is None
+
+
+def test_preview_of_saved_plan_edit_does_not_overwrite_unrelated_task(api_client, db_engine, multi_agent, monkeypatch):
+    base = setup(api_client)
+    car = send(api_client, base, "Mua xe 45 triệu trong 12 tháng").json()
+    saved = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=car["preview_id"])
+    assert saved.json()["status"] == "READY", saved.text
+    multi_agent.update(route="new", goals=[LAPTOP])
+    laptop = send(api_client, base, "Lập riêng bản laptop").json()
+    assert laptop["status"] == "PREVIEW", laptop
+    before = by_number(bank(db_engine), 2)
+    multi_agent.update(route="none", number=None, edit={"target_amount_vnd": 50_000_000})
+    monkeypatch.setattr(orch, "choose_semantic_action", AsyncMock(return_value=SemanticDecision(
+        action="delegate_planner", preview_task_relation="unrelated"
+    )))
+    recalculated = send(api_client, base, "Tính thử nếu sửa mục tiêu xe trong kế hoạch đang lưu thành 50 triệu").json()
+    assert recalculated["status"] == "PREVIEW", recalculated
+    after = by_number(bank(db_engine), 2)
+    assert after == before
+    updated = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=recalculated["preview_id"])
+    assert updated.json()["status"] == "READY", updated.text
+    assert by_number(bank(db_engine), 2) == before
+    goals = api_client.get(base + "/state").json()["active_plan"]["goals"]
+    assert [(goal["title"], goal["target_amount_vnd"]) for goal in goals] == [("Mua xe", 50_000_000)]

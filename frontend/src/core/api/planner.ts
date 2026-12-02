@@ -553,7 +553,7 @@ export function plannerApi(sessionId: string) {
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; reviewedPreviewId?: string }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
