@@ -685,6 +685,7 @@ class ProductQAResponse(PlannerModel):
     ai_explanation: str = Field(min_length=1)
     sources: list[AnswerSource] = Field(min_length=1)
     trace: PlannerTrace | None = None
+    expense_case: dict | None = None
 
 
 PlanGenerateResponse = Annotated[

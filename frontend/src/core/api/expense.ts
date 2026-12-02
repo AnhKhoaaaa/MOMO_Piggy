@@ -1,0 +1,137 @@
+import { request } from "./client";
+
+export interface ExpenseTerms {
+  amountVnd: number;
+  dueDate: string;
+  walletFloorVnd: number;
+  reserveFloorVnd: number;
+  allowReserve: boolean;
+  calendarReviewed: boolean;
+  protectedBillIds: string[];
+  keepCurrentContributions: boolean;
+  futureBudgetCapVnd: number | null;
+  flexibleGoalId: string | null;
+  periods: number;
+}
+
+interface GoalOutcome {
+  goalId: string;
+  title: string;
+  nextVnd: number;
+  contributedVnd: number;
+  completionPeriod: number | null;
+}
+
+export interface BudgetScenario {
+  goals: GoalOutcome[];
+  nextRefillVnd: number;
+  refillVnd: number;
+  outstandingVnd: number;
+  refillCompletionPeriod: number | null;
+}
+
+export interface DueBill {
+  id: string;
+  name: string;
+  amountVnd: number;
+  dueDate: string;
+}
+
+export interface ExpenseAlternative {
+  allowReserve: boolean;
+  status: "FEASIBLE" | "SHORTFALL" | "NEEDS_INPUT";
+  fromWalletVnd: number;
+  fromReserveVnd: number;
+  missingVnd: number;
+  walletAfterPaymentVnd: number | null;
+  reserveAfterVnd: number;
+  triggersRiskLock: boolean;
+}
+
+export interface ExpenseContextView {
+  usedTransactionHistory: boolean;
+  today: string;
+  walletVnd: number;
+  reserveVnd: number;
+  efTargetVnd: number;
+  bills: DueBill[];
+  goals: { goalId: string; title: string; remainingVnd: number; monthlyVnd: number }[];
+  hasActivePlan: boolean;
+  scheduleReady: boolean;
+  scheduleWarnings: string[];
+}
+
+export interface ExpenseView {
+  caseId: string;
+  actuallyRefilledVnd: number;
+  revision: number;
+  terms: ExpenseTerms;
+  review: {
+    today: string;
+    walletVnd: number;
+    reserveVnd: number;
+    efTargetVnd?: number;
+    goals: { goalId: string; title: string }[];
+    currentGoals: { goalId: string; title: string; plannedVnd: number; afterVnd: number | null }[];
+    currentCommittedVnd: number;
+    currentCapacityAfterVnd: number;
+    currentCommitmentGapVnd: number;
+    triggersRiskLock?: boolean;
+    riskLockWarning?: string | null;
+    alternatives?: {
+      keepReserve: ExpenseAlternative;
+      useReserve: ExpenseAlternative;
+    } | null;
+    groundedSummary?: string;
+    funding: {
+      status: "FEASIBLE" | "SHORTFALL" | "NEEDS_INPUT";
+      questions: string[];
+      bills: DueBill[];
+      walletCapacityVnd: number;
+      fromWalletVnd: number;
+      fromReserveVnd: number;
+      reserveAfterVnd: number;
+      walletAfterPaymentVnd: number | null;
+      missingVnd: number;
+      baselineShortfallVnd: number;
+    };
+    earlierRefillVnd: number;
+    recovery: {
+      budgetVnd: number;
+      periods: number;
+      commitmentGapVnd: number;
+      keep: BudgetScenario | null;
+      refillFirst: BudgetScenario | null;
+      note: string;
+    } | null;
+  };
+  receipt: { expenseTxId: string; paidVnd: number; reserveUsedVnd: number; walletAfterVnd: number; reserveAfterVnd: number } | null;
+}
+
+export interface Suggestion {
+  amountVnd: number | null;
+  dueDate: string | null;
+  protectedQuote: string | null;
+  event: "PROPOSED" | "PAID" | "UNCLEAR";
+  usedModel: boolean;
+  allowReserve?: boolean | null;
+  matchedBillIds?: string[];
+  ambiguousBillIds?: string[];
+  matchedFlexibleGoalId?: string | null;
+}
+
+export function expenseApi(sessionId: string) {
+  const base = `/planner/sessions/${encodeURIComponent(sessionId)}/expense-cases`;
+  const url = (id: string) => base + "/" + encodeURIComponent(id);
+  return {
+    context: () => request<ExpenseContextView>("GET", base + "/context"),
+    recovery: (id: string) => request<NonNullable<ExpenseView["review"]["recovery"]>>("GET", url(id) + "/recovery"),
+    read: (id: string) => request<ExpenseView>("GET", url(id)),
+    suggest: (text: string) => request<Suggestion>("POST", base + "/interpret", { body: { text } }),
+    preview: (terms: ExpenseTerms, old: ExpenseView | null) =>
+      old ? request<ExpenseView>("PUT", url(old.caseId), { body: { terms, expectedRevision: old.revision } })
+        : request<ExpenseView>("POST", base, { body: terms }),
+    confirm: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/confirm",
+      { body: { confirm: true, expectedRevision: view.revision } }),
+  };
+}

@@ -28,6 +28,7 @@ import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
+import { InlineExpenseCard } from "./InlineExpenseCard";
 import {
   compactProductName,
   ErrorNotice,
@@ -71,17 +72,47 @@ const RISK_LEVELS = [
   { level: 5, label: "Biến động cao" },
 ] as const;
 
-function AssistantMessage({ content }: { content: string }) {
+function extractExpenseMeta(content: string): { caseId: string; revision?: number } | null {
+  try {
+    const parsed = JSON.parse(content);
+    const ec = parsed?.expense_case ?? parsed?.expenseCase;
+    const caseId = ec?.case_id ?? ec?.caseId;
+    if (typeof caseId === "string" && caseId) {
+      return { caseId, revision: typeof ec?.revision === "number" ? ec.revision : undefined };
+    }
+  } catch {
+    // Plain text fallback
+  }
+  return null;
+}
+
+function AssistantMessage({
+  content,
+  sessionId,
+  showExpenseCard,
+  onExpenseConfirmed,
+}: {
+  content: string;
+  sessionId: string;
+  showExpenseCard: boolean;
+  onExpenseConfirmed: () => void;
+}) {
   let message = content;
   let trace;
+  const expenseMeta = extractExpenseMeta(content);
   try {
     const result = JSON.parse(content);
-    message = result?.clarification_question || result?.ai_explanation || content;
+    message =
+      result?.clarification_question ||
+      result?.clarificationQuestion ||
+      result?.ai_explanation ||
+      result?.aiExplanation ||
+      content;
     if (result?.trace) {
       trace = {
-        toolsUsed: result.trace.tools_used ?? [],
-        policyVersion: result.trace.policy_version,
-        transactionIds: result.trace.transaction_ids ?? [],
+        toolsUsed: result.trace.tools_used ?? result.trace.toolsUsed ?? [],
+        policyVersion: result.trace.policy_version ?? result.trace.policyVersion,
+        transactionIds: result.trace.transaction_ids ?? result.trace.transactionIds ?? [],
       };
     }
   } catch {
@@ -93,6 +124,14 @@ function AssistantMessage({ content }: { content: string }) {
   return (
     <div className="space-y-2">
       <p className="whitespace-pre-line text-sm leading-relaxed">{collapsed ? paragraphs.slice(0, 2).join("\n\n") : normalized}</p>
+      {expenseMeta && showExpenseCard && (
+        <InlineExpenseCard
+          sessionId={sessionId}
+          caseId={expenseMeta.caseId}
+          revision={expenseMeta.revision}
+          onConfirmed={onExpenseConfirmed}
+        />
+      )}
       {collapsed ? (
         <PlannerDetails title="Xem phần giải thích">
           <p className="whitespace-pre-line text-sm leading-relaxed">{paragraphs.slice(2).join("\n\n")}</p>
@@ -157,7 +196,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab);
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
-  const [localTurn, setLocalTurn] = useState<{ text: string; start: number; failed?: boolean }>();
+  const [localTurn, setLocalTurn] = useState<{ text: string; start: number; failed?: boolean; response?: PlanningResult }>();
   const text = entry ?? (fromSpending
     ? "Mình đã ghi khoản chi phát sinh vào ví mô phỏng. Piggy xem lại mức góp và đề xuất cách điều chỉnh kế hoạch cho các kỳ sau nhé."
     : topic ? `Mình muốn lập mục tiêu ${topic}. Piggy giúp mình ước tính nhé.` : "");
@@ -269,6 +308,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       return;
     }
     setChatResult(response);
+    setLocalTurn({ ...turn, response });
     if (response.status === "PREVIEW" || response.status === "NEEDS_CLARIFICATION") {
       setStructuredPreviews((current) => ({ ...current, chat: undefined }));
     }
@@ -357,7 +397,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     id: `task-${previewId}`, label: title, source: { kind: "task", previewId },
   }));
   for (const preview of Object.values(structuredPreviews)) {
-    if (preview.input.expectedActivePlanId !== activePlanId) continue;
+    if (!preview?.input || preview.input.expectedActivePlanId !== activePlanId) continue;
     combineOptions.push({
       id: preview.origin,
       label: `${previewLabels[preview.origin]} · ${preview.input.goals.map((goal) => goal.title).join(", ")}`,
@@ -596,32 +636,82 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 {!chat.loading && !chat.error && !chat.data?.messages.length && !echo && (
                   <AiBubble>
                     <div className="space-y-2 text-sm">
-                      <p>Bạn muốn để dành bao nhiêu, cho việc gì và đến khi nào?</p>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy || !state.data}
-                        onClick={() => { selectTab("preview"); openSample(); }}
-                      >
-                        Thử mẫu đi Nhật và mua nhà
-                      </Button>
+                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản sắp chi gấp?</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          fullWidth={false}
+                          className="px-3"
+                          disabled={busy || !state.data}
+                          onClick={() => { selectTab("preview"); openSample(); }}
+                        >
+                          Thử mẫu đi Nhật & mua nhà
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          fullWidth={false}
+                          className="px-3"
+                          disabled={busy || !state.data}
+                          onClick={() => void submitMessage("Mai cần 3 triệu sửa laptop, giữ tiền học.", { clarify: false })}
+                        >
+                          Thử chi gấp 3tr sửa laptop
+                        </Button>
+                      </div>
                     </div>
                   </AiBubble>
                 )}
 
                 <div role="log" aria-label="Tin nhắn Piggy" className="space-y-3 empty:hidden">
-                {chat.data?.messages.map((message, idx, messages) =>
-                  message.role === "USER" ? (
-                    <UserBubble key={idx} className={idx === messages.length - 1 ? "piggy-message-enter" : undefined}>{message.content}</UserBubble>
-                  ) : (
-                    <AiBubble key={idx} className={idx === messages.length - 1 ? "piggy-message-enter" : undefined}>
-                      <AssistantMessage content={message.content} />
-                    </AiBubble>
-                  ),
-                )}
-                {echo && <div className="piggy-message-enter">
+                {(() => {
+                  const messages = chat.data?.messages ?? [];
+                  const latestIndexByCase = new Map<string, number>();
+                  messages.forEach((m, i) => {
+                    if (m.role !== "USER") {
+                      const meta = extractExpenseMeta(m.content);
+                      if (meta) latestIndexByCase.set(meta.caseId, i);
+                    }
+                  });
+                  return messages.map((message, idx) => {
+                    if (message.role === "USER") {
+                      return (
+                        <UserBubble key={idx} className={idx === messages.length - 1 ? "piggy-message-enter" : undefined}>
+                          {message.content}
+                        </UserBubble>
+                      );
+                    }
+                    const meta = extractExpenseMeta(message.content);
+                    const showCard = Boolean(meta && latestIndexByCase.get(meta.caseId) === idx);
+                    return (
+                      <AiBubble key={idx} className={idx === messages.length - 1 ? "piggy-message-enter" : undefined}>
+                        <AssistantMessage
+                          content={message.content}
+                          sessionId={sessionId}
+                          showExpenseCard={showCard}
+                          onExpenseConfirmed={() => {
+                            void Promise.all([state.reload(), cash.reload()]);
+                          }}
+                        />
+                      </AiBubble>
+                    );
+                  });
+                })()}
+                {echo && <div className="piggy-message-enter space-y-3">
                   <UserBubble>{echo.text}</UserBubble>
                   {echo.failed && <p className="mt-1 text-right text-xs text-danger-700">Chưa nhận được phản hồi</p>}
+                  {echo.response && (
+                    <AiBubble>
+                      <AssistantMessage
+                        content={JSON.stringify(echo.response)}
+                        sessionId={sessionId}
+                        showExpenseCard={Boolean(echo.response.status === "PRODUCT_QA" && echo.response.expenseCase)}
+                        onExpenseConfirmed={() => {
+                          void Promise.all([state.reload(), cash.reload()]);
+                        }}
+                      />
+                    </AiBubble>
+                  )}
                 </div>}
                 </div>
 
@@ -667,7 +757,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   </div>
                 )}
 
-                {chatResult?.status === "PRODUCT_QA" && (
+                {chatResult?.status === "PRODUCT_QA" && !chatResult.expenseCase && (
                   <Card className="border border-line text-xs">
                     <strong className="block">Nguồn tham khảo chính thức</strong>
                     {chatResult.sources.map((src) => (

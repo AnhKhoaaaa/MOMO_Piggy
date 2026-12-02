@@ -489,7 +489,7 @@ export type PlanningResult =
     reviewedGoals?: Goal[] | null; reviewedActivePlanId?: string | null; reviewedRiskLevel?: number | null;
   })
   | Clarification
-  | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
+  | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[]; expenseCase?: Record<string, unknown> | null }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
 export interface ChatState {

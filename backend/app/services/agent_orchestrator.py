@@ -19,6 +19,7 @@ from app.schemas.planner import (
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal, _refusal_text
 from app.services.execution_service import ExecutionService as SandboxExecutionService
 from app.services.core_chat_service import CONFIRM_ASSESSMENT, pending_response, run_core_chat, starts_new_core_chat_turn
+from app.services.expense_chat import ACTIVE_EXPENSE_KEY, active_expense_summary, handle_urgent_expense_chat
 from app.services.grounded_composer import compose_grounded_answer
 from app.services.ledger_service import lock_session
 from app.services.planning_options import resolve_planning_options, StoredPlanningOptionsUnavailable
@@ -530,7 +531,13 @@ class AgentOrchestrator:
             if (request.clarification_id and not known_question and
                     (not memory.pending_clarification or request.clarification_id != memory.pending_clarification.clarification_id)):
                 raise AgentToolError("Clarification does not belong to this session")
-            choice = await choose_preview_task(self.gateway, request, task_turn, core_pending=saved_core)
+            choice = await choose_preview_task(
+                self.gateway,
+                request,
+                task_turn,
+                core_pending=saved_core,
+                active_plan_goals=[g.title for g in memory.active_plan.active_goals] if memory.active_plan else [],
+            )
             task_turn.routing = choice.action
             if choice.action in ("list", "clarify"):
                 tasks = [t for t in task_turn.registry.tasks.values() if t.status != "CANCELLED"
@@ -675,10 +682,17 @@ class AgentOrchestrator:
                             self.gateway, request, memory, saved_core, semantic_pending,
                             plan_state, validate_contract=self.semantic_contract_checks,
                             preview_task=task_turn.task.packet() if task_turn and task_turn.task else None,
+                            active_expense_case=active_expense_summary(cashflow_db, session_id),
                         ))
                     except LLMGatewayError:
                         semantic = None
                 if semantic is not None:
+                    if semantic.action == "review_urgent_expense":
+                        update_planning_config(cashflow_db, session_id, semantic_chat_pending=None)
+                        answer, tools = await handle_urgent_expense_chat(
+                            cashflow_db, self.gateway, session_id, request,
+                        )
+                        return self._save_turn(session_id, request, memory, answer, tools=tools)
                     if semantic.action.startswith("reject_"):
                         intent = {
                             "reject_stock_picking": "OUT_OF_SCOPE_STOCK_PICK",
@@ -695,7 +709,11 @@ class AgentOrchestrator:
                         if semantic.action == "cancel":
                             if task_turn and task_turn.routing != "none":
                                 task_turn.transition("cancel")
-                            update_planning_config(cashflow_db, session_id, core_chat_pending=None, semantic_chat_pending=None)
+                            update_planning_config(
+                                cashflow_db, session_id,
+                                core_chat_pending=None, semantic_chat_pending=None,
+                                **{ACTIVE_EXPENSE_KEY: None},
+                            )
                             answer = ProductQAResponse(
                                 status="PRODUCT_QA",
                                 ai_explanation="Đã dừng yêu cầu đang chờ. Bạn có thể bắt đầu câu hỏi mới. Kế hoạch và số dư ví vẫn giữ nguyên.",

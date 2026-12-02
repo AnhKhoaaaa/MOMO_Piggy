@@ -40,11 +40,10 @@ resume: quay lại một bản đã có, kể cả đã lưu hoặc tạm gác, 
 reference_quote nguyên văn câu tham chiếu. Dùng number để hiểu 'bản 1', 'phương án 2'.
 has_new_inputs=true khi user đồng thời thay tiền, hạn, vốn, mức góp, rủi ro hoặc ưu tiên;
 navigation_only=true khi chỉ yêu cầu mở/quay lại bản, không chỉnh và không hỏi phép tính khác.
-list: user hỏi các bản/mục tiêu/nhiệm vụ đang giữ. pause: tạm gác đúng bản, không hủy.
-cancel: hủy nhiệm vụ preview, không xóa bản lưu hoặc tiền. Hủy bảng hỏi rủi ro/quỹ
-khẩn cấp thuộc none để luồng bảng hỏi xử lý, không hủy task preview đi kèm.
-none: hỏi khái niệm/sản phẩm, đánh giá rủi ro/dự phòng, thao tác trên kế hoạch ĐANG LƯU
-hoặc chuyện khác không thuộc nhiệm vụ preview. Hỏi xen kẽ không đổi/xóa task.
+list: user hỏi các bản/mục tiêu/nhiệm vụ đang giữ.
+pause: CHỈ dùng khi user muốn TẠM GÁC / để sau / tạm dừng để còn quay lại bản xem thử đó.
+cancel: dùng khi user nói hủy, bỏ, hoặc không muốn tiếp tục bản xem thử đó nữa (ví dụ: "không muốn tiếp tục mục tiêu X nữa", "bỏ bản này"). Không xóa bản lưu hoặc tiền. Hủy bảng hỏi rủi ro/quỹ khẩn cấp thuộc none để luồng bảng hỏi xử lý, không hủy task preview đi kèm.
+none: hỏi khái niệm/sản phẩm, đánh giá rủi ro/dự phòng, xem nguồn tiền cho khoản sắp chi gấp trong kỳ (hoặc đổi điều kiện dùng/giữ quỹ của phiếu chi gấp), thao tác trên kế hoạch ĐANG LƯU (ví dụ bỏ/đổi mục tiêu nằm trong active_plan_goals mà không phải bản xem thử trong catalog) hoặc chuyện khác không thuộc nhiệm vụ preview. Hỏi xen kẽ không đổi/xóa task.
 clarify: còn nhiều bản phù hợp (hai bản đi Nhật, 'bản kia' không rõ), trả candidates
 của các bản có thể liên quan, không chọn theo bản gần nhất. Không đoán khi không có
 tham chiếu đủ rõ. Không có task đang chọn, câu ngắn '50 triệu' cũng phải hỏi bản nào.
@@ -69,7 +68,7 @@ khi user hủy bảng hỏi rủi ro/dự phòng; preview_task chỉ khi hủy m
 """.strip()
 
 
-async def choose_preview_task(gateway, request, turn, *, core_pending=None):
+async def choose_preview_task(gateway, request, turn, *, core_pending=None, active_plan_goals=None):
     catalog = turn.catalog()
     issued = turn.registry.selection_question
     if issued and request.raw_text.strip() in issued.choices:
@@ -84,7 +83,7 @@ async def choose_preview_task(gateway, request, turn, *, core_pending=None):
     packet = {"user_message": request.raw_text, "active_task_id": turn.registry.active_task_id,
         "clarification_task_id": question_task.task_id if question_task else None,
         "selection_question": turn.registry.selection_question.model_dump() if turn.registry.selection_question else None,
-        "core_question": core_pending, "catalog": catalog}
+        "core_question": core_pending, "active_plan_goals": active_plan_goals or [], "catalog": catalog}
     decision = await gateway.generate_structured(system=SYSTEM,
         prompt=json.dumps(packet, ensure_ascii=False), response_model=TaskRoutingDecision)
     if decision.action in ("current", "resume", "pause", "cancel"):

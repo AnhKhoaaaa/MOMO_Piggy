@@ -13,7 +13,8 @@ from app.services.planning_knowledge import ConceptId
 
 Action = Literal[
     "assess_risk", "assess_emergency_fund", "build_roadmap", "optimize_portfolio", "evaluate_auth",
-    "explain_monthly_contribution", "explain_planning_terms", "delegate_planner", "clarify", "cancel",
+    "explain_monthly_contribution", "explain_planning_terms", "review_urgent_expense",
+    "delegate_planner", "clarify", "cancel",
     "reject_stock_picking", "reject_guarantee", "reject_unrelated",
 ]
 
@@ -28,7 +29,8 @@ TOOL_CONTRACTS = {
     "evaluate_auth": {"purpose": "Kiểm tra giao dịch cần phương thức xác nhận nào trong sandbox theo số tiền, đích đến và thiết bị.", "effect": "Không thực hiện giao dịch."},
     "explain_monthly_contribution": {"purpose": "Đọc và giải thích kế hoạch đã lưu: vì sao cần góp, có đủ tiền đúng hạn hay không, ý nghĩa các con số. Đánh giá khả thi của kế hoạch hiện tại thuộc hành động này; không thay bằng kịch bản góp toàn bộ tiền dư của roadmap.", "effect": "Đọc đúng kết quả phiên bản đã lưu, đối chiếu căn cứ hiện tại; không thay bằng kịch bản mới."},
     "explain_planning_terms": {"purpose": "Giải nghĩa kiến thức tài chính cơ bản: quỹ khẩn cấp/dự phòng, lãi kép, thanh khoản, đa dạng hóa, rủi ro, lạm phát, tiền nhàn rỗi, tiết kiệm với đầu tư, PMT, drawdown, glide path, Pareto, LP. Cũng giải thích nguồn lợi suất giả định và việc có được bảo đảm hay không. Hiểu cách nói đời thường tương đương, không cần người dùng dùng thuật ngữ. Không nhầm hỏi khái niệm với yêu cầu chạy tính toán.", "effect": "Chỉ giải thích từ các nguồn đã kiểm chứng; không chạy đánh giá hay sửa kế hoạch."},
-    "delegate_planner": {"purpose": "Lập/sửa mục tiêu, thu chi phát sinh và bảo vệ mục tiêu ưu tiên bằng tính lại phương án, hỏi tài liệu sản phẩm. Giữ số tiền/đúng hạn một mục tiêu trong giới hạn ngân sách là ràng buộc planner, không phải cam kết lợi nhuận đầu tư. Tiếp tục câu hỏi còn thiếu của lập/sửa mục tiêu theo pending_clarification, kể cả câu trả lời chỉ có một số hoặc thời hạn; không coi việc trả lời thời hạn là yêu cầu dựng lộ trình mới.", "effect": "Luồng planner hiện có tiếp tục kiểm tra quyền và dữ liệu."},
+    "review_urgent_expense": {"purpose": "Kiểm tra nguồn tiền (ví tự do hay quỹ dự phòng) cho một khoản SẮP CHI GẤP / cần trả trong vài ngày tới của kỳ hiện tại (VD 'mai cần 3 triệu sửa laptop, giữ tiền học'), hoặc đổi điều kiện dùng/giữ quỹ của phiếu chi gấp đang mở (active_expense_case). KHÔNG dùng khi người dùng kể đã lỡ/vừa phát sinh chi trong tháng để chỉnh mức góp mục tiêu (dùng delegate_planner), và KHÔNG dùng cho mục tiêu tích lũy theo tháng/năm (dùng delegate_planner).", "effect": "Chỉ tạo/cập nhật bản xem thử nguồn tiền chi gấp; không tự trừ tiền ví hay rút quỹ."},
+    "delegate_planner": {"purpose": "Lập/sửa mục tiêu tích lũy, xử lý khoản ĐÃ/VỪA phát sinh chi đột xuất trong tháng để điều chỉnh mức góp mục tiêu ưu tiên, hỏi tài liệu sản phẩm. Giữ số tiền/đúng hạn một mục tiêu trong giới hạn ngân sách là ràng buộc planner, không phải cam kết lợi nhuận đầu tư. Tiếp tục câu hỏi còn thiếu của lập/sửa mục tiêu theo pending_clarification, kể cả câu trả lời chỉ có một số hoặc thời hạn; không coi việc trả lời thời hạn là yêu cầu dựng lộ trình mới.", "effect": "Luồng planner hiện có tiếp tục kiểm tra quyền và dữ liệu."},
     "reject_stock_picking": {"purpose": "Người dùng yêu cầu khuyến nghị mua/bán hoặc chọn mã cổ phiếu/quỹ cụ thể. Không dùng cho câu hỏi trung lập về tài liệu sản phẩm hay phủ định việc chọn mã.", "effect": "Từ chối có hướng dẫn chuyển sang lập kế hoạch."},
     "reject_guarantee": {"purpose": "Yêu cầu cam kết chắc chắn lãi hoặc bảo toàn vốn. Phân biệt với hỏi vì sao không thể cam kết hoặc nói không cần cam kết.", "effect": "Giải thích không bảo đảm kết quả đầu tư."},
     "reject_unrelated": {"purpose": "Yêu cầu không liên quan lập kế hoạch tài chính, thu chi hoặc sản phẩm trong Piggy.", "effect": "Nói rõ phạm vi hỗ trợ."},
@@ -407,7 +409,30 @@ def interpret_input_review(review, decision, raw_text, inherited):
     return None, list(dict.fromkeys(fields)), "; ".join(reasons) if fields else None
 
 
-async def choose_semantic_action(gateway, request, memory, saved, semantic_pending=None, active_plan_state=None, *, validate_contract=False, preview_task=None):
+_COMPACT_ASSISTANT_FIELDS = (
+    "status", "plan_id", "preview_id", "changed_goal_ids", "ai_explanation",
+    "clarification_question", "quick_options", "planned_monthly_vnd", "budget_vnd",
+    "total_monthly_required_vnd", "safe_surplus_vnd", "effective_risk_level",
+)
+
+
+def _compact_message_for_routing(message) -> dict:
+    """Keep assistant replies compact for routing; omit chart series and allocation arrays."""
+    record = message.model_dump(mode="json")
+    if record.get("role") == "ASSISTANT" and isinstance(record.get("content"), str):
+        try:
+            body = json.loads(record["content"])
+        except ValueError:
+            return record
+        if isinstance(body, dict) and any(key in body for key in _COMPACT_ASSISTANT_FIELDS):
+            record["content"] = json.dumps(
+                {key: body[key] for key in _COMPACT_ASSISTANT_FIELDS if key in body},
+                ensure_ascii=False,
+            )
+    return record
+
+
+async def choose_semantic_action(gateway, request, memory, saved, semantic_pending=None, active_plan_state=None, *, validate_contract=False, preview_task=None, active_expense_case=None):
     matching = bool(saved and request.clarification_id == saved.get("clarification_id"))
     field = saved.get("field") if matching else None
     collected = saved.get("input", {}) if matching else {}
@@ -426,7 +451,7 @@ async def choose_semantic_action(gateway, request, memory, saved, semantic_pendi
                                  "monthly_budget_override_vnd": request.monthly_budget_override_vnd},
             "active_plan_state": active_plan_state,
             "active_goals": [g.model_dump(mode="json") for g in memory.active_plan.active_goals] if memory.active_plan else [],
-            "messages": [m.model_dump(mode="json") for m in memory.recent_messages],
+            "messages": [_compact_message_for_routing(m) for m in memory.recent_messages],
             "conversation_summary": memory.conversation_summary,
             "pending_origin": "semantic" if semantic_matching else "core" if matching else "planner" if pending else None,
             "pending_clarification": pending,
@@ -438,6 +463,8 @@ async def choose_semantic_action(gateway, request, memory, saved, semantic_pendi
             "suspended_core_question": saved if saved and not request.clarification_id else None,
         },
     }
+    if active_expense_case is not None:
+        packet["context"]["active_expense_case"] = active_expense_case
     invalid_fields = []
     system = SEMANTIC_SYSTEM
     system += """
@@ -501,7 +528,7 @@ Nếu câu hiện tại có sửa tiền/hạn/vốn/ưu tiên/thu chi thì prev
             decision = decision.model_copy(update={"action": "delegate_planner", "arguments": None})
         if decision.action in TOOL_CONTRACTS and decision.action not in (
             "delegate_planner", "clarify", "cancel", "explain_monthly_contribution", "explain_planning_terms",
-            "reject_stock_picking", "reject_guarantee", "reject_unrelated",
+            "review_urgent_expense", "reject_stock_picking", "reject_guarantee", "reject_unrelated",
         ):
             if decision.arguments is None:
                 decision.arguments = ARGUMENT_MODELS[decision.action]()

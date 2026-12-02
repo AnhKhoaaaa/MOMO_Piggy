@@ -492,6 +492,12 @@ class ExecutionService:
                 update_planning_config(
                     self.db, session_id, non_ef_ttt_vnd=prev_non_ef + non_ef_delta
                 )
+        if ttt_transfer_vnd and goal_bucket_contributions:
+            from app.services.expense_attribution import allocate_reserve_deposit
+            deposit = goal_bucket_contributions.get(EMERGENCY_GOAL_ID, {}).get(ProductId.TUI_THAN_TAI.value, 0)
+            if deposit:
+                reserve_tx = next(t.transaction_id for t in transfers if t.product_id == ProductId.TUI_THAN_TAI)
+                allocate_reserve_deposit(self.db, session_id, reserve_tx, min(deposit, ttt_transfer_vnd))
         record.receipt_json, record.executed, plan.status = (
             receipt.model_dump(mode="json"),
             True,
