@@ -737,9 +737,22 @@ class AgentOrchestrator:
                         return self._save_turn(session_id, request, memory, pending_response(request,
                             "Bạn muốn lưu kế hoạch nào để tính phần tiền dư có thể góp kỳ này?", []))
                     if semantic.action == "preview_period_surplus" and record:
-                        service = SandboxExecutionService(cashflow_db)
-                        answer = service.explain_surplus(session_id, record)
-                        return self._save_turn(session_id, request, memory, answer, tools=["preview_period_surplus"])
+                        plan_sim = SimulationResult.model_validate(record.simulation_json)
+                        has_period_shortfall = bool(
+                            facts and facts.period_spending_vnd > 0
+                            and facts.period_budget_vnd is not None
+                            and facts.period_budget_vnd < plan_sim.planned_monthly_vnd
+                        )
+                        if has_period_shortfall:
+                            semantic = semantic.model_copy(update={
+                                "action": "delegate_planner",
+                                "preview_operation": "recalculate",
+                                "preview_task_relation": "unrelated",
+                            })
+                        else:
+                            service = SandboxExecutionService(cashflow_db)
+                            answer = service.explain_surplus(session_id, record)
+                            return self._save_turn(session_id, request, memory, answer, tools=["preview_period_surplus"])
                     bound_expense_reference = semantic.expense_reference
                     scenario_adjustment = semantic.scenario_adjustment
                     # A read-only shortcut cannot consume an unbound money input.
