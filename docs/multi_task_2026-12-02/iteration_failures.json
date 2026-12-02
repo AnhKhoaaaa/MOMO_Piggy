@@ -1,0 +1,2172 @@
+[
+  {
+    "cohort": "round1",
+    "case": "multi-core-question-isolated",
+    "turn": 3,
+    "input": "Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.",
+    "answer": "Đã hủy nhiệm vụ xem thử này. Các bản khác vẫn được giữ; kế hoạch đã lưu và số dư ví không thay đổi.",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_status": true,
+      "selected_task": false,
+      "task_1_status": true,
+      "task_2_status": false,
+      "task_1_unchanged": true,
+      "task_2_unchanged": true
+    },
+    "task_before": {
+      "active_task_id": "cf9c2439d36f4d43bfe2d04d2e0efa18",
+      "tasks": [
+        {
+          "task_id": "50ebc8f90dd141978306c0e81312165d",
+          "ordinal": 1,
+          "status": "PAUSED",
+          "goals": [
+            {
+              "title": "Lập kế hoạch mua xe",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "3e5f232481a942b794e34a2b976185c8"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        },
+        {
+          "task_id": "cf9c2439d36f4d43bfe2d04d2e0efa18",
+          "ordinal": 2,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Tạo bản khác mua laptop ; giữ bản xe",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "ae7ffe1493264b46b38b4afaccab889b"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": null,
+      "tasks": [
+        {
+          "task_id": "50ebc8f90dd141978306c0e81312165d",
+          "ordinal": 1,
+          "status": "PAUSED",
+          "goals": [
+            {
+              "title": "Lập kế hoạch mua xe",
+              "target_amount_vnd": 45000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "3e5f232481a942b794e34a2b976185c8"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        },
+        {
+          "task_id": "cf9c2439d36f4d43bfe2d04d2e0efa18",
+          "ordinal": 2,
+          "status": "CANCELLED",
+          "goals": [
+            {
+              "title": "Tạo bản khác mua laptop ; giữ bản xe",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "ae7ffe1493264b46b38b4afaccab889b"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 1772,
+        "input": "Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "cancel",
+          "task_id": null,
+          "reference_quote": "Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.",
+          "has_new_inputs": false,
+          "navigation_only": false,
+          "candidates": []
+        },
+        "seconds": 1.531
+      },
+      {
+        "schema": "TaskRoutingReview",
+        "prompt_bytes": 2018,
+        "input": "Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "supported": true,
+          "ambiguous": false,
+          "has_new_inputs": false,
+          "reference_quote": "Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.",
+          "candidates": []
+        },
+        "seconds": 1.99
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "ab14553f58f0b47f9047f6b4552766c5da8954627b3db5414b7e6ef238e24911",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "b94c05e87b2fbba18782f171f21235f9aedaaf22baddfddcbedaf9a88a2f436d",
+        "backend/app/services/preview_task_router.py": "8ff86a8f7609180b970265865a14154b11d20449bff7ccf27a5517ef0ea7a993",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "b87f70794e17f2af925d7a6ffcd59244cf59305a7685471cbe9e5cf765cfb373",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "816541dc830d9cb215466b5a66338e24e7f19ad12c29482688ae48165be20fd2"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "baseline",
+    "case": "recalculate-after-ambiguous-number",
+    "turn": 0,
+    "input": "50 triệu",
+    "answer": "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt tất cả mục tiêu là 13.600.000 VND/tháng. Piggy đề xuất góp tổng cộng 10.000.000 VND/tháng. Ngân sách khả dụng còn thiếu 3.600.000 VND/tháng so với mức cần góp.\n\nCác phương án để bạn cân nhắc:\n1. Giãn kỳ hạn Mua nhà: Kéo dài mục tiêu Mua nhà từ 60 tháng lên 131 tháng (góp 1.700.000 VND/tháng). Ưu điểm: Giữ nguyên số tiền mục tiêu và không tạo áp lực cắt chi mạnh. Các mục tiêu còn lại vẫn giữ đúng thời hạn dự kiến. Nhược điểm: Thời điểm hoàn thành mục tiêu Mua nhà lùi muộn hơn ban đầu. Tổng thời gian đóng góp kéo dài hơn.\n2. Cân bằng lại các mục tiêu: Điều chỉnh đồng thời (giãn Đi Nhật lên 9 tháng, giãn Mua nhà lên 67 tháng) để tổng góp 10.000.000 VND/tháng vừa khít ngân sách. Ưu điểm: Giữ được tất cả mục tiêu cùng chạy song song trong khả năng tài chính. Kế hoạch khả thi ngay với khoản dư hiện có. Nhược điểm: Thời hạn hoặc quy mô của các mục tiêu phải nới nhẹ so với dự kiến đầu. Cần cập nhật lại nếu thu nhập hoặc tiền nhàn rỗi thay đổi.\n3. Ưu tiên mục tiêu Đi Nhật: Dồn mức góp 8.300.000 VND/tháng cho Đi Nhật; mục tiêu còn lại nhận phần ngân sách dư còn lại. Ưu điểm: Tăng phần ngân sách dành cho mục tiêu ưu tiên Đi Nhật; chưa phải bảo đảm mục tiêu đúng hạn. Không cần điều chỉnh giảm số tiền đích hay ép cắt chi ngay. Nhược điểm: Mục tiêu xếp sau sẽ góp ít hơn và về đích chậm hơn dự kiến. Tổng ngân sách hiện tại vẫn chưa đủ hoàn thành song song cả hai đúng hạn.\n\nNguồn thu chi là lịch sử giao dịch mô phỏng của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi trung bình tháng 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Piggy tính số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Đi Nhật» cần đạt 50.000.000 VND trong 6 tháng, đã dành 0 VND. Cần góp 8.300.000 VND/tháng. Piggy phân bổ 6.102.941 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 4,75%/năm.\n• «Mua nhà» cần đạt 400.000.000 VND trong 60 tháng, đã dành 0 VND. Cần góp 5.300.000 VND/tháng. Piggy phân bổ 3.897.059 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 9,4%/năm.\nVới mục tiêu dưới 12 tháng, hệ thống ưu tiên kênh tiết kiệm an toàn thay vì quỹ đầu tư nhằm giảm biến động ngắn hạn và lưu ý điều kiện rút. Đây là lựa chọn trong mô phỏng, không bảo đảm bảo toàn vốn hoặc đạt mục tiêu đúng hạn trong thực tế.\nCác mức lợi suất trên là giả định tham khảo trong kịch bản mô phỏng của Piggy, có thể khác kết quả thực tế và không được bảo đảm.",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_status": false,
+      "actionable_clarification": false
+    },
+    "task_before": {
+      "active_task_id": "3c79775cd85044b39f0f96920d46f7f6",
+      "tasks": [
+        {
+          "task_id": "3c79775cd85044b39f0f96920d46f7f6",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "c4615085806142e0ab23f06de3d6c955"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "fdf67eeb6ecd41c9b462e6e1024402b7"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": "3c79775cd85044b39f0f96920d46f7f6",
+      "tasks": [
+        {
+          "task_id": "3c79775cd85044b39f0f96920d46f7f6",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "c4615085806142e0ab23f06de3d6c955"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "fdf67eeb6ecd41c9b462e6e1024402b7"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 933,
+        "input": "50 triệu",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "current",
+          "task_id": "3c79775cd85044b39f0f96920d46f7f6",
+          "reference_quote": "Mình muốn có 50 triệu đi Nhật trong 6 tháng và 400 triệu mua nhà trong 60 tháng.",
+          "has_new_inputs": false,
+          "navigation_only": false,
+          "candidates": []
+        },
+        "seconds": 2.444
+      },
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 8250,
+        "input": "50 triệu",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "resume",
+          "resume_action": "delegate_planner",
+          "funding_basis": "explicit",
+          "funding_quote": "50 triệu",
+          "arguments": null,
+          "clarification_question": "50 triệu này là số tiền mục tiêu, số bạn muốn góp mỗi tháng, hay khoản sửa của mục tiêu đang lập?",
+          "terms": [],
+          "clarification_options": [
+            "Số tiền mục tiêu",
+            "Số tiền góp mỗi tháng",
+            "Khoản sửa cho mục tiêu"
+          ],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": []
+        },
+        "seconds": 6.006
+      },
+      {
+        "schema": "PreviewRecalculationReview",
+        "prompt_bytes": 3882,
+        "input": "50 triệu",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "explicit_current_recalculation": false,
+          "has_new_goal_or_money_inputs": true,
+          "request_quote": "50 triệu"
+        },
+        "seconds": 1.557
+      },
+      {
+        "schema": "ContextualGoalExtraction",
+        "prompt_bytes": 3500,
+        "input": "50000000 VND",
+        "recent_messages": 2,
+        "active_goal_count": 2,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "c4615085806142e0ab23f06de3d6c955",
+              "changed_fields": []
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "fdf67eeb6ecd41c9b462e6e1024402b7",
+              "changed_fields": []
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": "50 triệu",
+              "target_kind": "EXPLICIT",
+              "horizon_kind": "INHERITED",
+              "horizon_quote": null,
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": null,
+          "quick_options": []
+        },
+        "seconds": 6.238
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "b87f70794e17f2af925d7a6ffcd59244cf59305a7685471cbe9e5cf765cfb373",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "release/acceptance",
+    "case": "multi-natural-topic-shift",
+    "turn": 1,
+    "input": "Chuyện chiếc xe để hôm khác. Giờ mình dành 25 triệu mua laptop trong 6 tháng.",
+    "answer": "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 4.200.000 VND/tháng. Piggy đề xuất góp 4.200.000 VND/tháng.\n\nNguồn thu chi là lịch sử giao dịch mô phỏng của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi trung bình tháng 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Piggy tính số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop» cần đạt 25.000.000 VND trong 6 tháng, đã dành 0 VND. Cần góp 4.200.000 VND/tháng. Piggy phân bổ 4.200.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 4,75%/năm.\nVới mục tiêu dưới 12 tháng, hệ thống ưu tiên kênh tiết kiệm an toàn thay vì quỹ đầu tư nhằm giảm biến động ngắn hạn và lưu ý điều kiện rút. Đây là lựa chọn trong mô phỏng, không bảo đảm bảo toàn vốn hoặc đạt mục tiêu đúng hạn trong thực tế.\nCác mức lợi suất trên là giả định tham khảo trong kịch bản mô phỏng của Piggy, có thể khác kết quả thực tế và không được bảo đảm.",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": true,
+      "task_count": false,
+      "task_1_unchanged": false
+    },
+    "task_before": {
+      "active_task_id": null,
+      "tasks": []
+    },
+    "task_after": {
+      "active_task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+      "tasks": [
+        {
+          "task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "494432a0038f4d6ea16b02c61ac73cfb"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 7643,
+        "input": "Chuyện chiếc xe để hôm khác. Giờ mình dành 25 triệu mua laptop trong 6 tháng.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "switch",
+          "preview_task_relation": "replace",
+          "resume_action": null,
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": [
+            {
+              "field": "monthly_budget_vnd",
+              "quote": "dành 25 triệu mua laptop trong 6 tháng"
+            }
+          ]
+        },
+        "seconds": 3.503
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "88f48ab070eda7fa3cd1aac2be07b0c21e359044895b0f18b131b893fbc32c11",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "release/acceptance",
+    "case": "multi-natural-topic-shift",
+    "turn": 2,
+    "input": "Về lại chuyện chiếc xe, em chốt 1 năm.",
+    "answer": "Đây là bản xem thử. Kế hoạch đang lưu và số dư ví vẫn giữ nguyên.\n\nTheo dữ liệu thu chi đang dùng, khoản dư an toàn là 10.000.000 VND/tháng. Theo mô phỏng, mức cần góp để đạt mục tiêu là 2.050.000 VND/tháng. Piggy đề xuất góp 2.050.000 VND/tháng.\n\nNguồn thu chi là lịch sử giao dịch mô phỏng của hồ sơ mẫu Tuấn Kiệt trong cửa sổ 3 tháng. Phép tính dùng thu nhập ổn định 26.000.000 VND, chi cố định 9.000.000 VND, chi biến đổi trung bình tháng 7.000.000 VND. Sau khi trừ các khoản chi và làm tròn xuống theo bước 100.000 VND, khoản dư an toàn là 10.000.000 VND/tháng.\n\nĐể tính mức góp, Piggy tính số tiền cần nộp cuối mỗi tháng sao cho vốn đã dành và các kỳ góp sau khi tính tăng trưởng đủ đạt mục tiêu đúng hạn. Mức cần góp được làm tròn lên theo bước 100.000 VND.\n• «Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop» cần đạt 25.000.000 VND trong 12 tháng, đã dành 0 VND. Cần góp 2.050.000 VND/tháng. Piggy phân bổ 2.050.000 VND/tháng. Lợi suất giả định theo phân bổ này khoảng 7,23%/năm.\nCác mức lợi suất trên là giả định tham khảo trong kịch bản mô phỏng của Piggy, có thể khác kết quả thực tế và không được bảo đảm.",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false,
+      "selected_task": true,
+      "task_2_unchanged": true
+    },
+    "task_before": {
+      "active_task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+      "tasks": [
+        {
+          "task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "494432a0038f4d6ea16b02c61ac73cfb"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+      "tasks": [
+        {
+          "task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "494432a0038f4d6ea16b02c61ac73cfb"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 803,
+        "input": "Về lại chuyện chiếc xe, em chốt 1 năm.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "current",
+          "task_id": "ddd23beb3d854c5a9f8ae03b6ec44692",
+          "reference_quote": "Về lại chuyện chiếc xe, em chốt 1 năm.",
+          "has_new_inputs": true,
+          "navigation_only": false,
+          "candidates": []
+        },
+        "seconds": 4.056
+      },
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 7991,
+        "input": "Về lại chuyện chiếc xe, em chốt 1 năm.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "switch",
+          "preview_task_relation": "replace",
+          "resume_action": null,
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": [
+            {
+              "field": "monthly_budget_vnd",
+              "quote": "Về lại chuyện chiếc xe, em chốt 1 năm."
+            }
+          ]
+        },
+        "seconds": 6.032
+      },
+      {
+        "schema": "PreviewRecalculationReview",
+        "prompt_bytes": 3583,
+        "input": "Về lại chuyện chiếc xe, em chốt 1 năm.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "explicit_current_recalculation": false,
+          "has_new_goal_or_money_inputs": true,
+          "request_quote": "Về lại chuyện chiếc xe, em chốt 1 năm."
+        },
+        "seconds": 1.895
+      },
+      {
+        "schema": "ContextualGoalExtraction",
+        "prompt_bytes": 2692,
+        "input": "Về lại chuyện chiếc xe, em chốt 12 tháng.",
+        "recent_messages": 2,
+        "active_goal_count": 1,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Chuyện chiếc xe để hôm khác. Giờ mình dành mua laptop",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "GENERAL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "494432a0038f4d6ea16b02c61ac73cfb",
+              "changed_fields": [
+                "horizon_months"
+              ]
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": null,
+              "target_kind": "INHERITED",
+              "horizon_kind": "DURATION",
+              "horizon_quote": "1 năm",
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": null,
+          "quick_options": []
+        },
+        "seconds": 6.911
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "88f48ab070eda7fa3cd1aac2be07b0c21e359044895b0f18b131b893fbc32c11",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "release/baseline",
+    "case": "preview-edit-bounded",
+    "turn": 1,
+    "input": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+    "answer": "Bạn muốn hoàn thành mục tiêu Đi Nhật sau bao nhiêu tháng?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": "7d5b9b5814694b969164038d7a70ddbe",
+      "tasks": [
+        {
+          "task_id": "7d5b9b5814694b969164038d7a70ddbe",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 4,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "dd1809009d7f421b9ce9f88a85714317"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "7ed19c8fd8384e989a916e4dcdb89e1f"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": "7d5b9b5814694b969164038d7a70ddbe",
+      "tasks": [
+        {
+          "task_id": "7d5b9b5814694b969164038d7a70ddbe",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 4,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "dd1809009d7f421b9ce9f88a85714317"
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "7ed19c8fd8384e989a916e4dcdb89e1f"
+            }
+          ],
+          "risk_level": 3,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 1008,
+        "input": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "current",
+          "task_id": "7d5b9b5814694b969164038d7a70ddbe",
+          "reference_quote": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+          "has_new_inputs": true,
+          "navigation_only": false,
+          "candidates": [
+            "7d5b9b5814694b969164038d7a70ddbe"
+          ]
+        },
+        "seconds": 1.563
+      },
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 8663,
+        "input": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+        "recent_messages": 4,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "resume",
+          "resume_action": "delegate_planner",
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": []
+        },
+        "seconds": 3.624
+      },
+      {
+        "schema": "PreviewRecalculationReview",
+        "prompt_bytes": 4222,
+        "input": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+        "recent_messages": 4,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "explicit_current_recalculation": true,
+          "has_new_goal_or_money_inputs": true,
+          "request_quote": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà."
+        },
+        "seconds": 2.056
+      },
+      {
+        "schema": "ContextualGoalExtraction",
+        "prompt_bytes": 3859,
+        "input": "Đổi lại chuyến đi Nhật thành 5 tháng, giữ nguyên mục tiêu mua nhà.",
+        "recent_messages": 4,
+        "active_goal_count": 2,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 5,
+              "priority": "MEDIUM",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "dd1809009d7f421b9ce9f88a85714317",
+              "changed_fields": [
+                "horizon_months"
+              ]
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": 400000000,
+              "horizon_months": 60,
+              "priority": "MEDIUM",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0,
+              "goal_id": "7ed19c8fd8384e989a916e4dcdb89e1f",
+              "changed_fields": []
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": null,
+              "target_kind": "INHERITED",
+              "horizon_kind": "EXPLICIT_DATE",
+              "horizon_quote": null,
+              "deadline_date": null
+            },
+            {
+              "goal_index": 1,
+              "target_quote": null,
+              "target_kind": "INHERITED",
+              "horizon_kind": "INHERITED",
+              "horizon_quote": null,
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": null,
+          "quick_options": []
+        },
+        "seconds": 5.657
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "88f48ab070eda7fa3cd1aac2be07b0c21e359044895b0f18b131b893fbc32c11",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "release/baseline",
+    "case": "task-replacement",
+    "turn": 2,
+    "input": "Mình chọn 25 triệu cho laptop.",
+    "answer": "Mình chưa có đủ cấu hình của bản lưu để giữ đúng rủi ro và ngân sách. Bạn hãy tính lại kế hoạch trước khi sửa nhé?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": "149f8bc14c5e4a37a08cfae1cfe3ad54",
+      "tasks": [
+        {
+          "task_id": "1b24509edbe14f4fbf78490ebb0a55c4",
+          "ordinal": 1,
+          "status": "PAUSED",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        },
+        {
+          "task_id": "149f8bc14c5e4a37a08cfae1cfe3ad54",
+          "ordinal": 2,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": "149f8bc14c5e4a37a08cfae1cfe3ad54",
+      "tasks": [
+        {
+          "task_id": "1b24509edbe14f4fbf78490ebb0a55c4",
+          "ordinal": 1,
+          "status": "PAUSED",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        },
+        {
+          "task_id": "149f8bc14c5e4a37a08cfae1cfe3ad54",
+          "ordinal": 2,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 1252,
+        "input": "Mình chọn 25 triệu cho laptop.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "current",
+          "task_id": "149f8bc14c5e4a37a08cfae1cfe3ad54",
+          "reference_quote": "Bạn muốn dành bao nhiêu tiền để mua laptop?",
+          "has_new_inputs": true,
+          "navigation_only": false,
+          "candidates": []
+        },
+        "seconds": 1.392
+      },
+      {
+        "schema": "TaskRoutingReview",
+        "prompt_bytes": 1479,
+        "input": "Mình chọn 25 triệu cho laptop.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "supported": true,
+          "ambiguous": false,
+          "has_new_inputs": true,
+          "reference_quote": "Mình chọn 25 triệu cho laptop.",
+          "candidates": [],
+          "cancellation_scope": "unclear"
+        },
+        "seconds": 1.774
+      },
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 10452,
+        "input": "Mình chọn 25 triệu cho laptop.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "resume",
+          "resume_action": "delegate_planner",
+          "funding_basis": "explicit",
+          "funding_quote": "Mình chọn 25 triệu cho laptop.",
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": []
+        },
+        "seconds": 3.325
+      },
+      {
+        "schema": "GoalExtractionResult",
+        "prompt_bytes": 4230,
+        "input": "Mình chọn 25000000 VND cho laptop.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Mua laptop",
+              "target_amount_vnd": 25000000,
+              "horizon_months": 6,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": "Mình chọn 25 triệu cho laptop.",
+              "target_kind": "EXPLICIT",
+              "horizon_kind": "INHERITED",
+              "horizon_quote": null,
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": null,
+          "quick_options": []
+        },
+        "seconds": 3.934
+      },
+      {
+        "schema": "ClarificationNecessity",
+        "prompt_bytes": 4869,
+        "input": "Mình chọn 25 triệu cho laptop.",
+        "recent_messages": 2,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "still_needed": false,
+          "reason": "Người dùng đã chốt số tiền cho laptop (25 triệu), nên không còn thiếu thông tin để tiếp tục lập/cập nhật kế hoạch.",
+          "resolved_intent": "ADJUST_PLAN"
+        },
+        "seconds": 1.889
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "88f48ab070eda7fa3cd1aac2be07b0c21e359044895b0f18b131b893fbc32c11",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "release/baseline",
+    "case": "switch-knowledge-resume-goal",
+    "turn": 2,
+    "input": "Quay lại việc mua xe, em chọn 12 tháng.",
+    "answer": "Để tham khảo cho «Mua xe», Piggy đề xuất khoảng 25.000.000 VND đến 55.000.000 VND cho một chiếc xe máy mới, theo bảng giá tham khảo nội bộ của Piggy.\n[1] 25.000.000 VND — Xe máy số / tay ga phổ thông mới tại Việt Nam.\n[2] 55.000.000 VND — Xe tay ga tầm trung mới tại Việt Nam.\nGiá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": null,
+      "tasks": []
+    },
+    "task_after": {
+      "active_task_id": "cab0bdc80f794f4394a8c03a65075984",
+      "tasks": [
+        {
+          "task_id": "cab0bdc80f794f4394a8c03a65075984",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 8018,
+        "input": "Quay lại việc mua xe, em chọn 12 tháng.",
+        "recent_messages": 4,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "unrelated",
+          "resume_action": "delegate_planner",
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": [
+            {
+              "field": "amount_vnd",
+              "quote": "mua xe 45 triệu"
+            },
+            {
+              "field": "monthly_budget_vnd",
+              "quote": "12 tháng"
+            }
+          ]
+        },
+        "seconds": 4.981
+      },
+      {
+        "schema": "GoalExtractionResult",
+        "prompt_bytes": 916,
+        "input": "Quay lại việc mua xe, em chọn 12 tháng.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "CREATE_PLAN",
+          "goals": [
+            {
+              "title": "Mua xe",
+              "target_amount_vnd": null,
+              "horizon_months": 12,
+              "priority": "MEDIUM",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": true,
+              "existing_savings_vnd": 0
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": null,
+              "target_kind": "UNSPECIFIED",
+              "horizon_kind": "DURATION",
+              "horizon_quote": "12 tháng",
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": "Bạn muốn mua xe với ngân sách mục tiêu bao nhiêu?",
+          "quick_options": [
+            "50 triệu",
+            "100 triệu",
+            "200 triệu",
+            "Tự nhập số tiền"
+          ]
+        },
+        "seconds": 4.249
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "20908017d6b0dd449703a4c82f8193ee7650f660377ba34ff2518f4cd88d84c7",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "88f48ab070eda7fa3cd1aac2be07b0c21e359044895b0f18b131b893fbc32c11",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "verified/baseline",
+    "case": "correction",
+    "turn": 0,
+    "input": "Xe đó mình đổi thành 60 triệu, thời hạn vẫn như cũ.",
+    "answer": "Bạn muốn hoàn thành mục tiêu Xe sau bao nhiêu tháng?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": null,
+      "tasks": []
+    },
+    "task_after": {
+      "active_task_id": "fe95a768d6924241bbadc0126727239c",
+      "tasks": [
+        {
+          "task_id": "fe95a768d6924241bbadc0126727239c",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 7322,
+        "input": "Xe đó mình đổi thành 60 triệu, thời hạn vẫn như cũ.",
+        "recent_messages": 0,
+        "active_goal_count": 1,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "unrelated",
+          "resume_action": null,
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": [
+            {
+              "field": "monthly_budget_vnd",
+              "quote": "Xe đó mình đổi thành 60 triệu"
+            }
+          ]
+        },
+        "seconds": 2.963
+      },
+      {
+        "schema": "SemanticInputReview",
+        "prompt_bytes": 9928,
+        "input": "Xe đó mình đổi thành 60 triệu, thời hạn vẫn như cũ.",
+        "recent_messages": 0,
+        "active_goal_count": 1,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "parameter_issues": [
+            {
+              "field": "monthly_budget_vnd",
+              "kind": "UNSUPPORTED",
+              "quote": "\"Xe đó mình đổi thành 60 triệu\"",
+              "reason": "Câu này đang đổi mục tiêu/target của xe lên 60 triệu, không phải mức góp tháng. monthly_budget_vnd là khoản góp mỗi tháng, nên gán số này vào trường đó là sai ngữ nghĩa."
+            }
+          ],
+          "unhandled_inputs": []
+        },
+        "seconds": 2.432
+      },
+      {
+        "schema": "GoalExtractionResult",
+        "prompt_bytes": 1062,
+        "input": "Xe đó mình đổi thành 60000000 VND, thời hạn vẫn như cũ.",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Xe",
+              "target_amount_vnd": 60000000,
+              "horizon_months": null,
+              "priority": "LOW",
+              "goal_type": "PURCHASE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": "60 triệu",
+              "target_kind": "EXPLICIT",
+              "horizon_kind": "INHERITED",
+              "horizon_quote": "thời hạn vẫn như cũ",
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": null,
+          "quick_options": []
+        },
+        "seconds": 4.53
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "65587b6ebe430c68a17a70dae393b9d124fd38a3ab54bc588cab6797f1e20f9c",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "d28c145c743cc3401a8f32cae0e0e6c505116b43c19ca24197e36f6534816543",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "verified/baseline",
+    "case": "saved-sequence",
+    "turn": 0,
+    "input": "Tôi muốn đi Nhật vào 4 tháng nữa sau đó mới tập trung mục tiêu mua nhà",
+    "answer": "Bạn dự kiến tổng ngân sách cho mục tiêu Đi Nhật là bao nhiêu?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": null,
+      "tasks": []
+    },
+    "task_after": {
+      "active_task_id": "ab9a209111ac45fdab76f3ff6a125235",
+      "tasks": [
+        {
+          "task_id": "ab9a209111ac45fdab76f3ff6a125235",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 7774,
+        "input": "Tôi muốn đi Nhật vào 4 tháng nữa sau đó mới tập trung mục tiêu mua nhà",
+        "recent_messages": 0,
+        "active_goal_count": 2,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "switch",
+          "preview_task_relation": "unrelated",
+          "resume_action": null,
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "edit",
+          "contribution_semantics": "unspecified",
+          "evidence": []
+        },
+        "seconds": 4.554
+      },
+      {
+        "schema": "SemanticInputReview",
+        "prompt_bytes": 10482,
+        "input": "Tôi muốn đi Nhật vào 4 tháng nữa sau đó mới tập trung mục tiêu mua nhà",
+        "recent_messages": 0,
+        "active_goal_count": 2,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "parameter_issues": [],
+          "unhandled_inputs": []
+        },
+        "seconds": 1.616
+      },
+      {
+        "schema": "GoalExtractionResult",
+        "prompt_bytes": 1126,
+        "input": "Tôi muốn đi Nhật vào 4 tháng nữa sau đó mới tập trung mục tiêu mua nhà",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "intent": "CREATE_PLAN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": null,
+              "horizon_months": 4,
+              "priority": "HIGH",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": null,
+              "horizon_months": null,
+              "priority": "LOW",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": null,
+              "target_kind": "UNSPECIFIED",
+              "horizon_kind": "DURATION",
+              "horizon_quote": "4 tháng nữa",
+              "deadline_date": null
+            },
+            {
+              "goal_index": 1,
+              "target_quote": null,
+              "target_kind": "UNSPECIFIED",
+              "horizon_kind": "UNSPECIFIED",
+              "horizon_quote": null,
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": "Bạn dự trù bao nhiêu tiền cho chuyến đi Nhật?",
+          "quick_options": [
+            "30 triệu VND",
+            "50 triệu VND",
+            "100 triệu VND",
+            "Tự nhập số tiền khác"
+          ]
+        },
+        "seconds": 6.068
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "65587b6ebe430c68a17a70dae393b9d124fd38a3ab54bc588cab6797f1e20f9c",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "d28c145c743cc3401a8f32cae0e0e6c505116b43c19ca24197e36f6534816543",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  },
+  {
+    "cohort": "verified/baseline",
+    "case": "saved-sequence",
+    "turn": 2,
+    "input": "Tính lại kế hoạch",
+    "answer": "Để tham khảo cho «Mua nhà», Piggy đề xuất khoảng 12.000.000 VND đến 300.000.000 VND cho ngân sách nhà ở tham khảo, theo bảng giá tham khảo nội bộ của Piggy.\n[1] 12.000.000 VND — Tiền cọc thuê căn hộ / phòng trọ 2 tháng kèm đồ cơ bản.\n[2] 300.000.000 VND — Khoản tích lũy ban đầu cho mục tiêu nhà ở.\nGiá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?",
+    "checks": {
+      "http_ok": true,
+      "no_wallet_or_ledger_write": true,
+      "preview_plan_unchanged": true,
+      "preview_assessment_unchanged": true,
+      "expected_goal_amount_horizon": false
+    },
+    "task_before": {
+      "active_task_id": "ab9a209111ac45fdab76f3ff6a125235",
+      "tasks": [
+        {
+          "task_id": "ab9a209111ac45fdab76f3ff6a125235",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "task_after": {
+      "active_task_id": "ab9a209111ac45fdab76f3ff6a125235",
+      "tasks": [
+        {
+          "task_id": "ab9a209111ac45fdab76f3ff6a125235",
+          "ordinal": 1,
+          "status": "OPEN",
+          "goals": [],
+          "risk_level": null,
+          "requested_budget_vnd": null
+        }
+      ]
+    },
+    "semantic_outputs": [
+      {
+        "schema": "TaskRoutingDecision",
+        "prompt_bytes": 1350,
+        "input": "Tính lại kế hoạch",
+        "recent_messages": 0,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": false,
+        "output": {
+          "action": "current",
+          "task_id": "ab9a209111ac45fdab76f3ff6a125235",
+          "reference_quote": "Để tham khảo cho «Mua nhà», Piggy đề xuất khoảng 12.000.000 VND đến 300.000.000 VND cho ngân sách nhà ở tham khảo, theo bảng giá tham khảo nội bộ của Piggy.\n[1] 12.000.000 VND — Tiền cọc thuê căn hộ / phòng trọ 2 tháng kèm đồ cơ bản.\n[2] 300.000.000 VND — Khoản tích lũy ban đầu cho mục tiêu nhà ở.\nGiá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?",
+          "has_new_inputs": false,
+          "navigation_only": false,
+          "candidates": []
+        },
+        "seconds": 1.979
+      },
+      {
+        "schema": "SemanticDecision",
+        "prompt_bytes": 15306,
+        "input": "Tính lại kế hoạch",
+        "recent_messages": 4,
+        "active_goal_count": 2,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "action": "delegate_planner",
+          "conversation_mode": "continue",
+          "preview_task_relation": "resume",
+          "resume_action": "delegate_planner",
+          "funding_basis": "saved_plan",
+          "funding_quote": null,
+          "arguments": null,
+          "clarification_question": null,
+          "terms": [],
+          "clarification_options": [],
+          "preview_operation": "recalculate",
+          "contribution_semantics": "unspecified",
+          "evidence": []
+        },
+        "seconds": 3.745
+      },
+      {
+        "schema": "GoalExtractionResult",
+        "prompt_bytes": 8732,
+        "input": "Tính lại kế hoạch",
+        "recent_messages": 4,
+        "active_goal_count": 0,
+        "has_summary": false,
+        "has_pending": true,
+        "output": {
+          "intent": "ADJUST_PLAN",
+          "goals": [
+            {
+              "title": "Đi Nhật",
+              "target_amount_vnd": 50000000,
+              "horizon_months": 4,
+              "priority": "HIGH",
+              "goal_type": "TRAVEL",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            },
+            {
+              "title": "Mua nhà",
+              "target_amount_vnd": null,
+              "horizon_months": null,
+              "priority": "LOW",
+              "goal_type": "HOUSE",
+              "is_estimated_by_ai": false,
+              "existing_savings_vnd": 0
+            }
+          ],
+          "goal_input_evidence": [
+            {
+              "goal_index": 0,
+              "target_quote": "50 triệu",
+              "target_kind": "EXPLICIT",
+              "horizon_kind": "DURATION",
+              "horizon_quote": "4 tháng nữa",
+              "deadline_date": "2027-03-31"
+            },
+            {
+              "goal_index": 1,
+              "target_quote": null,
+              "target_kind": "UNSPECIFIED",
+              "horizon_kind": "UNSPECIFIED",
+              "horizon_quote": null,
+              "deadline_date": null
+            }
+          ],
+          "input_reference_date": "2026-12-02",
+          "risk_hint": null,
+          "existing_savings_vnd": 0,
+          "shock_expense_vnd": 0,
+          "protected_goal_ids": [],
+          "protection_quote": null,
+          "recurring_contribution": null,
+          "recurring_contribution_status": "NOT_STATED",
+          "missing_clarification": "Để tham khảo cho «Mua nhà», Piggy đề xuất khoảng 12.000.000 VND đến 300.000.000 VND cho ngân sách nhà ở tham khảo, theo bảng giá tham khảo nội bộ của Piggy.\n[1] 12.000.000 VND — Tiền cọc thuê căn hộ / phòng trọ 2 tháng kèm đồ cơ bản.\n[2] 300.000.000 VND — Khoản tích lũy ban đầu cho mục tiêu nhà ở.\nGiá thực tế có thể thay đổi. Bạn muốn đặt tổng ngân sách cụ thể là bao nhiêu?",
+          "quick_options": [
+            "12.000.000 VND",
+            "300.000.000 VND",
+            "Nhập số tiền khác"
+          ]
+        },
+        "seconds": 4.669
+      }
+    ],
+    "source_manifest": {
+      "model": "gpt-5.4-mini",
+      "graph_enabled": true,
+      "multi_task_enabled": true,
+      "source_sha256": {
+        "backend/app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/api/routes/planner.py": "0fa832948af48cacef5ce92f701fdeb3644b7b7bcd01ec6fcbdd4c3626891a4c",
+        "backend/app/database/__init__.py": "9a0e5b53135309dd255e1b947a1bbc5b275cb4f349610fbabd1683502a200ba3",
+        "backend/app/database/base.py": "7f6644b5b1738275969ea031ea03295f160374678635da5c3dbe0d892321244d",
+        "backend/app/database/session.py": "80ab625aa647d2f3be74f500437be30b202fa622d4cd827882daff000c9c4334",
+        "backend/app/main.py": "8c981bb040a1ba1a483460d8c18cca80a23cb997e564d38fb2fa12ebebca5592",
+        "backend/app/models/__init__.py": "29f9766c328e15ec2c1f1a0e6be7c92507a87542bc2902dd6eb6fa6dd4c34e19",
+        "backend/app/models/account.py": "a8776252c6a4be46a2e7c8e350675823089e7fbd3a3ff1b926c0019933e69fa3",
+        "backend/app/models/audit.py": "c1d5e85ddbbe0bf77531deb2a44b304006378dc8f5cc804f503919b5c7380a5e",
+        "backend/app/models/planner.py": "0488eb10c2d60e0b9ab3df276bb1e4cf328f53700f878084d34b733abab02984",
+        "backend/app/models/session.py": "be4638b87d25d8d11f5fc5329683715662886bc1d71aaad63ab62ffce9450ec2",
+        "backend/app/models/transaction.py": "ea9c5d8ec45b7fa175586e6c86e7a174aaa08c90f9ee0b7ace43cb0d63d84b76",
+        "backend/app/models/user.py": "eb4c6423e87bc599dc8d6bd4f099af1f523dbdb9f112f0ac010adee55d43e34c",
+        "backend/app/schemas/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/schemas/core.py": "1ffdc82017b7cc1e03e3005cd519cdeb3fb1f7f3c4eaa97a4c104b115c1d41b9",
+        "backend/app/schemas/planner.py": "c83735b5cd61c4ba31912a04d91f8ada85ea459ddb28199f1c255e7d76a54384",
+        "backend/app/services/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "backend/app/services/agent_orchestrator.py": "65587b6ebe430c68a17a70dae393b9d124fd38a3ab54bc588cab6797f1e20f9c",
+        "backend/app/services/auth_policy_service.py": "dfbaa37cbe3392e6cdf87c1707498e020722dff2bca7f57ef26243131cacb64c",
+        "backend/app/services/budget_reference.py": "fc1739ac620d344be9695feb896db16236443a4e76de55d610c271e718f31fe5",
+        "backend/app/services/cashflow_categorizer.py": "8ddd402e09b91371ba0347935218b6485a008b6295ffb5f0f3b9bb2013930ea4",
+        "backend/app/services/cashflow_schedule.py": "5d541d8ba82107ba4db2b2f217ae8108fd2ac238986ae813191c454baf9adca2",
+        "backend/app/services/cashflow_service.py": "d39e288c025179325be58982b42151f1eb98600b6a85cb9ee774ba790833a380",
+        "backend/app/services/core_chat_service.py": "afcf1753122e8f89a515e5eb2059246846ecc9c4bd339c881303ff713c31a1bf",
+        "backend/app/services/emergency_fund_service.py": "d36fa6aaba8bb155a055e147ae3b923dd8678129d06991cdf70b74389e1b70f1",
+        "backend/app/services/errors.py": "a7d3ea492c10110b902297ebb55a0435745be77b99470dc2ca3339c48fa41a8e",
+        "backend/app/services/evidence_narrator.py": "c4d117a512eb399793bb72d929c091c6be29d0d809878571c0779f50c6603d96",
+        "backend/app/services/execution_service.py": "aab0e99ff5ecd90561c222edfd900f076b6fcba926beb2521de50a63eca60834",
+        "backend/app/services/goal_input_evidence.py": "6e0041f794df306e940b027c49248ca307c11e81a9044db1cedb07eb2fb072e5",
+        "backend/app/services/goal_nlp_service.py": "4936ebd6bd6293f0694be176ac02ad4bfc8ef02997e677fde54a1bdf598040cb",
+        "backend/app/services/grounded_composer.py": "35912c871d8684957fa91a4dc69383197e8d41e94fae572a37e51a4597720e08",
+        "backend/app/services/grounding_validator.py": "244bb6ad910f6aeccf55eb967059413c3c0c548016c7f2ac9e62497a5ae5f498",
+        "backend/app/services/ledger_service.py": "6820934b13fdbf33f2e36104efd37f5c212e07f0414b8bd7a73cbe0376b46423",
+        "backend/app/services/llm_gateway.py": "21411341323b3f2caa7458202123da42db8930f804699a596e40bdd113c9270d",
+        "backend/app/services/memory_store.py": "757e429611643078d6c08385d9391b9cc12bcd4cf41096915199c42eb28002f0",
+        "backend/app/services/one_off_expense.py": "5563942b8295f7ad201683df94a7d89744a67cda67fb5a6195606c8248b0ab17",
+        "backend/app/services/persona_seed.py": "75fa443baaca3e8719e60dc90fe050a1eb1a9fdcf75ff85c0e592cb965598b83",
+        "backend/app/services/planner_contracts.py": "b08f7054b9c56278acff1cc4bc2093ffacf25e6a545cb8cdb6ded4bce43c42fd",
+        "backend/app/services/planning_knowledge.py": "b3ac90482090cb71c2fd041633e59ea27dd4037e5dd4eb747951e6567a802b6e",
+        "backend/app/services/planning_options.py": "b63d3700a33985162550121c77d4501ab44a679c66db24b3882f2ca77d943d35",
+        "backend/app/services/policy_loader.py": "fdc1c19eb231699f9087195e78e0acecd27291d7df0a2f5c7f4f7c9b5e5a5348",
+        "backend/app/services/portfolio_solver.py": "2b3e2f7de91fe83aa6918656b65b2e79d691d2180c5a3a4c113f667a1deb6433",
+        "backend/app/services/preview_task_graph.py": "58c9c53a75b408adda5fa2f60fc515ddcb758cb7778fabf893a8c6346b7bff3d",
+        "backend/app/services/preview_task_router.py": "69dd0ec378e19e3d4be69f7c9ad9c108517f82e58b10242b171749d52ab5418d",
+        "backend/app/services/product_qa_service.py": "5d3927e5fa60658c220a7de1c28ae857882988baa50626527c8e2508f64fa58b",
+        "backend/app/services/recurring_contribution.py": "6bd0d6125fc36980efd19efa4dec0ea34601f877ae95dfb1cd274ad897ed52bf",
+        "backend/app/services/roadmap_service.py": "083c5bda4931b4b08483c81c363d9b80f32ebe1e8270b2d98f8ce5c7946de55b",
+        "backend/app/services/sandbox_adapter.py": "3c46307540d2f485f9e831072c68018f51ec435b40691908ed0ffc943ca17530",
+        "backend/app/services/sandbox_service.py": "43494e82892c026d677260f3beff0b968a50b2dc4ed3243553badda47247785c",
+        "backend/app/services/semantic_router.py": "d28c145c743cc3401a8f32cae0e0e6c505116b43c19ca24197e36f6534816543",
+        "backend/app/services/suitability_service.py": "4c06b3a650dfb6050b73abb04990c46975006cc42f3197dd3ecd5bb52b04fa50",
+        "backend/app/services/vi_financial_itn.py": "77511f61b9d1f1fd8acfb2082f60279e01058a93cc129aa5c8737c53979a54ed",
+        "backend/app/services/yield_optimizer.py": "86629149f90791c769d6186acd9ea274065023714f2c2d52085d17ec2a9c819c",
+        "data/policy_config.yaml": "73075da881a543158eee0e0e4c882746822d0cb9838cec163c04e7986f8a400c",
+        "backend/scripts/audit_multi_task.py": "74cabea375cacd543f4b03ee3e43eceaa0ad0dfbb178bbfa216ad8ce5caf9d9f"
+      },
+      "scope": "Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."
+    }
+  }
+]

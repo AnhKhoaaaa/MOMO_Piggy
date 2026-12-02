@@ -100,6 +100,23 @@ def test_semantic_scope_rejects_stock_picking_and_preserves_state(api_client, se
     semantic_gateway.generate_structured.assert_awaited_once()
 
 
+def test_delta_is_never_sent_as_an_absolute_tool_budget(api_client, semantic_gateway):
+    semantic_gateway.generate_structured.return_value = SemanticDecision(action="build_roadmap",
+        contribution_semantics="delta_needs_total", arguments={"tool": "build_roadmap", "monthly_budget_vnd": 1_000_000})
+    answer = send(api_client, "/api/v1/planner/sessions/delta-budget", "Nếu cắt giảm chi thêm 1 triệu mỗi tháng thì sao?")
+    assert answer["status"] == "NEEDS_CLARIFICATION"
+    assert "tổng mức góp" in answer["clarification_question"]
+    assert len(answer["quick_options"]) >= 2
+    assert "build_roadmap" not in answer["trace"]["tools_used"]
+
+
+def test_empty_concepts_ask_clarification_instead_of_empty_success(api_client, semantic_gateway):
+    semantic_gateway.generate_structured.return_value = SemanticDecision(action="explain_planning_terms", terms=[])
+    answer = send(api_client, "/api/v1/planner/sessions/empty-concepts", "Giải thích thêm giúp tôi")
+    assert answer["status"] == "NEEDS_CLARIFICATION"
+    assert len(answer["quick_options"]) >= 2
+
+
 def test_http_factory_uses_semantic_settings(db, monkeypatch):
     monkeypatch.setenv("LLM_SEMANTIC_ROUTING_ENABLED", "true")
     monkeypatch.setenv("LLM_SEMANTIC_NARRATION_ENABLED", "true")
@@ -187,3 +204,30 @@ def test_duplicate_capital_aggregate_is_used_once():
     result = _solver_goals(GoalExtractionResult(intent="CREATE_PLAN", existing_savings_vnd=10_000_000,
         goals=[{"title":"Xe","target_amount_vnd":63_000_000,"horizon_months":11,"existing_savings_vnd":10_000_000}]),None)
     assert len(result)==1 and result[0].existing_savings_vnd==10_000_000
+
+
+def test_semantic_router_compacts_heavy_assistant_payloads():
+    import json
+    from app.schemas.planner import ChatMessage
+    from app.services.semantic_router import _compact_message_for_routing
+
+    heavy = ChatMessage(
+        role="ASSISTANT",
+        content=json.dumps({
+            "status": "PREVIEW",
+            "preview_id": "prev-1",
+            "ai_explanation": "Bản xem thử mua nhà.",
+            "planned_monthly_vnd": 8_000_000,
+            "budget_vnd": 10_000_000,
+            "projection_series": [{"month": m, "principal_vnd": m * 100, "expected_vnd": m * 110, "pessimistic_vnd": m * 90} for m in range(61)],
+            "allocations_by_product": [{"product_id": "QUY_CO_PHIEU", "monthly_vnd": 4_000_000}],
+        }, ensure_ascii=False),
+    )
+    compact = _compact_message_for_routing(heavy)
+    parsed = json.loads(compact["content"])
+    assert parsed["status"] == "PREVIEW"
+    assert parsed["planned_monthly_vnd"] == 8_000_000
+    assert parsed["budget_vnd"] == 10_000_000
+    assert "projection_series" not in parsed
+    assert "allocations_by_product" not in parsed
+    assert len(compact["content"]) < len(heavy.content) // 5

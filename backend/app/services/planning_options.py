@@ -19,8 +19,8 @@ class StoredPlanningOptionsUnavailable(DomainValidationError):
 class ResolvedPlanningOptions:
     risk_level: int
     monthly_budget_override_vnd: int | None
-    risk_source: Literal["request", "user_text", "stored_plan", "default"]
-    budget_source: Literal["request", "recurring_contribution", "stored_plan", "default"]
+    risk_source: Literal["request", "user_text", "stored_plan", "preview_task", "default"]
+    budget_source: Literal["request", "recurring_contribution", "stored_plan", "preview_task", "default"]
 
 
 def resolve_planning_options(
@@ -29,6 +29,7 @@ def resolve_planning_options(
     stored_plan: FinancialPlan | None,
     *,
     policy: PlannerPolicy | None = None,
+    preview_options: tuple[int, int | None] | None = None,
 ) -> ResolvedPlanningOptions:
     """Resolve explicit scenario changes over saved ADJUST inputs, never effective risk.
 
@@ -44,10 +45,10 @@ def resolve_planning_options(
         risk, risk_source = extraction.risk_hint, "user_text"
     elif adjusting:
         try:
-            risk = TypeAdapter(RiskLevel).validate_python(stored_plan.risk_level_input if stored_plan else None)
+            risk = TypeAdapter(RiskLevel).validate_python(preview_options[0] if preview_options else stored_plan.risk_level_input if stored_plan else None)
         except ValidationError:
             raise StoredPlanningOptionsUnavailable("Chưa có mức rủi ro yêu cầu của bản lưu; cần chọn rõ trước khi tính lại.") from None
-        risk_source = "stored_plan"
+        risk_source = "preview_task" if preview_options else "stored_plan"
     else:
         risk, risk_source = request.risk_level, "default"
 
@@ -62,10 +63,11 @@ def resolve_planning_options(
     elif adjusting:
         saved = stored_plan.simulation_json if stored_plan else None
         try:
-            budget = TypeAdapter(Vnd).validate_python(saved.get("budget_vnd") if isinstance(saved, dict) else None)
+            budget = (TypeAdapter(Vnd | None).validate_python(preview_options[1]) if preview_options
+                      else TypeAdapter(Vnd).validate_python(saved.get("budget_vnd") if isinstance(saved, dict) else None))
         except ValidationError:
             raise StoredPlanningOptionsUnavailable("Chưa có ngân sách của bản lưu; cần xác nhận mức góp trước khi tính lại.") from None
-        budget_source = "stored_plan"
+        budget_source = "preview_task" if preview_options else "stored_plan"
     else:
         budget, budget_source = None, "default"
     return ResolvedPlanningOptions(risk, budget, risk_source, budget_source)

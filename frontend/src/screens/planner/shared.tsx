@@ -47,6 +47,7 @@ const calculationSteps: Record<string, string> = {
   execute_sandbox_installment: "Ghi khoản góp đã xác nhận vào ví mô phỏng.",
   simulate_sandbox_transaction: "Cập nhật dòng tiền từ giao dịch vừa ghi vào ví mô phỏng.",
   search_product_prospectus: "Đối chiếu câu hỏi với tài liệu sản phẩm hiện có.",
+  review_urgent_expense: "Đối chiếu số dư ví, lịch hóa đơn đến hạn và quỹ dự phòng cho khoản sắp chi.",
 };
 
 export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {

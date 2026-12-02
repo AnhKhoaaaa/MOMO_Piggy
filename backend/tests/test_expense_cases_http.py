@@ -1,0 +1,240 @@
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import Account, LedgerEntry, Transaction
+from app.services.errors import DomainValidationError
+from app.services.sandbox_adapter import SandboxAdapter, planning_date, update_planning_config
+from app.services.sandbox_service import SandboxService
+
+
+M = 1_000_000
+BASE = "/api/v1/planner/sessions/expense-hard"
+URL = BASE + "/expense-cases"
+
+
+@pytest.fixture
+def wallet(api_client, db_engine):
+    today = planning_date()
+    api_client.post(BASE + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd":5*M,"expense_fixed_vnd":2*M,"expense_var_avg_vnd":2_500_000}}).raise_for_status()
+    api_client.post(BASE + "/sandbox/transactions/simulate", json={"direction":"INFLOW","amount_vnd":4*M}).raise_for_status()
+    with Session(db_engine) as db:
+        adapter = SandboxAdapter(db)
+        account = adapter.account("expense-hard","TUI_THAN_TAI")
+        account.available_balance_vnd = 3*M
+        update_planning_config(db,"expense-hard", non_ef_ttt_vnd=M)
+        db.commit()
+    api_client.put(BASE + "/cashflow/schedule", json={
+        "month": today.replace(day=1).isoformat(),"new_item_id":"manual-"+uuid4().hex,
+        "entry":{"kind":"BILL","name":"Tiền học","amount_vnd":2*M,"settled":False,
+                 "due_date":today.isoformat()}}).raise_for_status()
+    return {"due_date":today.isoformat(),"amount_vnd":3*M,"calendar_reviewed":True,"allow_reserve":True}
+
+
+def create(client, fields):
+    res = client.post(URL,json=fields)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def confirm(client, view, **kwargs):
+    payload = {"confirm":True,"expected_revision":view["revision"]} | kwargs
+    return client.post(URL+"/"+view["case_id"]+"/confirm", json=payload)
+
+
+def balances(engine):
+    with Session(engine) as db:
+        accounts = db.scalars(select(Account).where(Account.demo_session_id=="expense-hard")).all()
+        return {a.account_type:a.available_balance_vnd for a in accounts}, db.scalar(select(func.count(Transaction.id))), db.scalar(select(func.count(LedgerEntry.id)))
+
+
+def test_expense_restore_revision_refusal_and_isolation(wallet, api_client, db_engine):
+    before = balances(db_engine)
+    v = create(api_client,wallet)
+    path = URL + "/" + v["case_id"]
+    assert api_client.get(path).json() == v
+    assert api_client.get(path.replace("expense-hard","another")).status_code == 404
+    updated = api_client.put(path,json={"terms":wallet|{"allow_reserve":False},"expected_revision":1})
+    assert updated.json()["review"]["funding"]["missing_vnd"] == M
+    assert updated.json()["revision"] == 2
+    assert confirm(api_client,v).status_code == 409
+    assert confirm(api_client,updated.json()).status_code == 409
+    assert confirm(api_client,updated.json(),confirm=1).status_code == 422
+    assert balances(db_engine) == before
+
+
+def test_expense_group_receipt_retry_and_one_off(wallet, api_client, db_engine):
+    _, tx, entries = balances(db_engine)
+    v = create(api_client,wallet)
+    r = confirm(api_client,v)
+    assert r.status_code == 200, r.text
+    receipt = r.json()["receipt"]
+    assert receipt["reserve_used_vnd"] == M and receipt["wallet_after_vnd"] == 2*M
+    assert receipt["reserve_after_vnd"] == M and receipt["reserve_tx_id"] != receipt["expense_tx_id"]
+    assert confirm(api_client,v).json() == r.json()
+    after, tx2, entries2 = balances(db_engine)
+    assert (after["TUI_THAN_TAI"],after["EWALLET"],tx2-tx,entries2-entries)==(2*M,2*M,2,4)
+    cf = api_client.post(BASE+"/cashflow/refresh").json()
+    assert cf["one_off_expense_vnd"] == 3*M and cf["emergency_fund"]["current_vnd"] == M
+    assert api_client.get(URL+"/"+v["case_id"]).json()["receipt"] == receipt
+
+
+def test_expense_atomic_rollback_after_first_leg(wallet,api_client,db_engine,monkeypatch):
+    v = create(api_client,wallet)
+    before = balances(db_engine)
+    def fail(*args, **kwargs):
+        raise DomainValidationError("Lỗi thử nghiệm sau chuyển nội bộ")
+    monkeypatch.setattr(SandboxService,"simulate_transaction",fail)
+    assert confirm(api_client,v).status_code == 422
+    assert balances(db_engine) == before
+    assert api_client.get(URL+"/"+v["case_id"]).json()["receipt"] is None
+
+
+def test_expense_stale_balance_and_false_confirm(wallet,api_client,db_engine):
+    v = create(api_client,wallet)
+    assert confirm(api_client,v,confirm=False).status_code == 422
+    api_client.post(BASE+"/sandbox/transactions/simulate",json={"amount_vnd":100000,"direction":"OUTFLOW"}).raise_for_status()
+    before = balances(db_engine)
+    assert confirm(api_client,v).status_code == 409
+    assert balances(db_engine) == before
+
+
+def test_expense_concurrent_double_submit(wallet,api_client,db_engine):
+    v = create(api_client,wallet)
+    _,tx,_ = balances(db_engine)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _:confirm(api_client,v), range(2)))
+    assert all(r.status_code == 200 for r in responses)
+    assert responses[0].json()["receipt"] == responses[1].json()["receipt"]
+    assert balances(db_engine)[1] == tx+2
+
+
+def test_expense_real_plan_shared_budget(wallet,api_client,db_engine):
+    plan = api_client.post(BASE+"/plan/solve",json={"skip_emergency_fund":True,"risk_level":2,"goals":[{
+        "goal_id":"trip","title":"Du lịch","target_amount_vnd":3*M,"horizon_months":6}]})
+    assert plan.status_code == 200,plan.text
+    v = create(api_client,wallet|{"flexible_goal_id":"trip"})
+    r = v["review"]
+    assert r["reserve_vnd"] == 2*M
+    assert r["recovery"]["budget_vnd"] == 500000
+    a,b = r["recovery"]["keep"],r["recovery"]["refill_first"]
+    assert a["goals"][0]["contributed_vnd"] > b["goals"][0]["contributed_vnd"]
+    assert a["outstanding_vnd"] > b["outstanding_vnd"]
+    assert a["goals"][0]["completion_period"] < b["goals"][0]["completion_period"]
+    assert r["current_commitment_gap_vnd"] == plan.json()["planned_monthly_vnd"]
+    assert r["current_committed_vnd"] > 0
+    blocked = create(api_client,wallet|{"keep_current_contributions":True})
+    assert blocked["review"]["funding"]["status"] == "NEEDS_INPUT"
+    assert confirm(api_client,blocked).status_code == 409
+    assert api_client.post(URL,json=wallet|{"flexible_goal_id":"foreign"}).status_code == 422
+
+
+def test_expense_unreviewed_future_and_oversized_inputs(wallet,api_client):
+    v = create(api_client,wallet|{"calendar_reviewed":False})
+    assert confirm(api_client,v).status_code == 409
+    future = create(api_client,wallet|{"due_date":"2099-01-01"})
+    assert future["review"]["funding"]["status"] == "NEEDS_INPUT"
+    for val in (True,0, -1, "3000", 2**53):
+        assert api_client.post(URL,json=wallet|{"amount_vnd":val}).status_code == 422
+
+
+def test_live_refill_only_counts_committed_reserve_principal_once(wallet,api_client):
+    v = create(api_client,wallet)
+    confirm(api_client,v).raise_for_status()
+    api_client.post(BASE+"/cashflow/analyze",json={"manual_cashflow":{
+        "income_stable_vnd":20*M, "expense_fixed_vnd":4*M, "expense_var_avg_vnd":2*M}}).raise_for_status()
+    api_client.post(BASE+"/sandbox/transactions/simulate",json={"direction":"INFLOW","amount_vnd":20*M}).raise_for_status()
+    plan = api_client.post(BASE+"/plan/solve",json={"risk_level":2, "goals":[{
+        "goal_id":"trip","title":"Du lịch","target_amount_vnd":6*M,"horizon_months":12}]}).json()
+    allocated = next(g["planned_monthly_vnd"] for g in plan["goal_allocations"] if g["goal_id"]=="__emergency_fund__")
+    assert allocated > 0
+    path = URL+"/"+v["case_id"]
+    before = api_client.get(path+"/recovery")
+    before.raise_for_status()
+    assert api_client.get(path).json()["actually_refilled_vnd"] == 0
+    plan_path = BASE+"/plan/"+plan["plan_id"]
+    draft = api_client.post(plan_path+"/execution-draft")
+    draft.raise_for_status()
+    payload = {"draft_id":draft.json()["draft_id"],"confirm":True}
+    response = api_client.post(plan_path+"/execute",json=payload)
+    response.raise_for_status()
+    api_client.post(plan_path+"/execute",json=payload).raise_for_status()
+    assert api_client.get(path).json()["actually_refilled_vnd"] == min(M,allocated)
+    forecast = api_client.get(path+"/recovery").json()["keep"]
+    assert forecast["refill_vnd"] + forecast["outstanding_vnd"] == M-min(M,allocated)
+
+
+def test_two_incidents_share_one_recovery_budget(wallet,api_client):
+    first = create(api_client,wallet)
+    confirm(api_client,first).raise_for_status()
+    second = create(api_client,wallet|{"amount_vnd":500000})
+    r = second["review"]
+    assert r["earlier_refill_vnd"] == M
+    assert r["funding"]["from_reserve_vnd"] == 500000
+    assert r["recovery"]["keep"]["refill_vnd"] == M
+    assert r["recovery"]["keep"]["outstanding_vnd"] == 500000
+
+
+def test_deleted_protected_bill_requires_review(wallet,api_client):
+    v = create(api_client,wallet)
+    bill = v["review"]["funding"]["bills"][0]["id"]
+    protected = create(api_client,wallet|{"protected_bill_ids":[bill]})
+    api_client.put(BASE+"/cashflow/schedule",json={
+        "month":planning_date().replace(day=1).isoformat(),"item_id":bill,"entry":None}).raise_for_status()
+    assert confirm(api_client,protected).status_code == 409
+    rebuilt = create(api_client,wallet|{"protected_bill_ids":[bill]})
+    assert rebuilt["review"]["funding"]["status"]=="NEEDS_INPUT"
+
+def test_revoke_blocks_statement_preview_even_after_switch_to_manual(api_client):
+    api_client.post(BASE + "/cashflow/analyze", json={"consent_granted": True}).raise_for_status()
+    saved = create(api_client, {"amount_vnd": M, "due_date": planning_date().isoformat()})
+    path = URL + "/" + saved["case_id"]
+    api_client.delete(BASE + "/cashflow/consent").raise_for_status()
+    assert api_client.get(path).status_code == 409
+    api_client.post(BASE + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 5*M, "expense_fixed_vnd": M, "expense_var_avg_vnd": M}}).raise_for_status()
+    assert api_client.get(path).status_code == 409
+    manual = create(api_client, {"amount_vnd": M, "due_date": planning_date().isoformat()})
+    assert api_client.get(URL + "/" + manual["case_id"]).status_code == 200
+
+
+def test_expense_context_alternatives_and_risk_lock_warning(wallet, api_client, db_engine):
+    # Ensure EF target is met initially (6M target, 6M reserve) so a risky fund plan can be saved,
+    # then a reserve draw below EF target must trigger risk_lock_warning.
+    with Session(db_engine) as db:
+        adapter = SandboxAdapter(db)
+        account = adapter.account("expense-hard", "TUI_THAN_TAI")
+        account.available_balance_vnd = 7 * M  # 6M reserve + 1M non_ef_ttt
+        db.commit()
+    api_client.post(BASE + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 20 * M, "expense_fixed_vnd": 2 * M, "expense_var_avg_vnd": 4 * M,
+    }}).raise_for_status()
+    plan = api_client.post(BASE + "/plan/solve", json={
+        "risk_level": 4,
+        "goals": [{"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400 * M, "horizon_months": 60}],
+    })
+    assert plan.status_code == 200, plan.text
+    assert plan.json()["effective_risk_level"] >= 3
+
+    ctx = api_client.get(URL + "/context")
+    assert ctx.status_code == 200, ctx.text
+    ctx_body = ctx.json()
+    assert ctx_body["wallet_vnd"] == 4 * M
+    assert ctx_body["reserve_vnd"] == 6 * M
+    assert ctx_body["ef_target_vnd"] == 6 * M
+    assert len(ctx_body["bills"]) == 1 and ctx_body["bills"][0]["name"] == "Tiền học"
+    assert len(ctx_body["goals"]) == 1 and ctx_body["goals"][0]["goal_id"] == "house"
+
+    view = create(api_client, wallet)
+    review = view["review"]
+    assert review["triggers_risk_lock"] is True
+    assert review["risk_lock_warning"] and "khóa" in review["risk_lock_warning"].casefold()
+    assert review["grounded_summary"] and "3.000.000 VND" in review["grounded_summary"]
+    alts = review["alternatives"]
+    assert alts["keep_reserve"]["missing_vnd"] == M and alts["keep_reserve"]["triggers_risk_lock"] is False
+    assert alts["use_reserve"]["missing_vnd"] == 0 and alts["use_reserve"]["from_reserve_vnd"] == M
+    assert alts["use_reserve"]["triggers_risk_lock"] is True

@@ -170,7 +170,8 @@ def explain_plan_basis(
         ):
             section.append(
                 "Với mục tiêu dưới 12 tháng, hệ thống ưu tiên kênh tiết kiệm an toàn thay vì quỹ đầu tư "
-                "để bảo toàn vốn đúng hạn và tránh rủi ro biến động ngắn hạn hoặc phí rút sớm."
+                "nhằm giảm biến động ngắn hạn và lưu ý điều kiện rút. Đây là lựa chọn trong mô phỏng, "
+                "không bảo đảm bảo toàn vốn hoặc đạt mục tiêu đúng hạn trong thực tế."
             )
         section.append(
             "Các mức lợi suất trên là giả định tham khảo trong kịch bản mô phỏng của Piggy, "
@@ -323,7 +324,7 @@ def deterministic_tradeoff_explanations(
                     "mục tiêu còn lại nhận phần ngân sách dư còn lại."
                 ),
                 pros=[
-                    f"Bảo vệ tiến độ cho mục tiêu ưu tiên {g_title} với ngân sách hiện tại.",
+                    f"Tăng phần ngân sách dành cho mục tiêu ưu tiên {g_title}; chưa phải bảo đảm mục tiêu đúng hạn.",
                     "Không cần điều chỉnh giảm số tiền đích hay ép cắt chi ngay.",
                 ],
                 cons=[
@@ -381,7 +382,7 @@ def deterministic_tradeoff_explanations(
 def format_tradeoff_summary(items: list[TradeoffExplanationItem]) -> str:
     if not items:
         return ""
-    lines = ["Các phương án đánh đổi theo dữ liệu Solver:"]
+    lines = ["Các phương án để bạn cân nhắc:"]
     for idx, item in enumerate(items, start=1):
         lines.append(
             f"{idx}. {item.title}: {item.summary} "

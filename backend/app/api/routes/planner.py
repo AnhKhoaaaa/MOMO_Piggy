@@ -1,13 +1,21 @@
 import json
+from collections.abc import Callable
+from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.models import FinancialPlan
 from app.schemas.core import (
     AllocateEfSurplusRequest,
     AllocateEfSurplusResponse,
+    CombineDraftSource,
+    CombinePlanRequest,
+    CombinePlanResponse,
+    CombineTaskOption,
     CorePlanSolveRequest,
 )
 from app.schemas.planner import (
@@ -38,8 +46,10 @@ from app.schemas.planner import (
     SimulateEventRequest,
     SimulateEventResponse,
     SimulateTransactionRequest,
+    SimulationResult,
+    SolverGoal,
 )
-from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError
+from app.services.agent_orchestrator import AgentOrchestrator, AgentToolError, latest_chat_review
 from app.services.auth_policy_service import (
     AuthPolicyRequest,
     AuthPolicyResponse,
@@ -62,12 +72,14 @@ from app.services.grounding_validator import (
     format_vnd,
     solver_explanation,
 )
-from app.services.ledger_service import lock_session
+from app.services.ledger_service import lock_session, require_vnd
 from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.persona_seed import PERSONAS
+from app.services.planner_contracts import PlanVersionConflictError
 from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.preview_task_graph import PreviewTaskTurn, ReviewedChatPlan
 from app.services.roadmap_service import (
     RoadmapRequest,
     RoadmapResponse,
@@ -216,6 +228,9 @@ def get_agent(db: DatabaseSession) -> AgentOrchestrator:
         execution=ExecutionService(db),
         semantic_routing=settings.llm_semantic_routing_enabled,
         semantic_narration=settings.llm_semantic_narration_enabled,
+        preview_task_graph=settings.llm_preview_task_graph_enabled,
+        multi_task_graph=settings.llm_multi_task_graph_enabled,
+        commitment_planning=settings.llm_commitment_planning_enabled,
     )
 
 
@@ -365,10 +380,13 @@ def simulate_sandbox_transaction(
     session_id: str, payload: SimulateTransactionRequest, db: DatabaseSession
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
-    result = SandboxService(db, categorizer=categorize_transactions).simulate_transaction(session_id, payload)
+    service = SandboxService(db, categorizer=categorize_transactions)
+    receipt = service.receipt(session_id, payload)
+    if receipt and receipt.response_json is not None:
+        return SimulatedTxResponse.model_validate(receipt.response_json)
+    result = service.simulate_transaction(session_id, payload)
     proposal = ExecutionService(db).propose_installment(session_id) if payload.direction == "OUTFLOW" else None
-    db.commit()
-    return SimulatedTxResponse(
+    response = SimulatedTxResponse(
         **result.model_dump(),
         installment_proposal=proposal,
         trace=PlannerTrace(
@@ -380,6 +398,11 @@ def simulate_sandbox_transaction(
             f"Khoản dư dự kiến dài hạn là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng."
         ),
     )
+    receipt = service.receipt(session_id, payload)
+    if receipt:
+        receipt.response_json = response.model_dump(mode="json")
+    db.commit()
+    return response
 
 
 def _finalize_structured_plan(
@@ -395,6 +418,7 @@ def _finalize_structured_plan(
     expected_active_plan_id: str | None,
     change_reason: str,
     explanation_prefix: str | None = None,
+    verify_review: Callable[[SimulationResult], None] | None = None,
 ) -> PlanPreviewResponse | ReadyPlanResponse:
     """Solve portfolio allocation in pure Python and optionally persist active plan."""
     capped_risk = min(risk_level, get_session_suitability_cap(db, session_id))
@@ -420,6 +444,8 @@ def _finalize_structured_plan(
     )
     if preview:
         return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
+    if verify_review:
+        verify_review(simulation)
     store = PlannerMemoryStore(db)
     had_chat = bool(store.load(session_id).recent_messages)
     memory = store.save_plan(
@@ -468,6 +494,110 @@ def solve_structured_plan(
         preview=payload.preview,
         expected_active_plan_id=payload.expected_active_plan_id,
         change_reason="Structured Core test input",
+    )
+
+
+def _combinable_reviews(db: Session, session_id: str) -> dict[str, tuple[str, ReviewedChatPlan]]:
+    reviews = {
+        task.review.preview_id: (f"Bản {task.ordinal}", task.review)
+        for task in PreviewTaskTurn(db, session_id, None).registry.tasks.values()
+        if task.status in ("OPEN", "PAUSED") and task.review and not task.pending and not task.semantic_pending
+    }
+    latest = latest_chat_review(PlannerMemoryStore(db).load(session_id), latest_only=True)
+    if latest and latest.standalone:
+        reviews[latest.preview_id] = ("Bản thử từ chat", latest)
+    return reviews
+
+
+@router.get("/sessions/{session_id}/plan/combine-sources", response_model=list[CombineTaskOption])
+def list_combine_sources(session_id: str, db: DatabaseSession) -> list[CombineTaskOption]:
+    return [
+        CombineTaskOption(
+            preview_id=preview_id,
+            title=f"{label} · " + ", ".join(goal.title for goal in review.goals),
+        )
+        for preview_id, (label, review) in _combinable_reviews(db, session_id).items()
+    ]
+
+
+@router.post("/sessions/{session_id}/plan/combine", response_model=CombinePlanResponse)
+def combine_plan(session_id: str, payload: CombinePlanRequest, db: DatabaseSession) -> CombinePlanResponse:
+    if payload.review_token:
+        lock_session(db, session_id)
+    active = db.scalar(select(FinancialPlan).where(
+        FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active,
+    ))
+    active_id = active.id if active else None
+    if active_id != payload.expected_active_plan_id:
+        raise PlanVersionConflictError("Kế hoạch đang dùng đã đổi. Hãy xem lại trước khi gộp.")
+
+    goals: list[SolverGoal] = []
+    amounts: list[int] = []
+    risks: list[int] = []
+    skip_emergency_fund = True
+    if payload.include_active_plan:
+        goals.extend(SolverGoal.model_validate(goal) for goal in active.goals_json)
+        amounts.append(require_vnd(active.simulation_json.get("planned_monthly_vnd")))
+        skip_emergency_fund = active.simulation_json.get("skip_emergency_fund", False)
+
+    available = _combinable_reviews(db, session_id)
+    for source in payload.sources:
+        if isinstance(source, CombineDraftSource):
+            goals.extend(source.goals)
+            amounts.append(source.planned_monthly_vnd)
+            risks.append(source.risk_level)
+            skip_emergency_fund &= source.skip_emergency_fund
+        else:
+            entry = available.get(source.preview_id)
+            if not entry:
+                raise PlanVersionConflictError("Bản thử đã đổi hoặc không còn khả dụng. Hãy chọn lại.")
+            _, review = entry
+            goals.extend(review.goals)
+            amounts.append(review.simulation.planned_monthly_vnd)
+            risks.append(review.requested_risk_level)
+            skip_emergency_fund &= review.simulation.skip_emergency_fund
+
+    if len({goal.goal_id for goal in goals}) != len(goals):
+        raise DomainValidationError("Các nguồn có mục tiêu trùng nhau. Hãy chọn các bản có mục tiêu riêng.")
+    if len(goals) > 20:
+        raise DomainValidationError("Kế hoạch chung hỗ trợ tối đa 20 mục tiêu.")
+
+    requested = require_vnd(sum(amounts))
+    cashflow = CashflowService(db).analyze(session_id)
+    risk_level = active.risk_level_input if payload.include_active_plan else min(risks)
+
+    def review_token(simulation: SimulationResult) -> str:
+        snapshot = {
+            "session_id": session_id,
+            "request": payload.model_dump(mode="json", exclude={"review_token"}),
+            "goals": [goal.model_dump(mode="json") for goal in goals],
+            "amounts": amounts,
+            "risk_level": risk_level,
+            "policy_version": load_policy().version,
+            "simulation": simulation.model_dump(mode="json", include=set(SimulationResult.model_fields)),
+        }
+        return sha256(json.dumps(snapshot, sort_keys=True).encode("utf-8")).hexdigest()
+
+    def verify_review(simulation: SimulationResult) -> None:
+        if payload.review_token != review_token(simulation):
+            raise PlanVersionConflictError("Ngân sách hoặc kết quả gộp đã thay đổi. Hãy xem lại trước khi lưu.")
+
+    plan = _finalize_structured_plan(
+        session_id=session_id,
+        db=db,
+        cashflow=cashflow,
+        goals=goals,
+        risk_level=risk_level,
+        skip_emergency_fund=skip_emergency_fund,
+        monthly_budget_override_vnd=requested,
+        preview=payload.review_token is None,
+        expected_active_plan_id=active_id,
+        change_reason="Gộp mục tiêu trên cùng ngân sách",
+        verify_review=verify_review,
+    )
+    return CombinePlanResponse(
+        goals=goals, source_monthly_vnd=amounts, requested_monthly_vnd=requested,
+        budget_shortfall_vnd=max(0, requested - plan.budget_vnd), review_token=review_token(plan), plan=plan,
     )
 
 

@@ -29,6 +29,7 @@ from app.services.suitability_service import (
 from app.services.roadmap_service import RoadmapRequest, build_roadmap
 from app.services.yield_optimizer import OptimizePlanRequest, optimize_goal_plan
 from app.services.vi_financial_itn import normalize_vi_financial_text
+from app.services.planning_knowledge import concept_answer
 
 CONFIRM_ASSESSMENT = "xác nhận lưu đánh giá"
 
@@ -158,29 +159,12 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
         and re.search(r"là gì|nghĩa là|giải nghĩa|giải thích (?:các )?thuật ngữ", query)
         and re.search(r"pmt|drawdown|glide.?path|pareto|\blp\b", query)
     ):
-        definitions = {
-            "pmt": "PMT là số tiền cần góp đều mỗi tháng để hướng tới mục tiêu, phụ thuộc số tiền cần có, vốn ban đầu, thời hạn và lợi suất giả định.",
-            "drawdown": "Drawdown là mức giảm từ một đỉnh giá trị xuống đáy sau đó. Mức giảm trong mô phỏng không phải giới hạn lỗ được bảo đảm.",
-            "glide": "Glide path là cách giảm dần rủi ro khi gần đến ngày cần dùng tiền, nhằm giảm nguy cơ phải bán lúc thị trường xuống.",
-            "pareto": "Pareto nghĩa là trong các phương án đã xét, không có phương án tốt hơn về lợi suất mà vẫn giữ nguyên hoặc giảm rủi ro.",
-            "lp": "LP là phương pháp tối ưu toán học theo các giới hạn; kết quả phụ thuộc giả định, không bảo đảm lợi nhuận thực tế.",
-        }
-        text = "\n".join(
-            value for key, value in definitions.items()
-            if key in (semantic_decision.terms if semantic_decision else query)
-        )
-        return ProductQAResponse(
-            status="PRODUCT_QA",
-            ai_explanation=text + "\nBạn có thể hỏi cách áp dụng khái niệm này vào mục tiêu đang lưu.",
-            sources=[
-                AnswerSource(
-                    title="Phương pháp tính toán nội bộ Piggy",
-                    location="backend/app/services/" + filename,
-                    checked_on=planning_date(),
-                )
-                for filename in ("portfolio_solver.py", "roadmap_service.py", "yield_optimizer.py")
-            ],
-        ), ["explain_planning_terms"]
+        terms = semantic_decision.terms if semantic_decision else [key for key in ("pmt", "drawdown", "glide", "pareto", "lp") if key in query]
+        answer = concept_answer(terms)
+        if answer is None:
+            answer = pending_response(request, "Bạn muốn mình giải thích khái niệm tài chính nào?",
+                ["Quỹ khẩn cấp", "Lãi kép", "Tiền nhàn rỗi", "Lợi suất trong mô phỏng"])
+        return answer, ["explain_planning_terms"]
     explain_contribution = (
         semantic_decision.action == "explain_monthly_contribution"
         if semantic_decision

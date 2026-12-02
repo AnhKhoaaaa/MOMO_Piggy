@@ -43,6 +43,7 @@ from app.schemas.planner import (
 )
 from app.services.cashflow_schedule import build_schedule, normalize
 from app.services.cashflow_taxonomy import compiled_taxonomy, recurring_signature
+from app.services.cashflow_compat import one_off_flags
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.one_off_expense import chat_expense_adjustment, is_one_off_memo
@@ -142,7 +143,7 @@ class CashflowService:
         rows = self._statement_rows(session_id, config)
         categories = self._classify(session_id, rows, {}, persist=False)
         rows = self._with_reviewed_amounts(rows, config)
-        flags = config.get("cashflow_one_off", {})
+        flags = one_off_flags(config)
         matching = [
             row for row in reversed(rows)
             if row.direction == direction and _report_category(row, categories[row.tx_id], flags) == category
@@ -275,7 +276,7 @@ class CashflowService:
             for row in rows
         ):
             raise PlanVersionConflictError("Giao dịch này không còn trong sao kê đang phân tích.")
-        flags = dict(config.get("cashflow_one_off", {}))
+        flags = dict(one_off_flags(config))
         flags[request.transaction_id] = request.one_off
         consent.configuration_json = {**config, "cashflow_one_off": flags}
         self.db.flush()
@@ -310,7 +311,7 @@ class CashflowService:
     def _set_reviewed_category(
         self, session_id: str, transaction_id: str, category: CashflowReportCategory, config: dict,
     ) -> None:
-        flags = dict(config.get("cashflow_one_off", {}))
+        flags = dict(one_off_flags(config))
         if category == "ONE_OFF":
             resolved_category = CashflowCategory.EXPENSE_OTHER
         elif category in EXPENSES and category != CashflowCategory.UNCATEGORIZED:
@@ -458,7 +459,7 @@ class CashflowService:
             extra, shock_note = chat_expense_adjustment(shock_amount_vnd, shock_text, self.today, rows)
             one_off = extra
             manual_period_spending = 0
-        flags = config.get("cashflow_one_off", {})
+        flags = one_off_flags(config)
         recurring_rows = []
         expense_items = []
         report_groups = defaultdict(list)

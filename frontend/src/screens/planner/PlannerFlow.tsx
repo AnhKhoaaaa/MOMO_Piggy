@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { plannerSession, resetPlannerSession } from "@/core/api/planner";
 import { useApi } from "@/core/useApi";
 import { LiveCashflowDetail, LiveCashflowScreen, LiveConsentScreen, PlannerHome, SourceScreen } from "./CashflowScreens";
+import { ExpenseDecisionScreen } from "./ExpenseDecisionScreen";
 import { ExecutionDashboard } from "./ExecutionDashboard";
 import { PlanningWorkspace } from "./PlanningWorkspace";
 import { PlannerScreen, RequestStatus } from "./shared";
@@ -32,6 +33,7 @@ export type PlannerPath =
   | "/app/plan"
   | "/app/plan/shortfall"
   | "/app/plan/preview"
+  | "/app/expense"
   | "/app/debit"
   | "/app/debit/shortage"
   | "/app/qa";
@@ -56,7 +58,8 @@ export function PlannerFlow({ path }: { path: PlannerPath }) {
   if (path === "/app/cash-flow") return <LiveCashflowScreen key={session.data + path} sessionId={session.data} />;
   if (path === "/app/cash-flow/detail") return <LiveCashflowDetail key={session.data + path} sessionId={session.data} />;
   if (path === "/app/goal/chat") return <PlanningWorkspace key={session.data} sessionId={session.data} />;
-  if (path === "/app/plan") return <PlanningWorkspace key={session.data} sessionId={session.data} />;
+  if (path === "/app/plan") return <PlanningWorkspace key={session.data} sessionId={session.data} initialTab="saved" />;
+  if (path === "/app/expense") return <ExpenseDecisionScreen key={session.data} sessionId={session.data} />;
   if (path === "/app/debit") return <ExecutionDashboard key={session.data} sessionId={session.data} />;
   if (path === "/app/debit/shortage") return <ExecutionDashboard key={session.data} sessionId={session.data} />;
 

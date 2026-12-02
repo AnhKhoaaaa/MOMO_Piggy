@@ -1,5 +1,6 @@
 """Register Sandbox core and all six planner tables on the shared Base."""
 
+from app.models.expense_case import ExpenseCase
 from app.models.account import Account
 from app.models.audit import AuditEvent
 from app.models.planner import (
@@ -14,9 +15,11 @@ from app.models.planner import (
 from app.models.session import DemoSession
 from app.models.transaction import LedgerEntry, Transaction
 from app.models.user import User
+from app.models.sandbox_receipt import SandboxTransactionReceipt
 
 __all__ = [
     "Account",
+    "ExpenseCase",
     "AuditEvent",
     "CashflowTransactionMeta",
     "ChatMessage",
@@ -29,4 +32,5 @@ __all__ = [
     "User",
     "UserCategoryRule",
     "UserMemoryFact",
+    "SandboxTransactionReceipt",
 ]

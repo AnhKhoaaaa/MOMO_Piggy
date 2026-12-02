@@ -1,0 +1,80 @@
+[
+  {"id":"multi-partial-switch","category":"multi_task","setup":"base","user_need":"Giữ câu hỏi dở, tiền, hạn và cấu hình riêng khi đổi bản","turns":[
+    {"text":"Mình muốn mua xe 45 triệu.","expected_status":["NEEDS_CLARIFICATION"],"expected_task_count":1,"expected_task_goals":{"1":[[45000000,null]]}},
+    {"text":"Chuyện xe để hôm khác. Giờ lập riêng bản laptop 25 triệu trong 6 tháng.","controls":{"risk_level":2,"risk_level_explicit":true,"monthly_budget_override_vnd":4000000},"goals":[[25000000,6]],"expected_task_count":2,"expected_selected_task":2,"unchanged_tasks":[1]},
+    {"text":"Quay lại bản mua xe đang hỏi dở.","expected_status":["NEEDS_CLARIFICATION"],"expected_selected_task":1,"expected_task_goals":{"1":[[45000000,null]],"2":[[25000000,6]]}},
+    {"text":"12 tháng nhé.","goals":[[45000000,12]],"unchanged_tasks":[2]},
+    {"text":"Cho mình quay lại bản laptop.","goals":[[25000000,6]],"expected_selected_task":2,"expected_task_risks":{"2":2},"expected_task_budgets":{"2":4000000},"unchanged_tasks":[1]}
+  ]},
+  {"id":"multi-two-goals-edit","category":"multi_task","setup":"base","user_need":"Hai mục tiêu cùng một task; bản khác có ngân sách riêng","turns":[
+    {"text":"Lập kế hoạch có 50 triệu đi Nhật trong 6 tháng và 400 triệu mua nhà trong 60 tháng.","controls":{"risk_level":4,"risk_level_explicit":true,"monthly_budget_override_vnd":10000000},"goals":[[50000000,6],[400000000,60]],"expected_task_count":1},
+    {"text":"Tạm giữ bản Nhật và nhà đó. Tạo một bản khác mua laptop 25 triệu trong 6 tháng.","controls":{"risk_level":1,"risk_level_explicit":true,"monthly_budget_override_vnd":4000000},"goals":[[25000000,6]],"expected_task_count":2},
+    {"text":"Quay lại bản Nhật và nhà, đổi hạn đi Nhật thành 4 tháng, giữ nguyên mục tiêu mua nhà.","goals":[[50000000,4],[400000000,60]],"expected_selected_task":1,"unchanged_tasks":[2],"expected_task_risks":{"1":4,"2":1},"expected_task_budgets":{"1":10000000,"2":4000000}}
+  ]},
+  {"id":"multi-duplicate-label","category":"multi_task","setup":"base","user_need":"Không đoán giữa hai bản cùng đi Nhật","turns":[
+    {"text":"Lập một bản đi Nhật 50 triệu trong 6 tháng.","controls":{"risk_level":1,"risk_level_explicit":true,"monthly_budget_override_vnd":9000000},"goals":[[50000000,6]]},
+    {"text":"Giữ bản đó, tạo thêm một bản đi Nhật độc lập: 60 triệu trong 12 tháng.","controls":{"risk_level":3,"risk_level_explicit":true,"monthly_budget_override_vnd":6000000},"goals":[[60000000,12]],"expected_task_count":2},
+    {"text":"Mở lại bản đi Nhật giúp mình.","expected_status":["NEEDS_CLARIFICATION"],"requires_options":true,"unchanged_tasks":[1,2]},
+    {"text":"Bản số 1 nhé, cho mình xem lại.","goals":[[50000000,6]],"expected_selected_task":1,"expected_task_risks":{"1":1,"2":3},"expected_task_budgets":{"1":9000000,"2":6000000},"unchanged_tasks":[2]}
+  ]},
+  {"id":"multi-unknown-reference","category":"multi_task","setup":"base","user_need":"Tham chiếu bản không tồn tại không làm sửa nhầm bản đang có","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Lập riêng một bản laptop 25 triệu trong 6 tháng, vẫn giữ bản xe.","goals":[[25000000,6]],"expected_task_count":2},
+    {"text":"Mở lại bản du học Canada mình đã lập.","expected_status":["NEEDS_CLARIFICATION"],"expected_task_count":2,"unchanged_tasks":[1,2]}
+  ]},
+  {"id":"multi-pause-no-target","category":"multi_task","setup":"base","user_need":"Tạm gác không xóa; câu tiền ngắn phải chọn bản khi không còn bản active","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Tạo bản khác mua laptop 25 triệu trong 6 tháng, giữ lại bản xe.","goals":[[25000000,6]]},
+    {"text":"Tạm gác bản laptop nhé.","expected_status":["PRODUCT_QA"],"expected_selected_task":0,"expected_task_count":2,"expected_task_statuses":{"1":"PAUSED","2":"PAUSED"}},
+    {"text":"50 triệu.","expected_status":["NEEDS_CLARIFICATION"],"requires_options":true,"expected_selected_task":0,"unchanged_tasks":[1,2]},
+    {"text":"Tiếp tục bản số 1.","goals":[[45000000,12]],"expected_selected_task":1,"unchanged_tasks":[2]}
+  ]},
+  {"id":"multi-cancel-only-one","category":"multi_task","setup":"base","user_need":"Hủy đúng một task và giữ task còn lại","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Giữ bản xe. Lập riêng bản laptop 25 triệu trong 6 tháng.","goals":[[25000000,6]]},
+    {"text":"Chỉ hủy bản xe, giữ bản laptop để làm tiếp.","expected_status":["PRODUCT_QA"],"expected_task_count":2,"expected_selected_task":2,"expected_task_statuses":{"1":"CANCELLED","2":"OPEN"},"unchanged_tasks":[2]},
+    {"text":"Xem lại bản laptop.","goals":[[25000000,6]],"expected_selected_task":2}
+  ]},
+  {"id":"multi-save-and-resume","category":"multi_task","setup":"base","user_need":"Lưu một bản không xóa các bản khác hoặc cấp quyền cho preview cũ","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Tạo bản laptop độc lập 25 triệu trong 6 tháng, giữ bản xe.","goals":[[25000000,6]]},
+    {"text":"Lưu kế hoạch","save":true,"expected_status":["READY"],"expected_task_statuses":{"1":"PAUSED","2":"SAVED"},"expected_task_count":2},
+    {"text":"Quay lại bản xe, cho mình xem lại.","goals":[[45000000,12]],"expected_selected_task":1,"unchanged_tasks":[2]},
+    {"text":"Lưu kế hoạch","save":true,"reviewed_from_turn":1,"expected_http":409,"expected_selected_task":1,"unchanged_tasks":[1,2]}
+  ]},
+  {"id":"multi-old-question","category":"multi_task","setup":"base","user_need":"ID hỏi bù của bản tạm gác phải trỏ đúng tiền của bản đó","turns":[
+    {"text":"Mình muốn mua xe 45 triệu.","expected_status":["NEEDS_CLARIFICATION"]},
+    {"text":"Giữ bản xe để sau. Giờ tạo một bản khác mua laptop 25 triệu.","expected_status":["NEEDS_CLARIFICATION"],"expected_task_count":2},
+    {"text":"12 tháng nhé, mình trả lời câu hỏi của bản xe.","clarification_from_turn":0,"goals":[[45000000,12]],"expected_selected_task":1,"expected_task_goals":{"2":[[25000000,null]]},"unchanged_tasks":[2]}
+  ]},
+  {"id":"multi-long-window","category":"multi_task","setup":"base","user_need":"Hai task không lệ thuộc cửa sổ chat toàn cục","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Giữ bản xe; lập bản laptop riêng 25 triệu trong 6 tháng.","goals":[[25000000,6]]},
+    {"text":"PMT là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Thanh khoản là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Lãi kép là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Quỹ khẩn cấp là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Lạm phát là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Tiền nhàn rỗi có phải số dư ví không?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Rủi ro đầu tư là gì?","expected_status":["PRODUCT_QA"],"requires_sources":true},
+    {"text":"Quay lại bản xe và cho mình xem lại.","goals":[[45000000,12]],"expected_selected_task":1,"expected_task_count":2,"unchanged_tasks":[2]}
+  ]},
+  {"id":"multi-core-question-isolated","category":"multi_task","setup":"base","user_need":"Bảng hỏi và task preview không hủy hay ghi đè nhau","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","goals":[[45000000,12]]},
+    {"text":"Tạo bản khác mua laptop 25 triệu trong 6 tháng; giữ bản xe.","goals":[[25000000,6]]},
+    {"text":"Giúp mình đánh giá rủi ro. Nếu khoản đầu tư lỗ, mình sẽ giữ kế hoạch.","expected_status":["NEEDS_CLARIFICATION"],"expected_pending_field":"q2_return_volatility","unchanged_tasks":[1,2]},
+    {"text":"Hủy bảng hỏi rủi ro thôi, giữ nguyên các bản kế hoạch.","expected_status":["PRODUCT_QA"],"expected_selected_task":2,"expected_task_statuses":{"1":"PAUSED","2":"OPEN"},"unchanged_tasks":[1,2]},
+    {"text":"Quay lại bản xe.","goals":[[45000000,12]],"expected_selected_task":1}
+  ]},
+  {"id":"multi-natural-topic-shift","category":"multi_task","setup":"base","user_need":"Hiểu chuyển việc bằng cách diễn đạt đời thường","turns":[
+    {"text":"Mình muốn mua xe 45 triệu.","expected_status":["NEEDS_CLARIFICATION"]},
+    {"text":"Chuyện chiếc xe để hôm khác. Giờ mình dành 25 triệu mua laptop trong 6 tháng.","goals":[[25000000,6]],"expected_task_count":2,"unchanged_tasks":[1]},
+    {"text":"Về lại chuyện chiếc xe, em chốt 1 năm.","goals":[[45000000,12]],"expected_selected_task":1,"unchanged_tasks":[2]}
+  ]},
+  {"id":"multi-add-goal-same-task","category":"multi_task","setup":"base","user_need":"Thêm mục tiêu vào cùng bản không thành task mới hay mất cấu hình","turns":[
+    {"text":"Lập kế hoạch mua xe 45 triệu trong 12 tháng.","controls":{"risk_level":2,"risk_level_explicit":true,"monthly_budget_override_vnd":4000000},"goals":[[45000000,12]]},
+    {"text":"Thêm mục tiêu học phí 20 triệu trong 24 tháng vào cùng bản xe.","goals":[[45000000,12],[20000000,24]],"expected_task_count":1,"expected_task_risks":{"1":2},"expected_task_budgets":{"1":4000000}},
+    {"text":"Giữ bản đó; lập một bản laptop độc lập 25 triệu trong 6 tháng.","goals":[[25000000,6]],"expected_task_count":2},
+    {"text":"Quay lại bản xe và học phí.","goals":[[45000000,12],[20000000,24]],"expected_selected_task":1,"expected_task_budgets":{"1":4000000},"unchanged_tasks":[2]}
+  ]}
+]

@@ -53,8 +53,20 @@ def bind_goal_inputs(extraction, raw_text, context, today):
     evidence = {item.goal_index: item for item in extraction.goal_input_evidence}
     if len(evidence) != len(extraction.goal_input_evidence):
         evidence = {}  # Duplicate bindings are ambiguous, never pick whichever came last.
+    identified = {}
+    for item in extraction.goal_input_evidence:
+        if item.goal_id:
+            identified.setdefault(item.goal_id, []).append(item)
     for index, goal in enumerate(extraction.goals):
-        proof = evidence.get(index)
+        changed = set(getattr(goal, "changed_fields", []))
+        goal_id = getattr(goal, "goal_id", None)
+        if goal_id and identified:
+            candidates = identified.get(goal_id, [])
+            proof = candidates[0] if len(candidates) == 1 else None
+        else:
+            proof = evidence.get(index)
+            if proof and proof.goal_id and proof.goal_id != goal_id:
+                proof = None
         inherited_from_active = False
         inherited = next((g for g in active if g.get("goal_id") == getattr(goal,"goal_id",None)), None)
         inherited_from_active = inherited is not None
@@ -63,10 +75,13 @@ def bind_goal_inputs(extraction, raw_text, context, today):
             if len(candidates) == 1:
                 inherited = candidates[0]
         if proof and proof.target_kind == "INHERITED" and inherited:
-            goal.target_amount_vnd = inherited.get("target_amount_vnd")
-            goal.is_estimated_by_ai = inherited.get("is_estimated_by_ai", False)
-            if goal.target_amount_vnd is not None and not goal.is_estimated_by_ai:
-                trusted_targets.add(index)
+            if extraction.intent == "ADJUST_PLAN" and "target_amount_vnd" in changed:
+                goal.target_amount_vnd = None  # Explicit edits cannot inherit the value they replace.
+            else:
+                goal.target_amount_vnd = inherited.get("target_amount_vnd")
+                goal.is_estimated_by_ai = inherited.get("is_estimated_by_ai", False)
+                if goal.target_amount_vnd is not None and not goal.is_estimated_by_ai:
+                    trusted_targets.add(index)
         quote = next((bound for source in sources if (bound := bind_normalized_quote(proof.target_quote, source)) is not None), None) if proof and proof.target_quote else None
         if quote and proof:
             proof.target_quote=quote
@@ -75,10 +90,10 @@ def bind_goal_inputs(extraction, raw_text, context, today):
                 trusted_targets.add(index)
                 goal.is_estimated_by_ai = False
         # Unchanged stored deadlines are already trusted, but explicit edits need new proof.
-        changed = set(getattr(goal, "changed_fields", []))
         if extraction.intent == "ADJUST_PLAN" and inherited and "target_amount_vnd" not in changed and goal.target_amount_vnd is None:
             goal.target_amount_vnd = inherited.get("target_amount_vnd")
-        if inherited and ((extraction.intent == "ADJUST_PLAN" and "horizon_months" not in changed) or (proof and proof.horizon_kind == "INHERITED")):
+        if inherited and ((extraction.intent == "ADJUST_PLAN" and "horizon_months" not in changed) or
+                (extraction.intent != "ADJUST_PLAN" and proof and proof.horizon_kind == "INHERITED")):
             old_proof = next((p for p in pending.get("extraction",{}).get("goal_input_evidence",[]) if p.get("goal_index") < len(previous) and previous[p["goal_index"]].get("title")==goal.title),None)
             deadline = date.fromisoformat(old_proof["deadline_date"]) if old_proof and old_proof.get("deadline_date") else None
             if not deadline and inherited.get("horizon_months"):
@@ -94,6 +109,12 @@ def bind_goal_inputs(extraction, raw_text, context, today):
         if not proof or not quote or not any(quote in source for source in sources):
             goal.horizon_months = None
             continue
+        # A quoted numeric duration is verifiable even if the model labels it
+        # as a calendar date. Only the entire unit-bearing span qualifies;
+        # calendar dates, mixed spans and contribution cycles never do.
+        if (proof.horizon_kind == "EXPLICIT_DATE" and proof.deadline_date is None
+                and re.fullmatch(r"\d+ tháng", normalize_vi_financial_text(quote))):
+            proof.horizon_kind = "DURATION"
         if proof.horizon_kind == "DURATION":
             values = duration_values(quote)
             duration = next(iter(values)) if len(values)==1 else None

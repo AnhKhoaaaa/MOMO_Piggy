@@ -240,6 +240,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     return (
       <PlannerScreen title="Góp tiền" back="/app/plan?view=plan">
         <Notice tone="info">Bạn cần lưu kế hoạch trước khi góp.</Notice>
+        <Button variant="secondary" href="/app/expense">Xem nguồn tiền trước khi chi</Button>
         <Button href="/app/plan">Lập kế hoạch</Button>
       </PlannerScreen>
     );
@@ -305,7 +306,16 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               {executeAction.pending ? "Đang kiểm tra kết quả…" : "Kiểm tra kết quả góp"}
             </Button>
           ) : isDraft ? (
-            hasShortage || plannedTotalVnd === 0 ? <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button> : (
+            hasShortage || plannedTotalVnd === 0 ? (
+              <div className="flex flex-wrap gap-2">
+                <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
+                {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
+                  <Button disabled={busy} onClick={() => void advanceAction.submit()}>
+                    {advanceAction.pending ? "Đang chuyển kỳ…" : `Sang kỳ ${currentPeriod + 1}`}
+                  </Button>
+                )}
+              </div>
+            ) : (
               <Button disabled={busy} onClick={() => void prepareAction.submit(active.planId, isProposalSelected ? activeProposal?.proposalId : undefined)}>
                 {prepareAction.pending ? "Đang tạo phiếu…" : "Xem phiếu góp"}
               </Button>
@@ -493,6 +503,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         )}
       </PlannerDetails>
 
+      <Button variant="secondary" size="sm" href="/app/expense">Xem nguồn tiền trước khi chi</Button>
       <PlannerDetails title="Mô phỏng thu chi phát sinh">
         {!isDraft && (
           <Notice tone="info">Kỳ {currentPeriod} đã góp. Khoản chi phát sinh sẽ làm giảm số dư ví mô phỏng. Bạn có thể xem lại kế hoạch cho các kỳ sau trong chat.</Notice>

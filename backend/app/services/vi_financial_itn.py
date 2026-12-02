@@ -30,8 +30,9 @@ _NUMBER = rf"(?:[0-9]+(?:\.[0-9]{{3}})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?|{_WORD
 _BOUNDARY = r"(?<![\w.,-])"
 
 _MONEY = re.compile(
-    rf"{_BOUNDARY}(?P<number>{_NUMBER})[ \t]*(?P<unit>{'|'.join(_MULTIPLIERS)})(?!\w)"
-    r"(?:[ \t]+(?P<half>rưỡi)\b)?",
+    rf"{_BOUNDARY}(?P<number>{_NUMBER})[ \t]*(?P<unit>{'|'.join(_MULTIPLIERS)})(?![^\W\d])"
+    r"(?:[ \t]+(?P<half>rưỡi)\b|[ \t]*(?P<fraction>[0-9]+)(?![\w.,])"
+    rf"(?![ \t]*(?:tháng|thang|năm|ngày|tuần|giờ|phút|người|{'|'.join(_MULTIPLIERS)})(?!\w)))?",
     re.IGNORECASE,
 )
 _LITERAL_ITEMS = {
@@ -80,14 +81,31 @@ def _parse_number(phrase: str) -> Decimal:
 def _money_amount(match: re.Match[str]) -> str:
     unit = match["unit"].casefold()
     next_word = re.match(r"[ \t]+(\w+)", match.string[match.end():])
+    if unit == "chai" and re.match(r"[ \t]*\d+(?:[.,]\d+)?[ \t]+(?:lít|ml)\b", match.string[match.end():], re.IGNORECASE):
+        return match[0]
     if unit == "chục" and next_word and next_word[1].casefold() not in {"đồng", "tiền", "vnd", "vnđ"}:
         return match[0]
     if next_word and next_word[1].casefold() in _LITERAL_ITEMS.get(unit, set()):
         return match[0]
+    if not match["fraction"] and not match["half"]:
+        tail = match.string[match.end():]
+        numeric = re.match(r"[ \t]*[0-9]+(?P<rest>.*)", tail)
+        known_unit = rf"[ \t]+(?:tháng|thang|năm|ngày|tuần|giờ|phút|người|{'|'.join(_MULTIPLIERS)})(?!\w)"
+        if numeric and not re.match(known_unit, numeric["rest"], re.IGNORECASE):
+            return match[0]
+        calendar_year = re.match(r"[ \t]+năm[ \t]+(?:nay|sau|tới|[12][0-9]{3})(?!\w)", tail, re.IGNORECASE)
+        if next_word and next_word[1].casefold() in _DIGITS and not calendar_year:
+            return match[0]  # An unparsed word tail must not become a smaller amount.
 
     number = _parse_number(match["number"])
     if match["half"]:
         number += Decimal("0.5")
+    if match["fraction"]:
+        # Consume the complete shorthand span. Never normalize only the leading
+        # '3 củ' in '3 củ 5', or silently truncate an unsupported numeric tail.
+        if len(match["fraction"]) > 3 or _MULTIPLIERS[unit] < 1_000 or number != int(number):
+            return match[0]
+        number += Decimal("0." + match["fraction"])
     amount = number * _MULTIPLIERS[unit]
     return f"{int(amount)} VND" if amount == int(amount) else match[0]
 
@@ -112,6 +130,12 @@ def normalize_vi_financial_text(text: str) -> str:
     text = re.sub(r"(?<=\d)\s+thang\b", " tháng", text, flags=re.IGNORECASE)
     text = _HALF_YEAR.sub("6 tháng", _YEARS.sub(_months, text))
     return _MONEY.sub(_money_amount, text)
+
+
+def has_unparsed_money_expression(normalized_text: str) -> bool:
+    """A fast extractor must not use one parsed fragment of a larger amount."""
+    canonical_units = {"vnd", "vnđ", "đồng", "đ", "₫"}
+    return any(match["unit"].casefold() not in canonical_units for match in _MONEY.finditer(normalized_text))
 
 
 def bind_normalized_quote(quote: str, raw_text: str) -> str | None:
