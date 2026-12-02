@@ -646,12 +646,26 @@ class GoalNLPService:
             stated_amounts.update(context.get("confirmed_amounts", []))
         if chosen_extraction is not None and selected is not None:
             stated_amounts.add(selected)
+        pending_goals = (pending or {}).get("extraction", {}).get("goals", [])
         saved_targets = {
-            g["title"]: g.get("target_amount_vnd") for g in (pending or {}).get("extraction", {}).get("goals", [])
+            g["title"]: g.get("target_amount_vnd") for g in pending_goals
             if not g.get("is_estimated_by_ai")
         }
+        single_pending_target = (
+            pending_goals[0].get("target_amount_vnd")
+            if len(pending_goals) == 1 and not pending_goals[0].get("is_estimated_by_ai")
+            else None
+        )
         unsupported_adjustment = False
         for goal_index, goal in enumerate(extraction.goals):
+            if (
+                goal.target_amount_vnd is None
+                and len(extraction.goals) == 1
+                and single_pending_target is not None
+                and not (stated_amounts - {single_pending_target})
+                and extraction.intent in ("CREATE_PLAN", "ADJUST_PLAN")
+            ):
+                goal.target_amount_vnd = single_pending_target
             inherited_target = next((
                 active.get("target_amount_vnd")
                 for active in (context or {}).get("active_goals", [])
@@ -665,6 +679,7 @@ class GoalNLPService:
                 and goal_index not in trusted_target_indexes
                 and (goal.is_estimated_by_ai or goal.target_amount_vnd not in stated_amounts)
                 and goal.target_amount_vnd != saved_targets.get(goal.title)
+                and goal.target_amount_vnd != single_pending_target
                 and goal.target_amount_vnd != inherited_target
             ):
                 goal.target_amount_vnd = None

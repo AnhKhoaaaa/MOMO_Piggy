@@ -58,7 +58,7 @@ from app.services.planner_contracts import (
 MAX_TOOL_STEPS = 4
 STATE_BYTE_BUDGET = 499
 _SAVE_REVIEW = re.compile(
-    r"^(?:hãy\s+)?lưu\s+(?:(?:cả|\d+|hai|ba)\s+)*(?:kế hoạch|mục tiêu)(?:\s+này)?(?:\s+(?:nhé|giúp mình))?[.!]?$",
+    r"^(?:hãy\s+)?lưu\s+(?:(?:cả|\d+|hai|ba)\s+)*(?:kế hoạch|mục tiêu|thay đổi|bản)(?:\s+này)?(?:\s+(?:nhé|giúp mình|đi|nha))?[.!]?$",
     re.IGNORECASE,
 )
 _ADD_GOAL = re.compile(r"\b(?:thêm|bổ sung)\s+(?:(?:một|1|hai|2)\s+)?(?:mục tiêu|kế hoạch)\b", re.IGNORECASE)
@@ -1071,7 +1071,9 @@ class AgentOrchestrator:
                 effective_request = effective_request.model_copy(update={"monthly_budget_override_vnd":
                     selected_task.requested_budget_vnd if selected_task.goals else None})
         contribution_note = ""
-        if extracted.recurring_contribution is not None:
+        if extracted.recurring_contribution is not None and not (
+            scenario_adjustment is not None and scenario_adjustment.kind == "spending_cut"
+        ):
             slot = extracted.recurring_contribution
             budget = monthly_contribution_vnd(slot)
             if effective_request.monthly_budget_override_vnd is None:
@@ -1291,11 +1293,14 @@ class AgentOrchestrator:
                     if len(selected) != 1:
                         return self._save_turn(session_id, request, memory, pending_response(request,
                             "Bạn muốn dùng khoản giảm chi cho mục tiêu nào?", [g.title for g in goals]))
-                    estimate = self.solver.estimate_accelerated_horizon(
-                        cashflow, solver_goals, selected[0].goal_id, action.cut_leaks_vnd,
-                        capped_risk, effective_request.skip_emergency_fund,
-                        effective_request.monthly_budget_override_vnd,
-                    )
+                    try:
+                        estimate = self.solver.estimate_accelerated_horizon(
+                            cashflow, solver_goals, selected[0].goal_id, action.cut_leaks_vnd,
+                            capped_risk, effective_request.skip_emergency_fund,
+                            effective_request.monthly_budget_override_vnd,
+                        )
+                    except ValueError as exc:
+                        raise AgentToolError(str(exc)) from exc
                     goals = [
                         g.model_copy(update={"horizon_months": estimate.months})
                         if g.goal_id == selected[0].goal_id else g for g in goals

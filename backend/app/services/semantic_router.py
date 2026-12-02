@@ -22,7 +22,7 @@ QUESTIONS_TOOL_NAMES = {"assess_risk", "assess_emergency_fund", "build_roadmap",
 
 # The model reads these contracts, not keyword patterns. Backend dispatch is an allowlist.
 TOOL_CONTRACTS = {
-    "preview_period_surplus": {"purpose": "Dùng, chia đều khoản DƯ sau mức góp cơ sở để góp thêm, đẩy nhanh mục tiêu hiện có trong kỳ. Đọc số có thể trích và mức thêm từng mục tiêu. KHÔNG dùng khi hỏi sau khoản chi/biến cố kỳ này còn góp được bao nhiêu hoặc giữ/bảo vệ một mục tiêu (dùng delegate_planner).", "effect": "Xem trước số tiền, xác nhận ở màn Góp tiền."},
+    "preview_period_surplus": {"purpose": "Dùng, chia đều khoản DƯ hiện có sau mức góp cơ sở để góp thêm, đẩy nhanh mục tiêu trong kỳ. Đọc số có thể trích và mức thêm từng mục tiêu. KHÔNG dùng cho kịch bản giả định cắt/giảm chi tiêu mỗi tháng (vd 'nếu cắt bớt 1 triệu/tháng'), không dùng khi hỏi sau khoản chi/biến cố kỳ này còn góp được bao nhiêu hoặc giữ/bảo vệ một mục tiêu (dùng delegate_planner).", "effect": "Xem trước số tiền, xác nhận ở màn Góp tiền."},
     "read_projection": {"purpose": "Đọc giá trị kỳ vọng, bất lợi, số còn thiếu ở một mốc của bản xem thử hoặc kế hoạch đã lưu. Hỏi cuối năm thứ 5 có đủ mua nhà trong kịch bản xấu là đọc tháng 60. Phân biệt với sửa mục tiêu, thử mức góp mới hoặc yêu cầu bảo đảm lợi nhuận.", "effect": "Chỉ đọc kết quả mô phỏng."},
     "assess_risk": {"purpose": "Tìm mức chịu rủi ro phù hợp qua phản ứng khi lỗ, biến động chấp nhận và kinh nghiệm; tiếp nhận câu trả lời tự nhiên của bảng hỏi.", "effect": "Xem trước đánh giá; chỉ lưu sau quyền xác nhận của backend."},
     "assess_emergency_fund": {"purpose": "Xác định khoản dự phòng để sống khi mất nguồn thu, theo chi thiết yếu, nguồn thu, khó khăn tìm việc và nghĩa vụ.", "effect": "Xem trước đánh giá; không chuyển tiền."},
@@ -605,7 +605,6 @@ Nếu câu hiện tại có sửa tiền/hạn/vốn/ưu tiên/thu chi thì prev
                 quote = verified_quote(adjustment.amount_quote, request.raw_text)
                 quoted_amounts = set(int(x) for x in re.findall(r"(?<!\d)(\d+) VND\b", normalize_vi_financial_text(quote or "")))
                 valid = (bool(goals) and quote is not None and quoted_amounts == {adjustment.amount_vnd}
-                    and verified_quote(adjustment.scope_quote, request.raw_text) is not None
                     and adjustment.recurring and adjustment.hypothetical
                     and (adjustment.goal_id is None or adjustment.goal_id in {g['goal_id'] for g in goals}))
                 if not valid:
