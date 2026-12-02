@@ -314,7 +314,11 @@ def test_recalculate_with_new_input_cannot_skip_extraction(api_client, trial_age
 
 @pytest.mark.parametrize("requested", [None, 15_000_000])
 def test_preview_keeps_requested_budget_distinct_from_cashflow_cap(api_client, db_engine, trial_agent, requested):
-    base = setup(api_client)
+    base = "/api/v1/planner/sessions/task-test"
+    # Pin the cap for this test independently of the demo persona's statement.
+    api_client.post(base + "/cashflow/analyze", json={"consent_granted": True, "manual_cashflow": {
+        "income_stable_vnd": 26_000_000, "expense_fixed_vnd": 9_000_000, "expense_var_avg_vnd": 7_000_000,
+    }}).raise_for_status()
     updates = {"monthly_budget_override_vnd": requested} if requested is not None else {}
     send(api_client, base, "Mình muốn mua xe 45 triệu trong 12 tháng", **updates).raise_for_status()
     with Session(db_engine) as db:
