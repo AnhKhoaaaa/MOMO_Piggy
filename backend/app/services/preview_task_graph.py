@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.schemas.planner import (
-    ChatMessage, PendingClarification, PlanMemoryContext, PlannerModel, SimulationResult, SolverGoal, Vnd,
+    ChatMessage, CommitmentImpact, PendingClarification, PlanGenerateRequest, PlanMemoryContext, PlannerModel, SimulationResult, SolverGoal, Vnd,
 )
 from app.services.sandbox_adapter import get_planning_config, planning_date, update_planning_config
 from app.services.ledger_service import lock_session
@@ -37,6 +37,8 @@ class ReviewedChatPlan(PlannerModel):
     options_version: Literal[1, 2] = 1
     requested_budget_vnd: Vnd | None = None
     standalone: bool = False
+    commitment_fingerprint: str | None = None
+    commitment_impact: CommitmentImpact | None = None
 
 
 class PreviewTask(PlannerModel):
@@ -59,6 +61,9 @@ class PreviewTask(PlannerModel):
     messages: list[ChatMessage] = Field(default_factory=list, max_length=10)
     semantic_pending: dict | None = None
     saved_plan_id: str | None = None
+    plan_scope: Literal["independent", "add_to_active"] = "independent"
+    commitment_base_plan_id: str | None = None
+    commitment_stage: Literal["NONE", "COLLECTING", "REVIEW_PENDING", "CONFIRMED", "CANCELLED"] = "NONE"
 
     def packet(self) -> dict:
         """Only task facts, never projections or authority to save/execute."""
@@ -93,12 +98,20 @@ class TaskSelectionQuestion(PlannerModel):
     choices: dict[str, str] = Field(default_factory=dict)
 
 
+class CommitmentScopeQuestion(PlannerModel):
+    clarification_id: str
+    active_plan_id: str
+    original_request: PlanGenerateRequest
+    choices: dict[str, Literal["add", "separate"]]
+
+
 class PreviewTaskRegistry(PlannerModel):
     schema_version: Literal[2] = 2
     revision: int = 0
     active_task_id: str | None = None
     tasks: dict[str, PreviewTask] = Field(default_factory=dict)
     selection_question: TaskSelectionQuestion | None = None
+    commitment_question: CommitmentScopeQuestion | None = None
 
     @model_validator(mode="after")
     def valid_identity(self):
@@ -110,7 +123,7 @@ class PreviewTaskRegistry(PlannerModel):
 
 
 class Transition(TypedDict, total=False):
-    event: Literal["resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause"]
+    event: Literal["resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause", "bind_commitments"]
     registry: PreviewTaskRegistry
     base_plan_id: str | None
     target_id: str | None
@@ -174,6 +187,8 @@ def _close(state: Transition, status: str) -> dict:
             task.review = None
             task.pending = None
             task.semantic_pending = None
+            if task.plan_scope == "add_to_active":
+                task.commitment_stage = "CANCELLED"
         task.revision += 1
     if bank.active_task_id == target_id:
         bank.active_task_id = None
@@ -187,6 +202,16 @@ def _recalculate(state: Transition) -> dict:
     if not task or not task.goals or task.pending:
         return {"selected": False}
     return _resume(state)
+
+
+def _bind_commitments(state: Transition) -> dict:
+    bank = state["registry"].model_copy(deep=True)
+    task = bank.tasks[bank.active_task_id]
+    task.plan_scope = "add_to_active"
+    task.commitment_base_plan_id = state["base_plan_id"]
+    task.commitment_stage = "COLLECTING"
+    task.review = None
+    return {"registry": bank, "selected": True}
 
 
 def _observe(state: Transition) -> dict:
@@ -206,6 +231,8 @@ def _observe(state: Transition) -> dict:
     values = {"revision": task.revision + 1}
     if planner_pending:
         values |= {"pending": pending, "review": None, "semantic_pending": None}
+        if task.plan_scope == "add_to_active":
+            values["commitment_stage"] = "COLLECTING"
     if state.get("semantic_pending") is not None:
         values["semantic_pending"] = state["semantic_pending"]
         values["review"] = None
@@ -214,6 +241,8 @@ def _observe(state: Transition) -> dict:
                    "budget_vnd": review.simulation.budget_vnd, "reference_date": planning_date(),
                    "options_version": review.options_version, "requested_budget_vnd": review.requested_budget_vnd,
                    "original_goals": task.original_goals or review.goals, "pending": None, "semantic_pending": None}
+        if task.plan_scope == "add_to_active":
+            values["commitment_stage"] = "REVIEW_PENDING"
     if state.get("user_text"):
         messages = [*task.messages, ChatMessage(role="USER", content=state["user_text"]),
             ChatMessage(role="ASSISTANT", content=state.get("assistant_text") or "Đã cập nhật nhiệm vụ.")]
@@ -222,6 +251,8 @@ def _observe(state: Transition) -> dict:
         values |= {"status": "SAVED", "saved_plan_id": state.get("saved_plan_id"),
                    "review": None, "pending": None, "semantic_pending": None}
         bank.active_task_id = None
+        if task.plan_scope == "add_to_active":
+            values["commitment_stage"] = "CONFIRMED"
     bank.tasks[task.task_id] = task.model_copy(update=values)
     return {"registry": bank}
 
@@ -236,9 +267,10 @@ def _build_graph():
     graph.add_node("select", _select)
     graph.add_node("observe", _observe)
     graph.add_node("recalculate", _recalculate)
+    graph.add_node("bind_commitments", _bind_commitments)
     graph.add_conditional_edges(START, lambda state: state["event"],
-        {name: name for name in ("resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause")})
-    for node in ("resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause"):
+        {name: name for name in ("resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause", "bind_commitments")})
+    for node in ("resume", "replace", "ignore", "cancel", "observe", "recalculate", "select", "pause", "bind_commitments"):
         graph.add_edge(node, END)
     return graph.compile()
 
@@ -283,10 +315,13 @@ class PreviewTaskTurn:
 
     def invalidate_review(self) -> None:
         if self.selected and self.task and self.task.review:
-            self.registry.tasks[self.task.task_id] = self.task.model_copy(update={"review": None, "revision": self.task.revision + 1})
+            values = {"review": None, "revision": self.task.revision + 1}
+            if self.task.plan_scope == "add_to_active":
+                values["commitment_stage"] = "COLLECTING"
+            self.registry.tasks[self.task.task_id] = self.task.model_copy(update=values)
 
     def persist(self) -> None:
-        if self.expected_store is None and not self.registry.tasks and self.registry.selection_question is None:
+        if self.expected_store is None and not self.registry.tasks and self.registry.selection_question is None and self.registry.commitment_question is None:
             return
         raw = self.task.model_dump(mode="json", include=LEGACY_FIELDS) if self.task else None
         stored = self.registry.model_dump(mode="json")

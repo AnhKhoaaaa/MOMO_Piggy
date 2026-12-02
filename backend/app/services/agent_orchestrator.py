@@ -19,11 +19,20 @@ from app.schemas.planner import (
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal, _refusal_text
 from app.services.execution_service import ExecutionService as SandboxExecutionService
 from app.services.core_chat_service import CONFIRM_ASSESSMENT, pending_response, run_core_chat, starts_new_core_chat_turn
+from app.services.expense_chat import (
+    ACTIVE_EXPENSE_KEY,
+    active_expense_summary,
+    handle_urgent_expense_chat,
+    recent_confirmed_expense,
+)
 from app.services.grounded_composer import compose_grounded_answer
 from app.services.ledger_service import lock_session
 from app.services.planning_options import resolve_planning_options, StoredPlanningOptionsUnavailable
 from app.services.preview_task_graph import CURRENT_TURN, PreviewTaskTurn, ReviewedChatPlan
 from app.services.preview_task_graph import TaskSelectionQuestion
+from app.services.preview_task_graph import CommitmentScopeQuestion
+from app.services.commitment_planning import (CommitmentIntent, choose_commitment_intent,
+    commitment_snapshot, merge_committed_goals, describe_impact)
 from app.services.preview_task_router import choose_preview_task, task_label
 from app.services.recurring_contribution import monthly_contribution_vnd
 from app.services.sandbox_adapter import PLANNING_TZ, get_planning_config, planning_date, update_planning_config
@@ -375,6 +384,7 @@ class AgentOrchestrator:
         semantic_contract_checks: bool = True,
         preview_task_graph: bool | None = None,
         multi_task_graph: bool | None = None,
+        commitment_planning: bool | None = None,
     ) -> None:
         self.semantic_contract_checks = semantic_contract_checks
         self.semantic_narration = semantic_narration
@@ -384,6 +394,8 @@ class AgentOrchestrator:
                                    if preview_task_graph is None else preview_task_graph)
         self.multi_task_graph = (LLMSettings().llm_multi_task_graph_enabled
                                 if multi_task_graph is None else multi_task_graph)
+        self.commitment_planning = (LLMSettings().llm_commitment_planning_enabled
+                                   if commitment_planning is None else commitment_planning)
         self.cashflow, self.solver = cashflow, solver
         self.memory, self.execution = memory, execution
         self.gateway = gateway if gateway is not None else LLMGateway()
@@ -425,6 +437,9 @@ class AgentOrchestrator:
         recalculating_preview = False
         recalculation_note = ""
         task_navigation = False
+        scope_prepared = False
+        scope_separate = False
+        commitment_basis = None
         task_turn = None
         configuration = get_planning_config(cashflow_db, session_id) if self.semantic_routing and isinstance(cashflow_db, Session) else {}
         saved_core = configuration.get("core_chat_pending")
@@ -441,14 +456,93 @@ class AgentOrchestrator:
                 previous_review = latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
-        if task_turn and self.multi_task_graph and not saving_review and not exact_confirmation and task_turn.registry.tasks:
+        if task_turn and self.commitment_planning and memory.active_plan and not saving_review and not exact_confirmation:
+            question = task_turn.registry.commitment_question
+            if request.clarification_id and not (
+                    task_turn.question_task(request.clarification_id)
+                    or (question and request.clarification_id==question.clarification_id)
+                    or (memory.pending_clarification and request.clarification_id==memory.pending_clarification.clarification_id)
+                    or (saved_core and request.clarification_id==saved_core.get("clarification_id"))):
+                raise AgentToolError("Clarification does not belong to this session")
+            exact_scope = question and question.choices.get(request.raw_text.strip())
+            if exact_scope:
+                scope = CommitmentIntent(action=exact_scope, answers_scope_question=True)
+            else:
+                try:
+                    scope = await choose_commitment_intent(self.gateway, request, memory.active_plan, task_turn)
+                except LLMGatewayError:
+                    scope = CommitmentIntent(action="clarify")
+            target_task=task_turn.registry.tasks.get(scope.task_id or task_turn.registry.active_task_id)
+            if scope.action in ("continue","cancel") and target_task and target_task.plan_scope=="independent":
+                # This task already has a separate, reviewed router. A scope
+                # classification cannot turn an alternative into a commitment.
+                scope=scope.model_copy(update={"action":"edit"if scope.action=="continue"else"other"})
+            if scope.action in ("add","separate","continue","edit"):
+                request=request.model_copy(update={"preview":True})
+            if scope.answers_scope_question and question:
+                if question.active_plan_id != active_id:
+                    raise PlanVersionConflictError("Kế hoạch đang dùng đã đổi. Hãy nêu lại mục tiêu để tính trên bản hiện tại.")
+                request = question.original_request.model_copy(update={
+                    "raw_text": question.original_request.raw_text + "\nLựa chọn hiện tại: " + request.raw_text,
+                    "clarification_id": None, "preview": True})
+            if scope.action in ("add", "continue") and (scope.fixed_existing_contribution or scope.budget_scope in ("new_goal_only", "unclear")):
+                answer=pending_response(request,
+                    "Mức góp riêng một mục tiêu khác với tổng ngân sách chung. Công cụ chưa khóa được khoản thực góp cũ khi thêm mục tiêu. Bạn hãy nêu tổng trần góp chung và xác nhận có thể cân đối lại mức góp giữa các mục tiêu trước khi tính tiếp.",
+                    [])
+                task_turn.registry.commitment_question=CommitmentScopeQuestion(clarification_id=answer.clarification_id,
+                    active_plan_id=active_id,original_request=request,choices={})
+                return self._save_turn(session_id, request, memory, answer, tools=["check_commitment_constraints"])
+            if scope.action == "clarify":
+                choices={"Thêm vào kế hoạch đang thực hiện":"add", "Lập bản thử riêng để so sánh":"separate"}
+                answer=pending_response(request,"Bạn muốn thêm mục tiêu vào kế hoạch đang thực hiện để tính chung ngân sách, hay lập bản thử riêng để so sánh?",list(choices))
+                task_turn.registry.commitment_question=CommitmentScopeQuestion(clarification_id=answer.clarification_id,
+                    active_plan_id=active_id,original_request=request,choices=choices)
+                return self._save_turn(session_id,request,memory,answer,tools=["clarify_commitment_scope"])
+            if scope.action in ("add", "separate"):
+                scope_separate=scope.action=="separate"
+                task_turn.transition("replace",user_text=request.raw_text)
+                if scope.action == "add":
+                    task_turn.transition("bind_commitments")
+                    record=cashflow_db.get(FinancialPlan,active_id)
+                    if "skip_emergency_fund" not in request.model_fields_set:
+                        request=request.model_copy(update={"skip_emergency_fund":record.simulation_json.get("skip_emergency_fund",False)})
+                task_turn.registry.commitment_question=None
+                task_turn.routing="new"
+                request=request.model_copy(update={"clarification_id":None,"preview":True})
+                memory=memory.model_copy(update={"pending_clarification":None,"recent_messages":[],"conversation_summary":None})
+                scope_prepared=True
+            elif scope.action in ("continue", "cancel"):
+                target=scope.task_id or task_turn.registry.active_task_id
+                task=task_turn.registry.tasks.get(target)
+                if not task or task.plan_scope != "add_to_active" or task.status not in ("OPEN","PAUSED"):
+                    return self._save_turn(session_id,request,memory,pending_response(request,
+                        "Bạn muốn tiếp tục đề xuất bổ sung mục tiêu nào?",[]),tools=["clarify_commitment_scope"])
+                if task.commitment_base_plan_id != active_id:
+                    raise PlanVersionConflictError("Kế hoạch gốc đã đổi. Hãy lập lại đề xuất bổ sung trên bản đang dùng.")
+                task_turn.transition("select",target_id=target)
+                task_turn.routing="current"
+                memory=memory.model_copy(update={"pending_clarification":task.pending,"recent_messages":task.messages,"conversation_summary":None})
+                request=request.model_copy(update={"clarification_id":task.pending.clarification_id if task.pending else None,"preview":True})
+                scope_prepared=True
+                if scope.action == "cancel":
+                    task_turn.transition("cancel")
+                    return self._save_turn(session_id,request,memory,ProductQAResponse(status="PRODUCT_QA",
+                        ai_explanation="Đã bỏ đề xuất bổ sung. Kế hoạch đang dùng và tiền vẫn giữ nguyên.",sources=[AnswerSource(
+                            title="Trạng thái kế hoạch của phiên",location="backend/app/services/preview_task_graph.py",checked_on=planning_date())]),tools=["cancel_commitment_proposal"])
+        if task_turn and self.multi_task_graph and not scope_prepared and not saving_review and not exact_confirmation and task_turn.registry.tasks:
             # A stale UI question may belong to a suspended task, but never to
             # another session. Validate ownership before asking the model.
             known_question = task_turn.question_task(request.clarification_id)
             if (request.clarification_id and not known_question and
                     (not memory.pending_clarification or request.clarification_id != memory.pending_clarification.clarification_id)):
                 raise AgentToolError("Clarification does not belong to this session")
-            choice = await choose_preview_task(self.gateway, request, task_turn, core_pending=saved_core)
+            choice = await choose_preview_task(
+                self.gateway,
+                request,
+                task_turn,
+                core_pending=saved_core,
+                active_plan_goals=[g.title for g in memory.active_plan.active_goals] if memory.active_plan else [],
+            )
             task_turn.routing = choice.action
             if choice.action in ("list", "clarify"):
                 tasks = [t for t in task_turn.registry.tasks.values() if t.status != "CANCELLED"
@@ -521,8 +615,17 @@ class AgentOrchestrator:
                     reviewed_goals=reviewed.goals,
                     reviewed_active_plan_id=reviewed.active_plan_id,
                     reviewed_risk_level=reviewed.requested_risk_level,
+                    commitment_impact=reviewed.commitment_impact,
                 ))
             current = self.cashflow.analyze(session_id)
+            if reviewed.commitment_fingerprint and reviewed.commitment_fingerprint != commitment_snapshot(cashflow_db,session_id,current):
+                raise PlanVersionConflictError("Kế hoạch, dòng tiền hoặc số đã góp đã đổi. Hãy tính lại và xem đề xuất mới trước khi xác nhận.")
+            if reviewed.commitment_impact:
+                engine=SandboxExecutionService(cashflow_db)
+                period=int(get_planning_config(cashflow_db,session_id).get("simulated_period",1))
+                if (engine.contributed_in_period(session_id,period)>0 and
+                        reviewed.commitment_impact.proposed_total_vnd>reviewed.commitment_impact.remaining_this_period_vnd):
+                    raise PlanVersionConflictError("Kỳ này đã góp tiền. Hãy chuyển sang kỳ tiếp theo và tính lại đề xuất trước khi lưu; hệ thống không dùng lại số đã góp.")
             if (reviewed.simulation.cashflow_inputs != PlanCashflowInputs.from_cashflow(current)
                     or reviewed.simulation.trace is None or reviewed.simulation.trace.policy_version != load_policy().version):
                 raise PlanVersionConflictError("Dòng tiền hoặc chính sách đã thay đổi. Hãy tính lại trước khi lưu.")
@@ -579,14 +682,23 @@ class AgentOrchestrator:
                         "required_monthly_vnd": record.simulation_json.get("total_monthly_required_vnd"),
                     }
                     try:
-                        semantic = SemanticDecision(action="delegate_planner", preview_task_relation="resume", preview_operation="recalculate") if task_navigation and task_turn.task.goals else await choose_semantic_action(
+                        semantic = (SemanticDecision(action="delegate_planner", preview_task_relation="resume") if scope_prepared else
+                            SemanticDecision(action="delegate_planner", preview_task_relation="resume", preview_operation="recalculate") if task_navigation and task_turn.task.goals else await choose_semantic_action(
                             self.gateway, request, memory, saved_core, semantic_pending,
                             plan_state, validate_contract=self.semantic_contract_checks,
                             preview_task=task_turn.task.packet() if task_turn and task_turn.task else None,
-                        )
+                            active_expense_case=active_expense_summary(cashflow_db, session_id),
+                            recent_confirmed_expense=recent_confirmed_expense(cashflow_db, session_id),
+                        ))
                     except LLMGatewayError:
                         semantic = None
                 if semantic is not None:
+                    if semantic.action == "review_urgent_expense":
+                        update_planning_config(cashflow_db, session_id, semantic_chat_pending=None)
+                        answer, tools = await handle_urgent_expense_chat(
+                            cashflow_db, self.gateway, session_id, request,
+                        )
+                        return self._save_turn(session_id, request, memory, answer, tools=tools)
                     if semantic.action.startswith("reject_"):
                         intent = {
                             "reject_stock_picking": "OUT_OF_SCOPE_STOCK_PICK",
@@ -603,7 +715,11 @@ class AgentOrchestrator:
                         if semantic.action == "cancel":
                             if task_turn and task_turn.routing != "none":
                                 task_turn.transition("cancel")
-                            update_planning_config(cashflow_db, session_id, core_chat_pending=None, semantic_chat_pending=None)
+                            update_planning_config(
+                                cashflow_db, session_id,
+                                core_chat_pending=None, semantic_chat_pending=None,
+                                **{ACTIVE_EXPENSE_KEY: None},
+                            )
                             answer = ProductQAResponse(
                                 status="PRODUCT_QA",
                                 ai_explanation="Đã dừng yêu cầu đang chờ. Bạn có thể bắt đầu câu hỏi mới. Kế hoạch và số dư ví vẫn giữ nguyên.",
@@ -754,7 +870,8 @@ class AgentOrchestrator:
                 return self._save_turn(session_id, request, memory, answer,
                                        tools=["analyze_cashflow_and_leaks", "estimate_and_solve_portfolio"])
         original_text = memory.pending_clarification.original_request.raw_text if request.clarification_id and memory.pending_clarification else request.raw_text
-        adding_goals = bool(_ADD_GOAL.search(original_text))
+        shared_task = bool(task_turn and task_turn.selected and task_turn.task and task_turn.task.plan_scope == "add_to_active")
+        adding_goals = bool(_ADD_GOAL.search(original_text)) and not shared_task and not scope_separate
         if memory.active_plan and isinstance(cashflow_db, Session):
             from datetime import UTC
             reference_plan = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id)
@@ -809,9 +926,12 @@ class AgentOrchestrator:
                     tools=[],
                 )
         if self.semantic_routing and extracted.intent in ("CREATE_PLAN", "ADJUST_PLAN"):
+            explicit_shared_budget=effective_request.monthly_budget_override_vnd
             record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if not independent_draft and memory.active_plan and isinstance(cashflow_db, Session) else None
             try:
-                preference_extraction = extracted.model_copy(update={"intent": "ADJUST_PLAN"}) if adding_goals and selected_task and selected_task.goals else extracted
+                preference_extraction = extracted.model_copy(update={"intent": "ADJUST_PLAN"}) if (adding_goals and selected_task and selected_task.goals) or shared_task else extracted
+                if shared_task:
+                    record = cashflow_db.get(FinancialPlan,active_id)
                 options = resolve_planning_options(effective_request, preference_extraction, record,
                     preview_options=(selected_task.risk_level,
                         selected_task.requested_budget_vnd if selected_task.options_version == 2 else selected_task.budget_vnd)
@@ -831,6 +951,12 @@ class AgentOrchestrator:
                 "monthly_budget_override_vnd": options.monthly_budget_override_vnd,
             })
             capped_risk = min(options.risk_level, suitability_cap)
+            if shared_task and explicit_shared_budget is None and extracted.recurring_contribution is None:
+                # The old plan's allocation is not a second source of money or
+                # the total pool. Use one current safe-surplus cap unless user
+                # explicitly set the cap for this shared proposal.
+                effective_request = effective_request.model_copy(update={"monthly_budget_override_vnd":
+                    selected_task.requested_budget_vnd if selected_task.goals else None})
         contribution_note = ""
         if extracted.recurring_contribution is not None:
             slot = extracted.recurring_contribution
@@ -879,6 +1005,16 @@ class AgentOrchestrator:
                 draft = latest_chat_review(memory, latest_only=False)
                 previous_goals = selected_task.goals if selected_task and selected_task.goals else draft.goals if draft and draft.active_plan_id == active_id else active.active_goals if active else []
                 goals = [*previous_goals, *goals]
+            if shared_task:
+                if selected_task.commitment_base_plan_id != active_id:
+                    raise PlanVersionConflictError("Kế hoạch gốc của đề xuất bổ sung đã thay đổi.")
+                from datetime import UTC
+                record=cashflow_db.get(FinancialPlan,active_id)
+                origin=(record.created_at if record.created_at.tzinfo else record.created_at.replace(tzinfo=UTC)).astimezone(PLANNING_TZ).date()
+                committed=_solver_goals(GoalExtractionResult(intent="ADJUST_PLAN"),active,reference_date=origin,today=planning_date())
+                goals = merge_committed_goals(committed, goals)
+                if len(goals)>20:
+                    raise GoalReferenceError("Kế hoạch chung hỗ trợ tối đa 20 mục tiêu")
         except (ValidationError, GoalReferenceError):
             return self._save_turn(session_id, request, memory, PendingClarification(
                 status="NEEDS_CLARIFICATION", clarification_id=uuid4().hex,
@@ -985,6 +1121,8 @@ class AgentOrchestrator:
                     session_id, shock_amount_vnd=extracted.shock_expense_vnd,
                     shock_text=request.raw_text if extracted.shock_expense_vnd else "",
                 )
+                if shared_task:
+                    commitment_basis=commitment_snapshot(cashflow_db,session_id,cashflow)
                 observation = cashflow.model_dump(
                     mode="json", exclude={"one_off_items", "schedule", "category_breakdown"},
                 )
@@ -1091,11 +1229,17 @@ class AgentOrchestrator:
                     )
                 )
         summary = ground_explanation(solver_explanation(simulation), simulation).text
+        commitment_impact = None
+        if shared_task:
+            commitment_impact, commitment_note = describe_impact(cashflow_db,session_id,active,simulation,goals,cashflow)
+            contribution_change = commitment_note
         tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
         basis = explain_plan_basis(simulation, cashflow)
         explanation = "\n\n".join(
             part for part in (recalculation_note, contribution_note, horizon_explanation, contribution_change, summary, tradeoff_summary, basis) if part
         )
+        if scope_separate:
+            explanation="Đây là phương án thử riêng, chưa tính chung với cam kết đang dùng. Nếu xác nhận lưu bản riêng này, nó sẽ thay danh sách mục tiêu của kế hoạch đang dùng; hãy chọn thêm mục tiêu nếu muốn thực hiện cùng nhau.\n\n"+explanation
         reviewed = None
         if preview:
             if not horizon_explanation:
@@ -1119,6 +1263,7 @@ class AgentOrchestrator:
                     simulation=simulation, explanation=explanation, requested_risk_level=effective_request.risk_level,
                     options_version=2, requested_budget_vnd=effective_request.monthly_budget_override_vnd,
                     standalone=bool(task_turn and task_turn.registry.tasks and not task_turn.selected),
+                    commitment_fingerprint=commitment_basis, commitment_impact=commitment_impact,
                 )
             response = PlanPreviewResponse(
                 **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation, installment_proposal=proposal,
@@ -1126,6 +1271,7 @@ class AgentOrchestrator:
                 reviewed_goals=reviewed.goals if reviewed else None,
                 reviewed_active_plan_id=reviewed.active_plan_id if reviewed else None,
                 reviewed_risk_level=reviewed.requested_risk_level if reviewed else None,
+                commitment_impact=commitment_impact,
             )
         else:
             if plan is None:
@@ -1225,6 +1371,11 @@ class AgentOrchestrator:
         if reviewed:
             entry["reviewed_plan"] = reviewed.model_dump(mode="json", exclude={"simulation", "explanation"})
         task_turn = CURRENT_TURN.get()
+        if reviewed and reviewed.commitment_fingerprint:
+            lock_session(task_turn.db,session_id)
+            latest_cashflow=self.cashflow.analyze(session_id)
+            if reviewed.commitment_fingerprint != commitment_snapshot(task_turn.db,session_id,latest_cashflow):
+                raise PlanVersionConflictError("Dữ liệu đã thay đổi trong lúc tính. Hãy yêu cầu tính lại đề xuất.")
         if task_turn:
             compact = {key: entry[key] for key in ("status", "clarification_question", "quick_options", "preview_id") if key in entry}
             task_turn.transition("observe", pending=pending, review=reviewed, ready=response.status == "READY",

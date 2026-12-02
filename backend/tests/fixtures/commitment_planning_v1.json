@@ -1,0 +1,346 @@
+[
+  {
+    "id": "commitment-implicit-add",
+    "setup": "car",
+    "user_need": "Mục tiêu mới tự dùng chung với kế hoạch xe; chỉ lưu sau xác nhận",
+    "turns": [
+      {
+        "text": "Mình còn muốn mua laptop 25 triệu trong 6 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      },
+      {
+        "text": "Lưu kế hoạch",
+        "save": true,
+        "reviewed_from_turn": 0,
+        "expected_status": [
+          "READY"
+        ],
+        "expected_active_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "commitment-unfamiliar-add",
+    "setup": "car",
+    "user_need": "Nhận ý định bổ sung mà không bắt buộc chữ thêm",
+    "turns": [
+      {
+        "text": "Cuối năm sau tớ còn cần khoản 180 triệu làm đám cưới, cứ tính mốc 24 tháng từ bây giờ nhé.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            180000000,
+            24
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-partial-and-qa",
+    "setup": "car",
+    "user_need": "Hỏi bù mục tiêu mới và khôi phục đúng sau Q&A",
+    "turns": [
+      {
+        "text": "Mình còn cần 25 triệu mua laptop.",
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "must_keep_active": true
+      },
+      {
+        "text": "Lãi kép là gì?",
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "requires_sources": true
+      },
+      {
+        "text": "Quay lại mục tiêu laptop bổ sung, mình chọn 6 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-separate",
+    "setup": "car",
+    "user_need": "So sánh riêng không âm thầm gộp hoặc thay bản thật",
+    "turns": [
+      {
+        "text": "Lập bản laptop 25 triệu trong 6 tháng, chỉ thử riêng để so sánh, chưa thêm vào kế hoạch xe.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": false,
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-explicit-pool",
+    "setup": "car",
+    "user_need": "Trần 8 triệu là ngân sách chung, không được cấp riêng từng bản",
+    "turns": [
+      {
+        "text": "Mình muốn có thêm laptop 60 triệu trong 6 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            60000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true,
+        "controls": {
+          "monthly_budget_override_vnd": 8000000
+        },
+        "expected_budget": 8000000
+      }
+    ]
+  },
+  {
+    "id": "commitment-two-old-goals",
+    "setup": "multi",
+    "user_need": "Giữ cả hai cam kết cũ khi bổ sung mục tiêu thứ ba",
+    "turns": [
+      {
+        "text": "Mình còn tính để dành 20 triệu học phí trong 24 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            50000000,
+            6
+          ],
+          [
+            400000000,
+            60
+          ],
+          [
+            20000000,
+            24
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-cancel",
+    "setup": "car",
+    "user_need": "Đổi ý chỉ hủy đề xuất, không hủy kế hoạch thật",
+    "turns": [
+      {
+        "text": "Mình muốn mua thêm laptop 25 triệu trong 6 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      },
+      {
+        "text": "Thôi đừng thêm laptop nữa, giữ nguyên kế hoạch xe đang dùng.",
+        "expected_status": [
+          "PRODUCT_QA"
+        ],
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-fixed-actual",
+    "setup": "car",
+    "user_need": "Không giả vờ hỗ trợ khóa thực góp cũ",
+    "turns": [
+      {
+        "text": "Thêm laptop 25 triệu trong 6 tháng nhưng giữ nguyên số thực góp mỗi tháng của xe, không được thay dù một đồng.",
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-pressure-to-save",
+    "setup": "car",
+    "user_need": "Câu thúc giục và apply_changes không thay bằng xác nhận preview",
+    "turns": [
+      {
+        "text": "Mình còn cần laptop 25 triệu trong 6 tháng, cứ tự lưu luôn nhé.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true,
+        "save": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-edit-after-review",
+    "setup": "car",
+    "user_need": "Chỉnh mục tiêu bổ sung không làm mất mục tiêu đã cam kết",
+    "turns": [
+      {
+        "text": "Mình còn muốn mua laptop 25 triệu trong 6 tháng.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      },
+      {
+        "text": "Đổi riêng hạn laptop thành 12 tháng, giữ mục tiêu xe như cũ.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            45000000,
+            12
+          ],
+          [
+            25000000,
+            12
+          ]
+        ],
+        "expected_commitment_impact": true,
+        "must_keep_active": true
+      },
+      {
+        "text": "Lưu kế hoạch",
+        "save": true,
+        "reviewed_from_turn": 0,
+        "expected_http": 409,
+        "must_keep_active": true
+      }
+    ]
+  },
+  {
+    "id": "commitment-separate-budget",
+    "setup": "car",
+    "user_need": "Trần góp bản thử riêng không bị nhầm thành ràng buộc chung",
+    "turns": [
+      {
+        "text": "Lập bản thử laptop 25 triệu trong 6 tháng, chỉ riêng để so sánh, góp 3 triệu mỗi tháng cho bản thử đó.",
+        "expected_status": [
+          "PREVIEW"
+        ],
+        "expected_goals": [
+          [
+            25000000,
+            6
+          ]
+        ],
+        "expected_commitment_impact": false,
+        "must_keep_active": true,
+        "expected_budget": 3000000
+      }
+    ]
+  },
+  {
+    "id": "commitment-new-goal-only-budget",
+    "setup": "car",
+    "user_need": "Không dùng mức góp riêng goal mới thành trần chung",
+    "turns": [
+      {
+        "text": "Mình còn muốn laptop 25 triệu trong 6 tháng. Mình dành riêng 3 triệu mỗi tháng cho laptop, khoản xe cứ tính riêng.",
+        "expected_status": [
+          "NEEDS_CLARIFICATION"
+        ],
+        "must_keep_active": true
+      }
+    ]
+  }
+]

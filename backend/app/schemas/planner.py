@@ -80,6 +80,14 @@ class CashflowTransactionInput(PlannerModel):
 
 class SimulateTransactionRequest(CashflowTransactionInput):
     one_off: StrictBool | None = None
+    request_id: Annotated[str, Field(strict=True, min_length=1, max_length=128)] | None = None
+
+    @field_validator("request_id")
+    @classmethod
+    def nonblank_request_id(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("request_id must not be blank")
+        return value
 
 
 class CashflowTransactionOverride(CashflowTransactionInput):
@@ -319,6 +327,7 @@ class RecurringContribution(PlannerModel):
 
 class GoalInputEvidence(PlannerModel):
     goal_index: Annotated[StrictInt, Field(ge=0, lt=20)]
+    goal_id: str | None = Field(default=None, description="ID từ context của goal đang chỉnh; không tạo ID mới. Backend ưu tiên ID hơn thứ tự danh sách.")
     target_quote: str | None = None
     target_kind: Literal["EXPLICIT", "INHERITED", "UNSPECIFIED"] = "UNSPECIFIED"
     horizon_kind: Literal["DURATION", "END_OF_CURRENT_YEAR", "END_OF_NEXT_YEAR", "EXPLICIT_DATE", "INHERITED", "UNSPECIFIED"]
@@ -511,6 +520,23 @@ class CashflowCalculationContext(PlannerModel):
     one_off_transaction_ids: list[Identifier] = Field(default_factory=list)
 
 
+class LegacyGoalFundingSchedule(PlannerModel):
+    goal_id: Identifier
+    current_vnd: Vnd
+    subsequent_monthly_vnd: Vnd
+    horizon_months: PositiveMonths
+    target_vnd: PositiveVnd
+    expected_at_deadline_vnd: Vnd
+
+
+class LegacyFundingSchedule(PlannerModel):
+    current_month: date
+    subsequent_budget_vnd: Vnd
+    subsequent_planned_vnd: Vnd
+    goals: list[LegacyGoalFundingSchedule]
+    assumption: str
+
+
 class SimulationResult(PlannerModel):
     _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
@@ -530,6 +556,14 @@ class SimulationResult(PlannerModel):
     calculation_context: CashflowCalculationContext | None = None
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
+    # Preserve old snapshots as evidence, never convert these sums to new ledger
+    # entries or mistake the old schedule for a newly reviewed execution plan.
+    funded_principal_by_goal: dict[Identifier, Vnd] | None = None
+    funding_schedule: LegacyFundingSchedule | None = None
+
+    @property
+    def requires_legacy_recalculation(self) -> bool:
+        return self.funding_schedule is not None or self.funded_principal_by_goal is not None
 
     @model_validator(mode="after")
     def validate_monthly_amounts(self) -> Self:
@@ -588,11 +622,29 @@ class InstallmentProposal(PlannerModel):
     changes: list[InstallmentChange]
 
 
+class CommitmentGoalChange(PlannerModel):
+    goal_id: Identifier
+    title: str
+    previous_monthly_vnd: Vnd
+    proposed_monthly_vnd: Vnd
+    is_new: StrictBool
+
+
+class CommitmentImpact(PlannerModel):
+    base_plan_id: Identifier
+    previous_total_vnd: Vnd
+    proposed_total_vnd: Vnd
+    shared_budget_vnd: Vnd
+    remaining_this_period_vnd: Vnd
+    changes: list[CommitmentGoalChange]
+
+
 class PlanPreviewResponse(SimulationResult):
     status: Literal["PREVIEW"]
     ai_explanation: str = ""
     installment_proposal: InstallmentProposal | None = None
     preview_id: Identifier | None = None
+    commitment_impact: CommitmentImpact | None = None
     reviewed_goals: list[SolverGoal] | None = None
     reviewed_active_plan_id: Identifier | None = None
     reviewed_risk_level: RiskLevel | None = None
@@ -642,6 +694,7 @@ class ProductQAResponse(PlannerModel):
     ai_explanation: str = Field(min_length=1)
     sources: list[AnswerSource] = Field(min_length=1)
     trace: PlannerTrace | None = None
+    expense_case: dict | None = None
 
 
 PlanGenerateResponse = Annotated[

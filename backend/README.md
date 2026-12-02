@@ -24,7 +24,7 @@ Mỗi request nhận một SQLAlchemy `Session`; service phải gọi `commit()`
 thay đổi. Lỗi hoặc request kết thúc khi chưa commit sẽ rollback và đóng session.
 SQLite bật kiểm tra foreign key trên mỗi connection.
 
-## Hai revision
+## Các revision
 
 - `0001_sandbox_core`: `demo_sessions`, `users`, `accounts`, `transactions`,
   `ledger_entries`, `audit_events`, thích nghi từ `Fintech-Sandbox-API`.
@@ -32,6 +32,9 @@ SQLite bật kiểm tra foreign key trên mỗi connection.
   có tối đa một kế hoạch active và không được trùng version. Parent plan và
   metadata giao dịch phải thuộc cùng session. Các cột tiền dùng `BIGINT`;
   ORM từ chối float, bool và string khi ghi VND.
+- `0003_cashflow_sources`: lưu nguồn sao kê, phân loại và nguồn tiền.
+- `0004_execution_state`: snapshot kế hoạch và biên nhận thực thi.
+- `0005_sandbox_receipts`: biên nhận bền vững cho lần gửi lại giao dịch Sandbox.
 
 Core giữ tên cột và quan hệ phục vụ `LedgerService.execute_transfer`. Chỉ copy
 phần Sandbox cần cho Piggy: không kéo theo Contact, Offer và PaymentIntent.
@@ -46,10 +49,10 @@ hoặc stamp revision khi chưa đối chiếu schema.
 ## Rollback
 
 ```powershell
-# Xóa sáu bảng planner; giữ nguyên tài khoản, giao dịch, ledger và audit.
+# Xóa bảng planner/biên nhận; giữ nguyên tài khoản, giao dịch, ledger và audit.
 alembic downgrade 0001_sandbox_core
 
-# Nâng lại sáu bảng planner rỗng.
+# Nâng lại các bảng planner rỗng.
 alembic upgrade head
 ```
 
@@ -128,7 +131,7 @@ từ 1 đến 1.200 tháng.
 
 ## Execution và giao diện kiểm thử (issue #4)
 
-Chạy `alembic upgrade head` tới revision `0004_execution_state`, khởi động API
+Chạy `alembic upgrade head` (hiện gồm `0005_sandbox_receipts`), khởi động API
 và mở **http://localhost:8000/test-ui**. Cấu hình Persona, nhập tay hoặc CSV, rồi
 nhập mục tiêu và thử mức góp. Sau khi lưu kế hoạch, tạo draft và xác nhận kỳ
 góp đầu. Có thể giả lập giao dịch thu hoặc chi để tính lại kế hoạch. Khi tải
@@ -168,6 +171,28 @@ Cashflow dùng ngày Việt Nam UTC+7. Timestamp ledger lưu UTC.
 Downgrade `0004` giữ tài khoản, giao dịch và audit. Bước này xóa draft, biên
 nhận, bản mô phỏng đã lưu và số góp theo mục tiêu. Sao lưu nếu cần giữ khả
 năng retry và phục hồi tiến độ cho kế hoạch cũ.
+
+## Gửi lại giao dịch và dữ liệu kế hoạch cũ
+
+`POST .../sandbox/transactions/simulate` nhận thêm `request_id` tùy chọn, chuỗi
+không rỗng tối đa 128 ký tự. Một thao tác dùng cùng mã khi retry; thao tác mới dùng
+mã mới. Cùng session/mã/nội dung trả lại biên nhận gốc, không ghi thêm giao dịch,
+nhãn chi, audit hoặc đề xuất góp. Cùng mã nhưng khác nội dung trả 409. Web đã gửi
+mã và giữ lại khi timeout/lỗi mạng/5xx, kể cả tải lại tab nếu sessionStorage còn.
+Request cũ không có mã vẫn tương thích và được xem là thao tác mới mỗi lần.
+
+Biên nhận lưu cùng transaction với ledger và phản hồi. Chạy migration trước khi
+khởi động mã mới. Downgrade riêng `0005` giữ giao dịch nhưng xóa biên nhận; sau khi
+nâng lại, mã giao dịch đã tồn tại mà thiếu biên nhận sẽ bị chặn 409 để đối chiếu.
+Biên nhận retry là kết quả tại lần đầu; đọc `/state` để lấy trạng thái hiện tại.
+
+Snapshot từ `a1a4202` có `funded_principal_by_goal` và `funding_schedule` được giữ
+nguyên, đọc theo kiểu dữ liệu có kiểm tra; không tự cộng chúng vào sổ tiền. Cần
+tính lại theo Core hiện tại trước khi tạo draft/chuyển kỳ từ lịch cũ. Nhãn
+`one_off_transaction_ids` cũ vẫn được đọc; lựa chọn boolean trong `cashflow_one_off`
+mới được ưu tiên, kể cả `false`. Các lần sửa nhãn ghi theo cấu trúc mới.
+
+Xem [báo cáo kiểm thử và ba ca AI còn lỗi](../docs/data_compat_2026-12-02/REPORT.md).
 
 ## AI và trạng thái preview
 

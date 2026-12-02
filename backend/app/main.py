@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from app.api.routes.expense_cases import router as expense_router
 from app.api.routes.planner import router as planner_router
 from app.services.errors import DomainValidationError
 from app.services.execution_service import WithdrawalScheduleConflict
@@ -27,6 +28,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(expense_router, prefix="/api/v1/planner", tags=["planner"])
 app.include_router(planner_router, prefix="/api/v1/planner", tags=["planner"])
 
 

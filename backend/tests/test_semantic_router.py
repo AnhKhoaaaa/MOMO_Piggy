@@ -204,3 +204,30 @@ def test_duplicate_capital_aggregate_is_used_once():
     result = _solver_goals(GoalExtractionResult(intent="CREATE_PLAN", existing_savings_vnd=10_000_000,
         goals=[{"title":"Xe","target_amount_vnd":63_000_000,"horizon_months":11,"existing_savings_vnd":10_000_000}]),None)
     assert len(result)==1 and result[0].existing_savings_vnd==10_000_000
+
+
+def test_semantic_router_compacts_heavy_assistant_payloads():
+    import json
+    from app.schemas.planner import ChatMessage
+    from app.services.semantic_router import _compact_message_for_routing
+
+    heavy = ChatMessage(
+        role="ASSISTANT",
+        content=json.dumps({
+            "status": "PREVIEW",
+            "preview_id": "prev-1",
+            "ai_explanation": "Bản xem thử mua nhà.",
+            "planned_monthly_vnd": 8_000_000,
+            "budget_vnd": 10_000_000,
+            "projection_series": [{"month": m, "principal_vnd": m * 100, "expected_vnd": m * 110, "pessimistic_vnd": m * 90} for m in range(61)],
+            "allocations_by_product": [{"product_id": "QUY_CO_PHIEU", "monthly_vnd": 4_000_000}],
+        }, ensure_ascii=False),
+    )
+    compact = _compact_message_for_routing(heavy)
+    parsed = json.loads(compact["content"])
+    assert parsed["status"] == "PREVIEW"
+    assert parsed["planned_monthly_vnd"] == 8_000_000
+    assert parsed["budget_vnd"] == 10_000_000
+    assert "projection_series" not in parsed
+    assert "allocations_by_product" not in parsed
+    assert len(compact["content"]) < len(heavy.content) // 5

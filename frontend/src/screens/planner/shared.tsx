@@ -48,8 +48,10 @@ const calculationSteps: Record<string, string> = {
   simulate_sandbox_transaction: "Cập nhật dòng tiền từ giao dịch vừa ghi vào ví mô phỏng.",
   search_product_prospectus: "Đối chiếu câu hỏi với tài liệu sản phẩm hiện có.",
   evolution_snapshot: "Chụp bản sao chỉ đọc của dòng tiền, số dư và mục tiêu hiện tại.",
+  evolution_catalog: "Chọn bộ kịch bản biến cố sát với hồ sơ thu chi.",
   evolution_evaluator: "Mô phỏng sức chống chịu qua ma trận biến cố theo tháng.",
   evolution_engine: "Tìm phương án cải tiến giữ nguyên tiến độ mục tiêu cơ sở.",
+  review_urgent_expense: "Đối chiếu số dư ví, lịch hóa đơn đến hạn và quỹ dự phòng cho khoản sắp chi.",
 };
 
 export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {

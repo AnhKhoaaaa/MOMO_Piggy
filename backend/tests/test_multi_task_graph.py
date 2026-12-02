@@ -22,6 +22,7 @@ from app.services.preview_task_graph import KEY, STORE_KEY, PreviewTaskRegistry,
 from app.services.preview_task_router import TaskRoutingDecision, TaskRoutingReview, task_label
 from app.services.sandbox_adapter import get_planning_config
 from app.services.semantic_router import SemanticDecision, SemanticInputReview, PreviewRecalculationReview
+from app.services.commitment_planning import CommitmentIntent, CommitmentIntentReview
 
 CAR = {"title":"Mua xe", "target_amount_vnd":45_000_000, "horizon_months":12}
 LAPTOP = {"title":"Mua laptop", "target_amount_vnd":25_000_000, "horizon_months":6}
@@ -32,10 +33,19 @@ def multi_agent():
     controls = {"route":"current", "number":None, "goals":[CAR], "edit":None, "ambiguous":False,
         "foreign_id":None, "contexts":[], "packets":[], "fail":False, "navigation":False, "cancel_core":False, "cancel_scope":"preview_task"}
     def override(db=Depends(get_db)):
+        controls["request_db"]=db
         gateway, nlp = Mock(), Mock()
         async def generate(*, prompt, response_model, **kwargs):
             packet = json.loads(prompt)
             controls["packets"].append((response_model.__name__, packet))
+            if response_model is CommitmentIntent:
+                target=next((c["task_id"]for c in packet["catalog"]if c["number"]==controls.get("number")),packet["active_task_id"])
+                return CommitmentIntent(action=controls.get("commitment_action","add"),quote=packet["user_message"],task_id=target,
+                    fixed_existing_contribution=controls.get("fixed_existing",False),budget_scope=controls.get("budget_scope","not_stated"))
+            if response_model is CommitmentIntentReview:
+                return CommitmentIntentReview(supported=controls.get("scope_supported",True),ambiguous=not controls.get("scope_supported",True),quote=packet["user_message"],
+                    budget_scope=controls.get("budget_scope","not_stated"),budget_quote=packet["user_message"]if controls.get("budget_scope","not_stated")!="not_stated"else None,
+                    fixed_existing_contribution=controls.get("fixed_existing",False),fixed_contribution_quote=packet["user_message"]if controls.get("fixed_existing")else None)
             if response_model is TaskRoutingDecision:
                 catalog = packet["catalog"]
                 target = next((c["task_id"] for c in catalog if c["number"] == controls["number"]), None)
@@ -66,9 +76,10 @@ def multi_agent():
                 result = GoalExtractionResult(intent="CREATE_PLAN", goals=goals)
             elif context["active_goals"]:
                 goals = context["active_goals"]
+                chosen=goals[controls.get("edit_goal_index",0)]
                 changed = controls["edit"] or {}
                 return ContextualGoalExtraction(intent="ADJUST_PLAN", goals=[{
-                    "title":goals[0]["title"], "goal_id":goals[0]["goal_id"],
+                    "title":chosen["title"], "goal_id":chosen["goal_id"],
                     **changed, "changed_fields":list(changed),
                 }])
             else:
@@ -86,7 +97,8 @@ def multi_agent():
             memory.save_turn = Mock(side_effect=RuntimeError("rollback task bank"))
         return AgentOrchestrator(cashflow=CashflowService(db), solver=PortfolioSolver(), memory=memory,
             execution=ExecutionService(db), gateway=gateway, nlp=nlp, semantic_routing=True,
-            semantic_contract_checks=True, preview_task_graph=True, multi_task_graph=True)
+            semantic_contract_checks=True, preview_task_graph=True, multi_task_graph=True,
+            commitment_planning=controls.get("commitments",False))
     app.dependency_overrides[get_agent] = override
     yield controls
     app.dependency_overrides.pop(get_agent, None)
@@ -161,7 +173,8 @@ def test_multiple_tasks_survive_more_than_message_window(api_client,db_engine,mu
     assert by_number(bank(db_engine),2).goals[0].target_amount_vnd==25_000_000
 
 
-def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_client,db_engine,multi_agent):
+@pytest.mark.parametrize("number",[1,2])
+def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_client,db_engine,multi_agent,number):
     c=multi_agent;base=setup(api_client);create_pair(api_client,base,c)
     before=bank(db_engine)
     c.update(route="resume",number=1,ambiguous=True)
@@ -171,10 +184,13 @@ def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_
     assert after.active_task_id==before.active_task_id
     assert [t.goals for t in after.tasks.values()]==[t.goals for t in before.tasks.values()]
     # Backend-issued exact choices do not depend on another model guess.
-    selected=send(api_client,base,response["quick_options"][0],clarification_id=response["clarification_id"])
+    # JSONB can reorder the registry's keys. The chosen issued label, rather
+    # than its position in the list, identifies the task being confirmed.
+    option=next(value for value in response["quick_options"]if value.startswith(f"Tiếp tục Bản {number} —"))
+    selected=send(api_client,base,option,clarification_id=response["clarification_id"])
     assert selected.status_code==200,selected.text
     assert selected.json()["status"]=="PREVIEW"
-    assert bank(db_engine).active_task_id==by_number(after,1).task_id
+    assert bank(db_engine).active_task_id==by_number(after,number).task_id
 
 
 def test_cancel_one_task_keeps_other_task_and_blocks_old_approval(api_client,db_engine,multi_agent):
@@ -191,13 +207,14 @@ def test_cancel_one_task_keeps_other_task_and_blocks_old_approval(api_client,db_
     assert by_number(bank(db_engine),1).status=="CANCELLED"
 
 
-def test_saved_task_and_paused_task_are_both_retained_and_rebased_safely(api_client,db_engine,multi_agent):
+@pytest.mark.parametrize("commitment_enabled",[False,True])
+def test_saved_task_and_paused_task_are_both_retained_and_rebased_safely(api_client,db_engine,multi_agent,commitment_enabled):
     c=multi_agent;base=setup(api_client);a,b=create_pair(api_client,base,c)
     saved=send(api_client,base,"Lưu kế hoạch",preview=False,reviewed_preview_id=b["preview_id"])
     assert saved.status_code==200,saved.text
     plan_id=saved.json()["plan_id"]
     assert by_number(bank(db_engine),2).status=="SAVED"
-    c.update(route="resume",number=1,navigation=True)
+    c.update(route="resume",number=1,navigation=True,commitments=commitment_enabled,commitment_action="continue")
     reopened=send(api_client,base,"Quay lại bản xe").json()
     assert reopened["status"]=="PREVIEW"
     assert reopened["preview_id"]!=a["preview_id"]

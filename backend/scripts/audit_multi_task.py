@@ -38,8 +38,11 @@ def main():
                 step["expected_status"]=["PRODUCT_QA"];step["requires_sources"]=True
     dataset=folder/"dataset.json";dataset.write_text(json.dumps(selected,ensure_ascii=False,indent=2))
     settings=LLMSettings()
-    files=[*sorted((ROOT/"backend/app").rglob("*.py")),ROOT/"data/policy_config.yaml",Path(__file__).resolve()]
+    files=[*sorted((ROOT/"backend/app").rglob("*.py")),*sorted((ROOT/"data").rglob("*.yaml")),
+        *(ROOT/"backend/tests/fixtures"/name for name in names),ROOT/"backend/pyproject.toml",
+        Path(__file__).resolve(),ROOT/"backend/scripts/audit_mvp_life.py"]
     manifest={"model":settings.model_name,"graph_enabled":True,"multi_task_enabled":True,
+        "commitment_planning_enabled":settings.llm_commitment_planning_enabled,
         "source_sha256":{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
         "scope":"Task-specific inputs/state, financial nonmutation and owned references. Not whole-MVP or human-comprehension accuracy."}
     (folder/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")

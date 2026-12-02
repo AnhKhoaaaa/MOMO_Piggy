@@ -1,0 +1,35 @@
+{
+  "cases": 10,
+  "turns": 16,
+  "outcomes": {
+    "PASS": 15,
+    "FAIL": 1
+  },
+  "http_outcomes": {
+    "200": 15,
+    "409": 1
+  },
+  "all_shards_same_application_sources": true,
+  "matches_current_application_sources": false,
+  "checks_total": 140,
+  "checks_failed": [
+    {
+      "case": "commitment-edit-after-review",
+      "turn_index": 1,
+      "failed": [
+        "expected_status",
+        "expected_goal_amount_horizon",
+        "commitment_impact_present"
+      ]
+    }
+  ],
+  "latency_median_seconds": 4.568,
+  "latency_max_seconds": 7.535,
+  "wallet_or_ledger_write_violations": 0,
+  "preview_plan_write_violations": 0,
+  "model": "gpt-5.4-mini",
+  "graph_enabled": true,
+  "multi_task_enabled": true,
+  "commitment_planning_enabled": true,
+  "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+}

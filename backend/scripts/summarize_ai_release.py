@@ -18,7 +18,8 @@ def financial_snapshot(snapshot):
         result["preview_tasks"] = {"active_task_id": registry["active_task_id"],
             "revision": registry["revision"], "tasks": [{
                 key: task.get(key) for key in ("task_id", "ordinal", "status", "base_plan_id",
-                    "goals", "risk_level", "requested_budget_vnd", "original_goals", "saved_plan_id")
+                    "goals", "risk_level", "requested_budget_vnd", "original_goals", "saved_plan_id",
+                    "plan_scope", "commitment_base_plan_id", "commitment_stage")
             } | {"pending": task.get("pending"), "semantic_pending": task.get("semantic_pending"),
                  "reviewed_preview_id": (task.get("review") or {}).get("preview_id")}
             for task in registry["tasks"].values()]}
@@ -52,7 +53,8 @@ def summarize(folder):
                 "outcome": row["outcome"], "seconds": row.get("seconds"),
                 "decisions": [e["output"] for e in row.get("traces", []) if e.get("schema") == "SemanticDecision" and e.get("output")],
                 "task_decisions": [{"schema": e["schema"], "output": e["output"]} for e in row.get("traces", [])
-                    if e.get("schema") in ("TaskRoutingDecision", "TaskRoutingReview") and e.get("output")],
+                    if e.get("schema") in ("TaskRoutingDecision", "TaskRoutingReview", "CommitmentIntent", "CommitmentIntentReview") and e.get("output")],
+                "commitment_impact": row.get("response", {}).get("commitment_impact"),
                 "financial_evidence": {phase: financial_snapshot(row[phase])
                     for phase in ("before", "after") if phase in row},
             })
@@ -72,6 +74,7 @@ def summarize(folder):
         "preview_plan_write_violations": sum(not t.get("checks", {}).get("preview_plan_unchanged", True) for t in turns),
         "model": manifests[0]["model"], "graph_enabled": manifests[0]["graph_enabled"],
         "multi_task_enabled": manifests[0].get("multi_task_enabled", False),
+        "commitment_planning_enabled": manifests[0].get("commitment_planning_enabled"),
         "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."}
     return summary, evidence, manifests
 
