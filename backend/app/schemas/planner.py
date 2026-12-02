@@ -584,6 +584,9 @@ class PlanPreviewResponse(SimulationResult):
     ai_explanation: str = ""
     installment_proposal: InstallmentProposal | None = None
     preview_id: Identifier | None = None
+    reviewed_goals: list[SolverGoal] | None = None
+    reviewed_active_plan_id: Identifier | None = None
+    reviewed_risk_level: RiskLevel | None = None
 
 
 class AnswerSource(PlannerModel):

@@ -190,6 +190,26 @@ export interface SolveInput extends PlanOptions {
   expectedActivePlanId: string | null;
 }
 
+export type CombineSource =
+  | { kind: "draft"; goals: Goal[]; plannedMonthlyVnd: number; riskLevel: number; skipEmergencyFund: boolean }
+  | { kind: "task"; previewId: string };
+
+export interface CombinePlanInput {
+  includeActivePlan: boolean;
+  expectedActivePlanId: string | null;
+  sources: CombineSource[];
+  reviewToken?: string;
+}
+
+export interface CombinedPlan {
+  goals: Goal[];
+  sourceMonthlyVnd: number[];
+  requestedMonthlyVnd: number;
+  budgetShortfallVnd: number;
+  reviewToken: string;
+  plan: Extract<PlanningResult, { status: "PREVIEW" | "READY" }>;
+}
+
 export interface AllocateEfSurplusInput extends PlanOptions {
   goals: Goal[];
   targetGoalId: string;
@@ -463,7 +483,10 @@ export interface InstallmentProposal {
 
 export type PlanningResult =
   | (Simulation & { status: "READY"; planId: string; aiExplanation: string })
-  | (Simulation & { status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null; previewId?: string | null })
+  | (Simulation & {
+    status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null; previewId?: string | null;
+    reviewedGoals?: Goal[] | null; reviewedActivePlanId?: string | null; reviewedRiskLevel?: number | null;
+  })
   | Clarification
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
@@ -686,10 +709,13 @@ export function plannerApi(sessionId: string) {
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; reviewedPreviewId?: string }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
+    combineSources: () => request<{ previewId: string; title: string }[]>("GET", base + "/plan/combine-sources"),
+    combine: (input: CombinePlanInput) =>
+      request<CombinedPlan>("POST", base + "/plan/combine", { body: input }),
     allocateEfSurplus: (input: AllocateEfSurplusInput) =>
       request<AllocateEfSurplusResult>("POST", base + "/plan/allocate-ef-surplus", { body: input }),
     suitability: () => request<Suitability | null>("GET", base + "/suitability"),

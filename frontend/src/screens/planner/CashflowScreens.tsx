@@ -141,7 +141,7 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
             {active ? (
               <>
                 <Button href="/app/debit">Góp tiền và theo dõi</Button>
-                <Button href="/app/plan" variant="secondary">Xem kế hoạch</Button>
+                <Button href="/app/plan" variant="secondary">Xem hoặc sửa kế hoạch đã lưu</Button>
               </>
             ) : (
               <>

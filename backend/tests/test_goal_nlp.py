@@ -11,7 +11,7 @@ from app.schemas.planner import (
     PlanGenerateRequest,
     UnavailablePlanResponse,
 )
-from app.services.goal_nlp_service import GoalNLPService
+from app.services.goal_nlp_service import GoalNLPService, ClarificationNecessity
 from app.services.vi_financial_itn import normalize_vi_financial_text
 
 
@@ -38,6 +38,36 @@ def gateway() -> AsyncMock:
 ])
 def test_financial_normalization(text: str, expected: str) -> None:
     assert normalize_vi_financial_text(text) == expected
+
+
+async def test_unparsed_composite_does_not_become_only_its_smallest_fragment(gateway):
+    gateway.generate_structured.return_value = GoalExtractionResult(intent="CREATE_PLAN", goals=[{
+        "title": "Mua điện thoại", "target_amount_vnd": 1_200_000, "horizon_months": 6,
+    }])
+    gateway.search_budget_range.return_value = None
+    result = await GoalNLPService(gateway).analyze(PlanGenerateRequest(
+        raw_text="Mình mua điện thoại một triệu hai trăm nghìn trong 6 tháng"))
+    gateway.generate_structured.assert_awaited()
+    assert isinstance(result, PendingClarification)
+    assert result.extraction.goals[0].target_amount_vnd is None
+
+
+@pytest.mark.parametrize("still_needed", [False, True])
+@pytest.mark.parametrize("intent", ["CREATE_PLAN", "ADJUST_PLAN"])
+async def test_complete_validated_goal_reviews_redundant_questions(gateway, still_needed, intent):
+    gateway.generate_structured.side_effect = [
+        GoalExtractionResult(intent=intent, goals=[{"title":"Mua xe", "target_amount_vnd":45_000_000, "horizon_months":12}],
+            goal_input_evidence=[{"goal_index":0,"target_kind":"EXPLICIT","target_quote":"45 triệu",
+                "horizon_kind":"DURATION","horizon_quote":"12 tháng"}],
+            missing_clarification="Bạn muốn góp đều hay muốn mình tính mức góp?"),
+        ClarificationNecessity(still_needed=still_needed, reason="Cần phân biệt yêu cầu đã đủ với ràng buộc còn mơ hồ."),
+    ]
+    answer = await GoalNLPService(gateway).analyze(PlanGenerateRequest(
+        raw_text="Mua xe 45 triệu trong 12 tháng, mỗi tháng nên góp bao nhiêu?"), context={"semantic_scope_verified":True})
+    assert isinstance(answer, PendingClarification) == still_needed
+    if not still_needed:
+        assert answer.intent == "CREATE_PLAN"
+        assert answer.goals[0].target_amount_vnd == 45_000_000 and answer.goals[0].horizon_months == 12
 
 
 @pytest.mark.parametrize("deadline", ["tháng 3 năm sau", "tháng Ba năm sau", "tháng Ba, năm sau"])

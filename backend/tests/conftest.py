@@ -20,6 +20,7 @@ def offline_llm_defaults(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("LLM_SEMANTIC_ROUTING_ENABLED", "false")
+    monkeypatch.setenv("LLM_MULTI_TASK_GRAPH_ENABLED", "false")
 
 
 @pytest.fixture
