@@ -99,6 +99,8 @@ jobs:
         if: steps.check_pkg.outputs.exists == 'true'
         run: |
           npm ci
+          npm run typecheck
           npm run lint
           npm run test:sandbox-retry
+          npm run test:commands
           npm run build

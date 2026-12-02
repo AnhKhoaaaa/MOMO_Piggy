@@ -75,7 +75,7 @@ async def handle_urgent_expense_chat(
 ) -> tuple[ProductQAResponse | PendingClarification, list[str]]:
     try:
         ctx = read_expense_context(db, session_id)
-    except CashflowNotConfiguredError:
+    except (CashflowNotConfiguredError, ServiceNotFoundError):
         return (
             pending_response(
                 request,

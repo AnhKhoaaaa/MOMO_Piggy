@@ -139,6 +139,8 @@ async def test_negotiated_priority_changes_real_monthly_allocation(tmp_path):
             cashflow.configure("priority-session", CashflowAnalyzeRequest(
                 persona_id="tuan_kiet", consent_granted=True,
             ))
+            # AI turns read committed facts; setup is a separate transaction.
+            db.commit()
             nlp, gateway = Mock(), Mock()
             nlp.analyze = AsyncMock(return_value=GoalExtractionResult(
                 intent="CREATE_PLAN", goals=[

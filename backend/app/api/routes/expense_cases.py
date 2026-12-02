@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import Field, StrictBool, StrictInt
 from sqlalchemy.orm import Session
 from app.database.session import get_db
@@ -8,6 +8,7 @@ from app.services.expense_language import ExpenseStory, SuggestedExpense, sugges
 from app.services.sandbox_adapter import planning_date, get_planning_config, month_start
 from app.services.llm_gateway import LLMGateway
 from app.services.errors import DomainValidationError
+from app.services.ledger_service import ServiceNotFoundError
 from app.services.expense_case_service import (
     ExpenseContextView,
     ExpenseView,
@@ -55,15 +56,25 @@ async def interpret(session_id: str, payload: ExpenseStory, db: Database):
         today = ctx.today
         bills = [(b.id, b.name) for b in ctx.bills]
         goals = [(g.goal_id, g.title) for g in ctx.goals]
-    except CashflowNotConfiguredError:
+    except (CashflowNotConfiguredError, ServiceNotFoundError):
         pass
     db.rollback()
     return await suggest_expense(payload.text, today, LLMGateway(), bills=bills, goals=goals)
 
 
 @router.post("", response_model=ExpenseView)
-def preview(session_id: str, payload: ExpenseTerms, db: Database):
+def preview(session_id: str, payload: ExpenseTerms, db: Database,
+            command_key: Annotated[str | None, Header(alias='Idempotency-Key')] = None):
+    from app.services.command_receipts import Command
+    from app.services.ledger_service import lock_session
+    command = Command.create(session_id, 'create_expense', command_key, payload.model_dump(mode='json'))
+    if command:
+        lock_session(db, session_id)
+        if previous := command.replay(db):
+            return ExpenseView.model_validate(previous)
     result = save_review(db,session_id,payload)
+    if command:
+        command.save(db, result.model_dump(mode="json"))
     db.commit()
     return result
 

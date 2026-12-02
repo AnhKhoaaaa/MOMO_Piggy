@@ -20,6 +20,7 @@ from google.genai import _interactions_errors, errors, types
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.services.turn_trace import LAST_USAGE, traced_model_call
 from app.schemas.planner import BudgetRange
 from app.services.budget_reference import gemini_web_range, verified_web_range
 
@@ -302,6 +303,10 @@ class LLMGateway:
             response.raise_for_status()
         try:
             body = response.json()
+            usage = body.get('usage') or {}
+            LAST_USAGE.set({'input_tokens': usage.get('input_tokens'),
+                'output_tokens': usage.get('output_tokens'),
+                'cached_tokens': (usage.get('input_tokens_details') or {}).get('cached_tokens')})
             if body["status"] != "completed":
                 raise LLMGatewayError("OpenAI returned an incomplete response")
             parts = [
@@ -314,6 +319,7 @@ class LLMGateway:
         except (ValueError, KeyError, TypeError):
             raise LLMGatewayError("OpenAI returned an invalid response envelope") from None
 
+    @traced_model_call
     async def generate_structured[T: BaseModel](
         self,
         *,
@@ -322,6 +328,10 @@ class LLMGateway:
         response_model: type[T],
         allow_fallback: bool = True,
     ) -> T:
+        from app.services.turn_transaction import CURRENT_TRANSACTION
+        tx = CURRENT_TRANSACTION.get()
+        if tx is not None:
+            tx.release_read()
         schema = response_model.model_json_schema()
         started = monotonic()
         deadline = started + self.settings.llm_request_timeout_seconds

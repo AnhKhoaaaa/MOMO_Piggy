@@ -135,6 +135,7 @@ class Transition(TypedDict, total=False):
     user_text: str
     assistant_text: str
     semantic_pending: dict | None
+    reference_date: date
 
 
 def _resume(state: Transition) -> dict:
@@ -153,7 +154,7 @@ def _replace(state: Transition) -> dict:
     if previous := bank.tasks.get(bank.active_task_id):
         previous.status = "PAUSED"
     task = PreviewTask(base_plan_id=state.get("base_plan_id"), ordinal=len(bank.tasks) + 1,
-        label=state.get("user_text", "")[:160])
+        label=state.get("user_text", "")[:160], reference_date=state.get("reference_date") or planning_date())
     bank.tasks[task.task_id] = task
     bank.active_task_id = task.task_id
     bank.selection_question = None
@@ -238,7 +239,7 @@ def _observe(state: Transition) -> dict:
         values["review"] = None
     if review:
         values |= {"review": review, "goals": review.goals, "risk_level": review.requested_risk_level,
-                   "budget_vnd": review.simulation.budget_vnd, "reference_date": planning_date(),
+                   "budget_vnd": review.simulation.budget_vnd, "reference_date": state.get("reference_date") or planning_date(),
                    "options_version": review.options_version, "requested_budget_vnd": review.requested_budget_vnd,
                    "original_goals": task.original_goals or review.goals, "pending": None, "semantic_pending": None}
         if task.plan_scope == "add_to_active":
@@ -280,8 +281,9 @@ GRAPH = _build_graph()
 
 class PreviewTaskTurn:
     """One request-local coordinator; no cross-session or process-local memory."""
-    def __init__(self, db: Session, session_id: str, base_plan_id: str | None):
+    def __init__(self, db: Session, session_id: str, base_plan_id: str | None, *, reference_date: date | None = None):
         self.db, self.session_id, self.base_plan_id = db, session_id, base_plan_id
+        self.reference_date = reference_date or planning_date()
         raw = get_planning_config(db, session_id).get(KEY)
         stored = get_planning_config(db, session_id).get(STORE_KEY)
         self.expected, self.expected_store = raw, stored
@@ -309,7 +311,7 @@ class PreviewTaskTurn:
 
     def transition(self, event: str, **values) -> PreviewTask | None:
         result = GRAPH.invoke({"event": event, "registry": self.registry, "selected": self.selected,
-                               "base_plan_id": self.base_plan_id, **values})
+                               "base_plan_id": self.base_plan_id, "reference_date": self.reference_date, **values})
         self.registry, self.selected = result["registry"], result.get("selected", False)
         return self.task if self.selected else None
 

@@ -335,6 +335,12 @@ class GoalInputEvidence(PlannerModel):
     deadline_date: date | None = None
 
 
+class CapitalRoleEvidence(PlannerModel):
+    goal_id: str
+    scope: Literal['EXTERNAL_SAVINGS', 'TOTAL_CURRENT_CAPITAL']
+    quote: str = Field(min_length=1, max_length=500)
+
+
 class GoalExtractionResult(PlannerModel):
     intent: Literal[
         "CREATE_PLAN",
@@ -352,6 +358,7 @@ class GoalExtractionResult(PlannerModel):
         description="Chỉ mức rủi ro 1..5 người dùng nói rõ muốn áp dụng; không suy luận từ tính cách, nghề nghiệp hay mục tiêu.",
     )
     existing_savings_vnd: Vnd = 0  # Savings not yet assigned to a goal.
+    capital_roles: list[CapitalRoleEvidence] = Field(default_factory=list, max_length=20)
     shock_expense_vnd: Vnd = 0
     protected_goal_ids: list[str] = Field(default_factory=list, max_length=2)
     protection_quote: str | None = None
@@ -476,6 +483,7 @@ class TradeoffExplanationItem(PlannerModel):
 
 
 class PlannerTrace(PlannerModel):
+    turn_id: str | None = None
     tools_used: list[str] = Field(default_factory=list)
     policy_version: str | None = None
     transaction_ids: list[Identifier] = Field(default_factory=list)
@@ -716,6 +724,7 @@ class ChatMessage(PlannerModel):
 
 
 class PlannerChatResponse(PlannerModel):
+    next_cursor: str | None = None
     messages: list[ChatMessage]
     clarification: ClarificationResponse | None = None
 

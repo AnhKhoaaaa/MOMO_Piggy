@@ -83,8 +83,8 @@ fixed_contribution_quote nguyên văn. Giữ tên/mục tiêu xe không phải k
 """.strip()
 
 
-async def choose_commitment_intent(gateway, request, active, turn):
-    packet = {"user_message": request.raw_text,
+async def choose_commitment_intent(gateway, request, active, turn, *, financial_facts=None):
+    packet = {"financial_facts": financial_facts, "user_message": request.raw_text,
         "request_controls": {"monthly_budget_override_vnd": request.monthly_budget_override_vnd},
         "active_plan": {"plan_id": active.plan_id, "version": active.version,
             "goals": [g.model_dump(mode="json") for g in active.active_goals]},

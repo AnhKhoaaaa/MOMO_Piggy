@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:sandbox-retry": "node --test scripts/test-sandbox-retry.mjs"
+    "test:sandbox-retry": "node --test scripts/test-sandbox-retry.mjs",
+    "test:commands": "node --test scripts/test-command-retry.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.0",

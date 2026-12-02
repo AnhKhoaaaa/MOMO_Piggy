@@ -97,9 +97,7 @@ export function InlineExpenseCard({
         if (!active) return;
         const needsScheduleSync =
           saved.receipt === null &&
-          saved.review.funding.questions.some(
-            (q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"),
-          );
+          saved.review.scheduleNeedsConfirmation === true;
         if (needsScheduleSync) {
           try {
             const ctx = await expenseApi(sessionId).context();

@@ -63,6 +63,7 @@ class ExpenseContextView(PlannerModel):
 
 
 class ExpenseReview(PlannerModel):
+    schedule_needs_confirmation: bool = False
     used_transaction_history: bool = True
     today: date
     wallet_vnd: Vnd
@@ -170,7 +171,7 @@ def refresh_recovery(db: Session, sid: str, case_id: str) -> RecoveryComparison:
     case = read_case(db, sid, case_id)
     if not case.receipt:
         raise PlanVersionConflictError("Hãy đối chiếu khoản thực chi trước khi tính lịch bù.")
-    cash = CashflowService(db).analyze(sid)
+    cash = CashflowService(db).analyze(sid, persist=False)
     terms = ExpenseTerms.model_validate(case.terms)
     basis = plan_basis(state, cash, terms)
     if basis.needs_update:
@@ -326,7 +327,7 @@ def _grounded_expense_summary(
 def read_expense_context(db: Session, sid: str) -> ExpenseContextView:
     today = planning_date()
     state = ExecutionService(db).state(sid)
-    cash = CashflowService(db, today=today).analyze(sid)
+    cash = CashflowService(db, today=today).analyze(sid, persist=False)
     today, reserve = _effective_today_and_reserve(state, cash, today)
     schedule = cash.schedule
     bills: list[DueBill] = []
@@ -362,7 +363,7 @@ def read_expense_context(db: Session, sid: str) -> ExpenseContextView:
 def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
     today = planning_date()
     state = ExecutionService(db).state(sid)
-    cash = CashflowService(db, today=today).analyze(sid)
+    cash = CashflowService(db, today=today).analyze(sid, persist=False)
     today, reserve = _effective_today_and_reserve(state, cash, today)
     plan = state.active_plan
     ef_target = cash.emergency_fund.target_vnd
@@ -462,7 +463,13 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
         ),
     )
     summary = _grounded_expense_summary(terms, funding, alternatives, recovery, triggers_risk_lock)
+    schedule = cash.schedule
+    needs_schedule = (schedule is None or schedule.month != month_start(today) or any(
+        item.settled is not True and (item.due_date is None or item.settled is None
+            or (item.kind == "PAYDAY" and item.due_date < today))
+        for item in (schedule.items if schedule else [])))
     return ExpenseReview(
+        schedule_needs_confirmation=needs_schedule,
         used_transaction_history=get_planning_config(db, sid).get("manual") is None,
         today=today,
         wallet_vnd=state.wallet_balance_vnd,
@@ -487,6 +494,8 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
 
 def save_review(db: Session, sid: str, terms: ExpenseTerms, case_id: str | None = None,
                 revision: int | None = None) -> ExpenseView:
+    from app.services.turn_transaction import begin_turn_write
+    begin_turn_write(db, sid)
     lock_session(db,sid)
     case = read_case(db,sid,case_id) if case_id else ExpenseCase(demo_session_id=sid, revision=0)
     if case.receipt or (case_id and revision != case.revision):
@@ -500,6 +509,8 @@ def save_review(db: Session, sid: str, terms: ExpenseTerms, case_id: str | None 
 
 
 def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> ExpenseView:
+    from app.services.turn_transaction import begin_turn_write
+    begin_turn_write(db, sid)
     lock_session(db,sid)
     case = read_case(db,sid,case_id)
     if revision != case.revision:
@@ -509,7 +520,7 @@ def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> Expen
     terms = ExpenseTerms.model_validate(case.terms)
     fresh = review_expense(db, sid, terms)
     if (fresh.today != terms.due_date or fresh.funding.status != "FEASIBLE"
-            or fresh.model_dump(mode="json") != case.review):
+            or fresh.model_dump(mode="json") != ExpenseReview.model_validate(case.review).model_dump(mode="json")):
         raise PlanVersionConflictError("Nguồn tiền, ngày chi hoặc kế hoạch chưa phù hợp. Hãy tính lại trước khi xác nhận.")
     adapter = SandboxAdapter(db)
     draw = fresh.funding.from_reserve_vnd

@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_, and_
 from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
@@ -66,6 +66,8 @@ class PlannerMemoryStore:
                 raise DomainValidationError(
                     "Goal contributions must equal the planned installment"
                 )
+        from app.services.turn_transaction import begin_turn_write
+        begin_turn_write(self.db, session_id)
         lock_session(self.db, session_id)
         active = self.db.scalar(
             select(FinancialPlan)
@@ -83,6 +85,20 @@ class PlannerMemoryStore:
             or 0
         ) + 1
         parent = active.id if active else None
+        from app.services.financial_context import financial_context
+        from app.services.goal_input_evidence import installment_deadline, months_until
+        facts = financial_context(self.db, session_id)
+        deadlines = dict(facts.deadlines)
+        old_goals = {g['goal_id']: g for g in active.goals_json} if active else {}
+        for goal in goals:
+            inherited = deadlines.get(goal.goal_id)
+            old = old_goals.get(goal.goal_id)
+            unchanged_period_copy = (change_reason or '').startswith('Kỳ góp tháng thứ') and old and old['horizon_months'] == goal.horizon_months
+            if not inherited or (not unchanged_period_copy and
+                    goal.horizon_months != months_until(facts.effective_date, inherited)):
+                deadlines[goal.goal_id] = installment_deadline(facts.effective_date, goal.horizon_months)
+        from app.services.sandbox_adapter import update_planning_config
+        update_planning_config(self.db, session_id, goal_deadlines_v1={k: v.isoformat() for k, v in deadlines.items()})
         if active:
             active.is_active = False
             self.db.flush()
@@ -129,6 +145,21 @@ class PlannerMemoryStore:
             active_goals=[SolverGoal.model_validate(g) for g in record.goals_json],
         )
 
+    def chat_page(self, session_id: str, *, limit: int = 50, before: str | None = None):
+        query = select(MessageRecord).where(MessageRecord.demo_session_id == session_id)
+        if before:
+            cursor = self.db.scalar(select(MessageRecord).where(MessageRecord.demo_session_id == session_id, MessageRecord.id == before))
+            if cursor is None:
+                from app.services.ledger_service import ServiceNotFoundError
+                raise ServiceNotFoundError('Không tìm thấy trang lịch sử trong phiên này.')
+            query = query.where(or_(MessageRecord.created_at < cursor.created_at,
+                and_(MessageRecord.created_at == cursor.created_at, MessageRecord.id < cursor.id)))
+        rows = list(self.db.scalars(query.order_by(MessageRecord.created_at.desc(), MessageRecord.id.desc()).limit(limit + 1)))
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        messages = [ChatMessage(role=r.role, content=r.content) for r in reversed(rows)]
+        return messages, rows[-1].id if has_more else None
+
     def load(self, session_id: str) -> AgentMemoryContext:
         active = self.db.scalar(
             select(FinancialPlan).where(
@@ -170,6 +201,8 @@ class PlannerMemoryStore:
         conversation_summary: str | None = None,
     ) -> None:
         SandboxAdapter(self.db).ensure_session(session_id)
+        from app.services.turn_transaction import begin_turn_write
+        begin_turn_write(self.db, session_id)
         lock_session(self.db, session_id)
         consent = self.db.scalar(
             select(ConsentRecord)

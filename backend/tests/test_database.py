@@ -150,7 +150,7 @@ def plan(**overrides):
 def test_migrations_match_models(migrated_engine):
     assert set(
         inspect(migrated_engine).get_table_names()
-    ) == CORE_TABLES | PLANNER_TABLES | {"alembic_version", "execution_drafts", "sandbox_transaction_receipts", "expense_cases"}
+    ) == CORE_TABLES | PLANNER_TABLES | {"alembic_version", "execution_drafts", "sandbox_transaction_receipts", "expense_cases", "command_receipts"}
     with migrated_engine.connect() as connection:
         context = MigrationContext.configure(
             connection, opts={"compare_type": True, "compare_server_default": True}

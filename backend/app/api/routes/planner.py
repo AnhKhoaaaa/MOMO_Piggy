@@ -3,7 +3,7 @@ from collections.abc import Callable
 from hashlib import sha256
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import Header, APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -242,15 +242,33 @@ async def generate_plan(
     payload: PlanGenerateRequest,
     db: DatabaseSession,
     agent: Annotated[AgentOrchestrator, Depends(get_agent)],
+    command_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     apply_changes: Annotated[bool, Query(
         description="Set true only after the user confirms saving changes to an existing plan.",
     )] = False,
 ) -> PlanGenerateResponse:
     """Generate a natural-language plan, or preview changes until explicitly confirmed."""
+    from app.services.command_receipts import Command, CURRENT_COMMAND, ReplayedCommand
+    from pydantic import TypeAdapter
+    command = Command.create(session_id, 'chat_turn', command_key,
+        {'request': payload.model_dump(mode='json'), 'apply_changes': apply_changes})
+    if command and (previous := command.replay(db)):
+        return TypeAdapter(PlanGenerateResponse).validate_python(previous)
+    command_token = CURRENT_COMMAND.set(command)
     try:
         result = await agent.generate(session_id, payload, apply_changes=apply_changes)
+        if command:
+            from app.services.ledger_service import lock_session
+            lock_session(db, session_id)
+            if previous := command.replay(db):
+                db.rollback()
+                return TypeAdapter(PlanGenerateResponse).validate_python(previous)
+            command.save(db, result.response.model_dump(mode='json'))
         db.commit()
         return result.response
+    except ReplayedCommand as replay:
+        db.rollback()
+        return TypeAdapter(PlanGenerateResponse).validate_python(replay.response)
     except TimeoutError:
         db.rollback()
         raise HTTPException(
@@ -270,6 +288,8 @@ async def generate_plan(
     except BaseException:
         db.rollback()
         raise
+    finally:
+        CURRENT_COMMAND.reset(command_token)
 
 
 @router.get("/sessions/{session_id}/state", response_model=PlannerStateResponse)
@@ -277,19 +297,20 @@ def get_planner_state(
     session_id: str, db: DatabaseSession, include_withdrawal_capacity: bool = False,
 ) -> PlannerStateResponse:
     """Read the active plan, wallet and buckets for this session after a page reload."""
-    result = ExecutionService(db).state(
+    return ExecutionService(db).state(
         session_id, include_withdrawal_capacity=include_withdrawal_capacity,
     )
-    if include_withdrawal_capacity and result.installment_proposal is not None:
-        db.commit()
-    return result
 
 
 @router.get("/sessions/{session_id}/chat", response_model=PlannerChatResponse)
-def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatResponse:
+def get_planner_chat(session_id: str, db: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    before: str | None = None,
+) -> PlannerChatResponse:
     memory = PlannerMemoryStore(db).load(session_id)
     messages = []
-    for message in memory.recent_messages:
+    page, next_cursor = PlannerMemoryStore(db).chat_page(session_id, limit=limit, before=before)
+    for message in page:
         if message.role == "ASSISTANT":
             try:
                 content = json.loads(message.content)
@@ -300,7 +321,7 @@ def get_planner_chat(session_id: str, db: DatabaseSession) -> PlannerChatRespons
                 message = message.model_copy(update={"content": json.dumps(content, ensure_ascii=False)})
         messages.append(message)
     return PlannerChatResponse(
-        messages=messages, clarification=memory.pending_clarification,
+        messages=messages, clarification=memory.pending_clarification, next_cursor=next_cursor,
     )
 
 
@@ -422,9 +443,11 @@ def _finalize_structured_plan(
 ) -> PlanPreviewResponse | ReadyPlanResponse:
     """Solve portfolio allocation in pure Python and optionally persist active plan."""
     capped_risk = min(risk_level, get_session_suitability_cap(db, session_id))
+    from app.services.financial_context import financial_context
+    solver_goals = financial_context(db, session_id).solver_inputs(goals)
     simulation, contributions = PortfolioSolver().solve_with_details(
         cashflow,
-        goals,
+        solver_goals,
         capped_risk,
         skip_emergency_fund,
         monthly_budget_override_vnd,

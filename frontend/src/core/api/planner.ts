@@ -1,3 +1,4 @@
+import { commandRequest } from "./command-retry";
 import { ApiError, request } from "./client";
 import { simulateWithReceipt } from "./sandbox-retry";
 
@@ -608,7 +609,7 @@ export function plannerApi(sessionId: string) {
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
     generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
-      request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
+      commandRequest<PlanningResult>(sessionId, base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
     combineSources: () => request<{ previewId: string; title: string }[]>("GET", base + "/plan/combine-sources"),

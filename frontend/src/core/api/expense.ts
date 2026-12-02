@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { commandRequest } from "./command-retry";
 
 export interface ExpenseTerms {
   amountVnd: number;
@@ -71,6 +72,7 @@ export interface ExpenseView {
   terms: ExpenseTerms;
   review: {
     today: string;
+    scheduleNeedsConfirmation?: boolean;
     walletVnd: number;
     reserveVnd: number;
     efTargetVnd?: number;
@@ -133,7 +135,7 @@ export function expenseApi(sessionId: string) {
     suggest: (text: string) => request<Suggestion>("POST", base + "/interpret", { body: { text } }),
     preview: (terms: ExpenseTerms, old: ExpenseView | null) =>
       old ? request<ExpenseView>("PUT", url(old.caseId), { body: { terms, expectedRevision: old.revision } })
-        : request<ExpenseView>("POST", base, { body: terms }),
+        : commandRequest<ExpenseView>(sessionId, base, { body: terms }),
     confirm: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/confirm",
       { body: { confirm: true, expectedRevision: view.revision } }),
   };

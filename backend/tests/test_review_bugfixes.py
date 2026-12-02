@@ -178,6 +178,7 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
         chat_sid, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
     save_session_suitability_cap(db, chat_sid, 1)
+    db.commit()  # Commit source configuration before model I/O.
     orch = AgentOrchestrator(
         cashflow=CashflowService(db),
         solver=PortfolioSolver(),

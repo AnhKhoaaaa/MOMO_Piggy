@@ -212,11 +212,11 @@ class ExecutionService:
         if old is None or plan.policy_version != self.policy.version:
             return None
         service = CashflowService(self.db, today=today)
-        current = service.analyze(session_id)
+        current = service.analyze(session_id, persist=False)
         scenario = current
         if inputs["shock_amount_vnd"]:
             scenario = service.analyze(
-                session_id, shock_amount_vnd=inputs["shock_amount_vnd"], shock_text=inputs["shock_text"],
+                session_id, shock_amount_vnd=inputs["shock_amount_vnd"], shock_text=inputs["shock_text"], persist=False,
             )
         unrecorded = max(0, scenario.one_off_expense_vnd - current.one_off_expense_vnd)
         wallet = max(0, self.adapter.wallet_balance(session_id) - unrecorded)
@@ -276,9 +276,12 @@ class ExecutionService:
 
     def propose_installment(
         self, session_id: str, *, protected_goal_id: str | None = None,
-        shock_amount_vnd: int = 0, shock_text: str = "",
+        shock_amount_vnd: int = 0, shock_text: str = "", persist: bool = True,
     ) -> InstallmentProposal | None:
-        lock_session(self.db, session_id)
+        from app.services.turn_transaction import active_transaction
+        tx = active_transaction(self.db, session_id)
+        if persist and (tx is None or tx.writing):
+            lock_session(self.db, session_id)
         now = utc_now()
         period, _, active_period_month = self._period_context(session_id, planning_date(now))
         if _post_contribution_spending(get_planning_config(self.db, session_id), period):
@@ -308,9 +311,14 @@ class ExecutionService:
         if result is None:
             return None
         proposal, _, _ = result
-        update_planning_config(self.db, session_id, installment_proposal={
-            "inputs": inputs, "proposal": proposal.model_dump(mode="json"),
-        })
+        if not persist:
+            import hashlib, json
+            digest = hashlib.sha256(json.dumps(proposal.model_dump(mode='json', exclude={'proposal_id'}), sort_keys=True).encode()).hexdigest()
+            proposal = proposal.model_copy(update={'proposal_id': 'auto-' + digest[:28]})
+        else:
+            update_planning_config(self.db, session_id, installment_proposal={
+                "inputs": inputs, "proposal": proposal.model_dump(mode="json"),
+            })
         return proposal
 
     def _reviewed_installment(self, session_id, plan, pending, now):
@@ -330,6 +338,12 @@ class ExecutionService:
         simulation = None
         if proposal_id is not None:
             pending = get_planning_config(self.db, session_id).get("installment_proposal")
+            if (not pending or pending['proposal']['proposal_id'] != proposal_id) and proposal_id.startswith('auto-'):
+                fresh = self.propose_installment(session_id, persist=False)
+                if fresh is not None and fresh.proposal_id == proposal_id:
+                    pending = {'inputs': {'proposal_id': fresh.proposal_id,
+                        'protected_goal_id': fresh.protected_goal_id, 'shock_amount_vnd': 0, 'shock_text': ''},
+                        'proposal': fresh.model_dump(mode='json')}
             if not pending or pending["proposal"]["proposal_id"] != proposal_id:
                 raise PlanVersionConflictError("Đề xuất đã thay đổi. Hãy mở lại bản đề xuất hiện tại.")
             _, simulation, _ = self._reviewed_installment(session_id, plan, pending, now)
@@ -739,8 +753,9 @@ class ExecutionService:
         return sum(event["total_vnd"] for event in events)
 
     def state(self, session_id: str, *, include_withdrawal_capacity: bool = False) -> PlannerStateResponse:
-        # Share the writer lock so wallet, buckets, plan and progress form one view.
-        lock_session(self.db, session_id)
+        # Read-only view; money commands take the existing session lock separately.
+        if self.db.get(DemoSession, session_id) is None:
+            raise ServiceNotFoundError("Sandbox session not found")
         active = self.db.scalar(
             select(FinancialPlan).where(
                 FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active
@@ -774,7 +789,7 @@ class ExecutionService:
         period_budget = None
         if include_withdrawal_capacity and state is not None:
             try:
-                current = CashflowService(self.db, today=today).analyze(session_id)
+                current = CashflowService(self.db, today=today).analyze(session_id, persist=False)
             except CashflowNotConfiguredError:
                 pass
             else:
@@ -796,7 +811,7 @@ class ExecutionService:
             and capacity is not None
             and capacity.available_now_vnd < state.simulation.planned_monthly_vnd
         ):
-            auto_prop = self.propose_installment(session_id)
+            auto_prop = self.propose_installment(session_id, persist=False)
             if auto_prop is not None:
                 proposal = auto_prop.model_dump(mode="json")
         persona = session.seed_scenario if session and session.seed_scenario != "custom" else None

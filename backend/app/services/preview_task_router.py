@@ -68,7 +68,7 @@ khi user hủy bảng hỏi rủi ro/dự phòng; preview_task chỉ khi hủy m
 """.strip()
 
 
-async def choose_preview_task(gateway, request, turn, *, core_pending=None, active_plan_goals=None):
+async def choose_preview_task(gateway, request, turn, *, core_pending=None, active_plan_goals=None, financial_facts=None):
     catalog = turn.catalog()
     issued = turn.registry.selection_question
     if issued and request.raw_text.strip() in issued.choices:
@@ -80,7 +80,7 @@ async def choose_preview_task(gateway, request, turn, *, core_pending=None, acti
             return TaskRoutingDecision(action="resume", task_id=task.task_id, navigation_only=True)
     owned = {item["task_id"] for item in catalog}
     question_task = turn.question_task(request.clarification_id)
-    packet = {"user_message": request.raw_text, "active_task_id": turn.registry.active_task_id,
+    packet = {"financial_facts": financial_facts, "user_message": request.raw_text, "active_task_id": turn.registry.active_task_id,
         "clarification_task_id": question_task.task_id if question_task else None,
         "selection_question": turn.registry.selection_question.model_dump() if turn.registry.selection_question else None,
         "core_question": core_pending, "active_plan_goals": active_plan_goals or [], "catalog": catalog}

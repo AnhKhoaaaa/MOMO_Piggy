@@ -273,8 +273,6 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
     tool = saved["input"]["tool"] if continuing else requested_tool
     if tool is None:
         return None
-    SandboxAdapter(db).ensure_session(session_id)
-    lock_session(db, session_id)
     values = CoreChatInput.model_validate(saved["input"]) if continuing else CoreChatInput(tool=tool)
     unresolved_fields = [
         field for field in (saved.get("unresolved_fields", []) if continuing else [])
@@ -544,6 +542,8 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
         if not (confirm and apply_changes and not request.preview):
             return ask("confirm", text + "\nBấm “Xác nhận lưu đánh giá” để lưu kết quả. Bạn cũng có thể gửi câu hỏi mới.",
                        ["Xác nhận lưu đánh giá"])
+        from app.services.turn_transaction import begin_turn_write
+        begin_turn_write(db, session_id)
         if tool == "assess_risk":
             save_session_suitability_cap(db, session_id, result.willingness_level, assessment=result)
         else:
