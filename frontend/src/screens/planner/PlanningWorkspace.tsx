@@ -15,6 +15,9 @@ import {
   plannerApi,
   productNames,
   type AllocateEfSurplusInput,
+  type CombinedPlan,
+  type CombinePlanInput,
+  type CombineSource,
   type Goal,
   type PlanningResult,
   type Simulation,
@@ -55,7 +58,10 @@ const previewLabels = {
   saved: "Chỉnh kế hoạch đã lưu",
   sample: "Kế hoạch mẫu",
   chat: "Bản thử từ chat",
+  combined: "Ngân sách chung",
 };
+
+type CombineOption = { id: string; label: string; source: CombineSource };
 
 const RISK_LEVELS = [
   { level: 1, label: "Rất thận trọng" },
@@ -141,6 +147,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const state = useApi(() => api.state(true), [sessionId]);
   const cash = useApi(api.cashflow, [sessionId]);
   const chat = useApi(api.chat, [sessionId]);
+  const storedCombineSources = useApi(api.combineSources, [sessionId]);
   const topic = useQueryParam("topic");
   const view = useQueryParam("view");
   const fromSpending = useQueryParam("from") === "spending";
@@ -157,6 +164,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const [chatResult, setChatResult] = useState<PlanningResult>();
   const [structuredPreviews, setStructuredPreviews] = useState<Partial<Record<PlanEdit["origin"], PlanPreview>>>({});
   const [previewSource, setPreviewSource] = useState<keyof typeof previewLabels>("chat");
+  const [combinedPreview, setCombinedPreview] = useState<{ request: CombinePlanInput; result: CombinedPlan }>();
+  const [combineSelection, setCombineSelection] = useState<{ includeActive: boolean; ids: string[] }>();
   const [editor, setEditor] = useState<PlanEdit>();
   const [selectedMonth, setSelectedMonth] = useState<number>();
   const [planUpdatedFlag, setPlanUpdatedFlag] = useState(false);
@@ -193,6 +202,18 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   );
 
   const solveAction = usePlannerAction((input: SolveInput, preview: boolean) => api.solve(input, preview));
+  const combineAction = usePlannerAction(async (input: CombinePlanInput) => {
+    try {
+      return await api.combine(input);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        state.reload();
+        cash.reload();
+        storedCombineSources.reload();
+      }
+      throw error;
+    }
+  });
   const prepareEdit = usePlannerAction((edit: PlanEdit, fields: FormData) => {
     const goals = edit.input.goals.map((goal) => {
       const title = String(fields.get(`title-${goal.goalId}`)).trim();
@@ -229,7 +250,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     opts?: { clarify?: boolean; save?: boolean; reviewedPreviewId?: string },
   ) {
     const trimmed = message.trim();
-    if (!trimmed || sendChat.pending || solveAction.pending || allocateEfAction.pending) return;
+    if (!trimmed || sendChat.pending || solveAction.pending || allocateEfAction.pending || combineAction.pending) return;
     followTranscript.current = true;
     const turn = { text: trimmed, start: chat.data?.messages.length ?? 0 };
     setLocalTurn(turn);
@@ -257,24 +278,29 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     }
     chat.reload();
     state.reload();
+    storedCombineSources.reload();
   }
 
   const chatPreview = chatResult?.status === "PREVIEW" ? chatResult : undefined;
-  const previewSources = (["saved", "sample", "chat"] as const).filter((source) =>
-    Boolean(structuredPreviews[source] || (source === "chat" && chatPreview)),
+  const previewSources = (["saved", "sample", "chat", "combined"] as const).filter((source) =>
+    source === "combined" ? Boolean(combinedPreview) : Boolean(structuredPreviews[source] || (source === "chat" && chatPreview)),
   );
   const visibleSource = previewSources.includes(previewSource) ? previewSource : previewSources[0];
-  const localPreview = visibleSource ? structuredPreviews[visibleSource] : undefined;
-  const previewPlan = localPreview?.plan ?? chatPreview;
+  const localPreview = visibleSource && visibleSource !== "combined" ? structuredPreviews[visibleSource] : undefined;
+  const sharedPreview = visibleSource === "combined" ? combinedPreview : undefined;
+  const previewPlan = sharedPreview?.result.plan ?? localPreview?.plan ?? chatPreview;
   const isPreviewMode = tab === "preview";
   const displayPlan = isPreviewMode ? previewPlan : active?.simulation;
   const displayGoals = isPreviewMode
-    ? localPreview?.input.goals ?? chatPreview?.reviewedGoals ?? (chatPreview ? goalsFromPlan(chatPreview, active?.goals ?? []) : [])
+    ? sharedPreview?.result.goals ?? localPreview?.input.goals ?? chatPreview?.reviewedGoals ?? (chatPreview ? goalsFromPlan(chatPreview, active?.goals ?? []) : [])
     : active?.goals ?? [];
-  const effectiveReviewedId = localPreview ? undefined : chatPreview?.previewId;
+  const effectiveReviewedId = localPreview || sharedPreview ? undefined : chatPreview?.previewId;
   const activePlanId = active?.planId ?? null;
-  const staleLocalPreview = Boolean(localPreview && localPreview.input.expectedActivePlanId !== activePlanId);
-  const previewTitle = localPreview?.origin === "saved" ? "Bản thử chỉnh kế hoạch đã lưu"
+  const staleLocalPreview = Boolean(
+    (localPreview && localPreview.input.expectedActivePlanId !== activePlanId)
+    || (sharedPreview && sharedPreview.request.expectedActivePlanId !== activePlanId),
+  );
+  const previewTitle = sharedPreview ? "Kế hoạch chung · chưa lưu" : localPreview?.origin === "saved" ? "Bản thử chỉnh kế hoạch đã lưu"
     : localPreview?.origin === "sample" ? "Kế hoạch mẫu · chưa lưu" : "Bản xem thử từ chat";
 
   function savedPlanEdit(): PlanEdit | undefined {
@@ -312,6 +338,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   function displayedEdit(): PlanEdit | undefined {
     if (!isPreviewMode) return savedPlanEdit();
+    if (sharedPreview) return;
     if (localPreview) return localPreview;
     if (!chatPreview?.reviewedGoals) return;
     return {
@@ -324,6 +351,38 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         expectedActivePlanId: chatPreview.reviewedActivePlanId ?? null,
       },
     };
+  }
+
+  const combineOptions: CombineOption[] = (storedCombineSources.data ?? []).map(({ previewId, title }) => ({
+    id: `task-${previewId}`, label: title, source: { kind: "task", previewId },
+  }));
+  for (const preview of Object.values(structuredPreviews)) {
+    if (preview.input.expectedActivePlanId !== activePlanId) continue;
+    combineOptions.push({
+      id: preview.origin,
+      label: `${previewLabels[preview.origin]} · ${preview.input.goals.map((goal) => goal.title).join(", ")}`,
+      source: {
+        kind: "draft", goals: preview.input.goals, plannedMonthlyVnd: preview.plan.plannedMonthlyVnd,
+        riskLevel: preview.input.riskLevel, skipEmergencyFund: preview.input.skipEmergencyFund,
+      },
+    });
+  }
+  const selectedCombineOptions = combineOptions.filter(({ id }) => combineSelection?.ids.includes(id));
+  async function previewCombinedPlan() {
+    if (!combineSelection) return;
+    if (selectedCombineOptions.length !== (combineSelection.includeActive ? 1 : 2)) return;
+    const request: CombinePlanInput = {
+      includeActivePlan: combineSelection.includeActive,
+      expectedActivePlanId: activePlanId,
+      sources: selectedCombineOptions.map(({ source }) => source),
+    };
+    const result = await combineAction.submit(request);
+    if (result?.plan.status === "PREVIEW") {
+      setCombinedPreview({ request, result });
+      setCombineSelection(undefined);
+      setPreviewSource("combined");
+      selectTab("preview");
+    }
   }
 
   const emergencyAllocation = isPreviewMode ? localPreview?.emergencyAllocation : undefined;
@@ -405,7 +464,10 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   async function savePreview() {
     if (staleLocalPreview) return;
     let saved;
-    if (effectiveReviewedId) {
+    if (sharedPreview) {
+      const result = await combineAction.submit({ ...sharedPreview.request, reviewToken: sharedPreview.result.reviewToken });
+      saved = result?.plan;
+    } else if (effectiveReviewedId) {
       saved = await sendChat.submit("Lưu kế hoạch này", {
         save: true,
         reviewedPreviewId: effectiveReviewedId,
@@ -414,11 +476,13 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       saved = await solveAction.submit(localPreview.input, false);
     }
     if (saved?.status === "READY") {
+      setCombinedPreview(undefined);
       if (localPreview) {
         setStructuredPreviews((current) => ({ ...current, [localPreview.origin]: undefined }));
       }
       state.reload();
       chat.reload();
+      storedCombineSources.reload();
       setChatResult(saved);
       selectTab("saved");
     }
@@ -429,7 +493,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const selectedPoint =
     displayPlan?.projectionSeries.find((pt) => pt.month === selectedMonth) ?? lastPoint;
   const hasCashflow = !!cash.data && !cash.error;
-  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending;
+  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
   const echo = localTurn && !chat.data?.messages.slice(localTurn.start).some((message) => message.role === "USER" && message.content === localTurn.text) ? localTurn : undefined;
   const adjustableGoal = displayGoals.find((goal) => goal.goalType !== "EMERGENCY");
@@ -456,11 +520,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <BottomBar>
           <Button
             disabled={busy || state.loading ||
-              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview) : displayPlan.plannedMonthlyVnd === 0)}
+              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0)}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
-              ? localPreview?.origin === "saved" ? "Lưu thay đổi vào kế hoạch"
+              ? sharedPreview ? "Lưu kế hoạch chung" : localPreview?.origin === "saved" ? "Lưu thay đổi vào kế hoạch"
                 : localPreview?.origin === "sample" ? "Dùng bản mẫu làm kế hoạch" : "Lưu bản xem thử"
               : "Mô phỏng góp kỳ đầu"}
           </Button>
@@ -685,7 +749,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
               tabIndex={0}
               className={tab !== "chat" ? "piggy-panel-enter min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain focus-visible:-outline-offset-2" : "hidden"}
             >
-              <ErrorNotice error={sendChat.error ?? solveAction.error ?? allocateEfAction.error} />
+              <ErrorNotice error={sendChat.error ?? solveAction.error ?? allocateEfAction.error ?? combineAction.error} />
               {tab === "saved" && active && (
                 <Button variant="secondary" disabled={solveAction.pending || sendChat.pending}
                   onClick={() => {
@@ -700,6 +764,22 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   {structuredPreviews.sample ? "Sửa kế hoạch mẫu" : "Mở kế hoạch mẫu"}
                 </Button>
               )}
+              {((active && combineOptions.length > 0) || (isPreviewMode && combineOptions.length >= 2)) && (
+                <div className="space-y-2">
+                  {active && combineOptions.length > 0 && (
+                    <Button variant="secondary" disabled={busy || state.loading || storedCombineSources.loading}
+                      onClick={() => setCombineSelection({ includeActive: true, ids: [] })}>
+                      Thêm mục tiêu vào kế hoạch đang dùng
+                    </Button>
+                  )}
+                  {isPreviewMode && combineOptions.length >= 2 && (
+                    <Button variant="secondary" disabled={busy || state.loading || storedCombineSources.loading}
+                      onClick={() => setCombineSelection({ includeActive: false, ids: [] })}>
+                      Gộp hai bản thử
+                    </Button>
+                  )}
+                </div>
+              )}
               {isPreviewMode && previewSources.length > 1 && (
                 <PillTabs label="Chọn bản xem thử" value={visibleSource} onChange={(source) => {
                   setPreviewSource(source);
@@ -712,6 +792,26 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
               )}
               {isPreviewMode && localPreview?.origin === "sample" && active && (
                 <Notice tone="info">Lưu bản mẫu sẽ thay thế kế hoạch v{active.version} đang dùng.</Notice>
+              )}
+              {isPreviewMode && sharedPreview && (
+                <Card className="space-y-2">
+                  <h2 className="font-semibold">Ngân sách chung mỗi tháng</h2>
+                  <Values rows={[
+                    ["Dự định góp từ từng nguồn", sharedPreview.result.sourceMonthlyVnd.map(vnd).join(" + ")],
+                    ["Tổng dự định góp ban đầu", vnd(sharedPreview.result.requestedMonthlyVnd)],
+                    ["Khoản dư an toàn", vnd(sharedPreview.result.plan.safeSurplusVnd)],
+                    ["Tổng góp sau khi tính chung", vnd(sharedPreview.result.plan.plannedMonthlyVnd)],
+                  ]} />
+                  {sharedPreview.result.budgetShortfallVnd > 0 && (
+                    <Notice tone="warn">
+                      Thiếu <strong>{vnd(sharedPreview.result.budgetShortfallVnd)}/tháng</strong> so với tổng dự định góp ban đầu.
+                      Xem phần phân bổ bên dưới trước khi lưu.
+                    </Notice>
+                  )}
+                  {active && !sharedPreview.request.includeActivePlan && (
+                    <Notice tone="info">Lưu kế hoạch chung sẽ thay thế kế hoạch v{active.version} đang dùng.</Notice>
+                  )}
+                </Card>
               )}
               {!displayPlan ? (
                 <Card className="flex flex-col items-center gap-3 py-6 text-center">
@@ -901,7 +1001,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                     <span className="text-xs font-bold text-visor-700">Phương án {idx + 1}</span>
                                     <h4 className="text-sm font-semibold">{item.title}</h4>
                                   </div>
-                                  {option && (option.type === "CUT_LEAKS" ? isPreviewMode && !localPreview : edit) && (
+                                  {option && (option.type === "CUT_LEAKS" ? isPreviewMode && !localPreview && !sharedPreview : edit) && (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -1030,7 +1130,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     </PlannerDetails>
                   )}
                   <PlannerTraceDetails trace={displayPlan.trace} />
-                  {isPreviewMode && !localPreview && displayGoals.length > 0 && (
+                  {isPreviewMode && !localPreview && !sharedPreview && displayGoals.length > 0 && (
                     <PlannerDetails title="Thử điều chỉnh">
                       <p className="text-xs text-muted">Chọn một gợi ý rồi sửa nội dung trong chat trước khi gửi.</p>
                       <div className="flex flex-wrap gap-2">
@@ -1047,6 +1147,42 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
             </section>
           </div>
         </>
+      )}
+
+      {combineSelection && (
+        <Sheet open onClose={() => setCombineSelection(undefined)}
+          label={combineSelection.includeActive ? "Thêm mục tiêu vào kế hoạch đang dùng" : "Gộp hai bản thử"}>
+          <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void previewCombinedPlan(); }}>
+            <h2 className="font-semibold">{combineSelection.includeActive ? "Thêm mục tiêu vào kế hoạch đang dùng" : "Gộp hai bản thử"}</h2>
+            <p className="text-sm text-muted">
+              {combineSelection.includeActive
+                ? "Chọn một bản thử. Piggy sẽ giữ mục tiêu đang dùng và tính chung với mục tiêu mới."
+                : "Chọn hai bản thử để tính các mục tiêu trên cùng khoản dư mỗi tháng."}
+            </p>
+            <fieldset disabled={combineAction.pending} className="space-y-2">
+              <legend className="sr-only">Chọn bản thử</legend>
+              {combineOptions.map(({ id, label }) => (
+                <label key={id} className="flex min-h-11 items-center gap-2 rounded-field border border-line p-2 text-sm">
+                  <input type={combineSelection.includeActive ? "radio" : "checkbox"} name="combine-source"
+                    checked={combineSelection.ids.includes(id)}
+                    disabled={!combineSelection.includeActive && combineSelection.ids.length >= 2 && !combineSelection.ids.includes(id)}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setCombineSelection((selection) => selection && {
+                        ...selection,
+                        ids: selection.includeActive ? [id] : checked ? [...selection.ids, id] : selection.ids.filter((item) => item !== id),
+                      });
+                    }} />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <ErrorNotice error={combineAction.error} />
+            <Button type="submit" disabled={combineAction.pending || selectedCombineOptions.length !== (combineSelection.includeActive ? 1 : 2)}>
+              {combineAction.pending ? "Đang tính…" : "Tính trên ngân sách chung"}
+            </Button>
+          </form>
+        </Sheet>
       )}
 
       {editor && (

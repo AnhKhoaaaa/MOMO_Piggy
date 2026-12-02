@@ -190,6 +190,26 @@ export interface SolveInput extends PlanOptions {
   expectedActivePlanId: string | null;
 }
 
+export type CombineSource =
+  | { kind: "draft"; goals: Goal[]; plannedMonthlyVnd: number; riskLevel: number; skipEmergencyFund: boolean }
+  | { kind: "task"; previewId: string };
+
+export interface CombinePlanInput {
+  includeActivePlan: boolean;
+  expectedActivePlanId: string | null;
+  sources: CombineSource[];
+  reviewToken?: string;
+}
+
+export interface CombinedPlan {
+  goals: Goal[];
+  sourceMonthlyVnd: number[];
+  requestedMonthlyVnd: number;
+  budgetShortfallVnd: number;
+  reviewToken: string;
+  plan: Extract<PlanningResult, { status: "PREVIEW" | "READY" }>;
+}
+
 export interface AllocateEfSurplusInput extends PlanOptions {
   goals: Goal[];
   targetGoalId: string;
@@ -590,6 +610,9 @@ export function plannerApi(sessionId: string) {
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
+    combineSources: () => request<{ previewId: string; title: string }[]>("GET", base + "/plan/combine-sources"),
+    combine: (input: CombinePlanInput) =>
+      request<CombinedPlan>("POST", base + "/plan/combine", { body: input }),
     allocateEfSurplus: (input: AllocateEfSurplusInput) =>
       request<AllocateEfSurplusResult>("POST", base + "/plan/allocate-ef-surplus", { body: input }),
     suitability: () => request<Suitability | null>("GET", base + "/suitability"),

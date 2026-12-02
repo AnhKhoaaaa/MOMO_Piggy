@@ -53,7 +53,7 @@ _ADD_GOAL = re.compile(r"\b(?:thêm|bổ sung)\s+(?:(?:một|1|hai|2)\s+)?(?:m�
 _REVIEW_COUNT = re.compile(r"\b(\d+|hai|ba)\s+(?:kế hoạch|mục tiêu)\b", re.IGNORECASE)
 
 
-def _latest_chat_review(memory: AgentMemoryContext, *, latest_only: bool) -> ReviewedChatPlan | None:
+def latest_chat_review(memory: AgentMemoryContext, *, latest_only: bool) -> ReviewedChatPlan | None:
     for message in reversed(memory.recent_messages):
         if message.role != "ASSISTANT":
             continue
@@ -438,7 +438,7 @@ class AgentOrchestrator:
             CURRENT_TURN.set(task_turn)
             if not task_turn.registry.tasks:
                 # Adopt a still-visible pre-trial preview without changing its identity.
-                previous_review = _latest_chat_review(memory, latest_only=True)
+                previous_review = latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
         if task_turn and self.multi_task_graph and not saving_review and not exact_confirmation and task_turn.registry.tasks:
@@ -492,7 +492,7 @@ class AgentOrchestrator:
                 memory = memory.model_copy(update={"pending_clarification": None})
                 request = request.model_copy(update={"clarification_id": None})
         if saving_review:
-            latest = _latest_chat_review(memory, latest_only=True)
+            latest = latest_chat_review(memory, latest_only=True)
             task_review = task_turn.task.review if task_turn and task_turn.task else None
             reviewed = latest
             if task_turn:
@@ -876,7 +876,7 @@ class AgentOrchestrator:
                 else _solver_goals(extracted.model_copy(update={"intent": "CREATE_PLAN"}), None)
             )
             if adding_goals:
-                draft = _latest_chat_review(memory, latest_only=False)
+                draft = latest_chat_review(memory, latest_only=False)
                 previous_goals = selected_task.goals if selected_task and selected_task.goals else draft.goals if draft and draft.active_plan_id == active_id else active.active_goals if active else []
                 goals = [*previous_goals, *goals]
         except (ValidationError, GoalReferenceError):

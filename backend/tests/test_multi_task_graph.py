@@ -508,3 +508,75 @@ def test_preview_of_saved_plan_edit_does_not_overwrite_unrelated_task(api_client
     assert by_number(bank(db_engine), 2) == before
     goals = api_client.get(base + "/state").json()["active_plan"]["goals"]
     assert [(goal["title"], goal["target_amount_vnd"]) for goal in goals] == [("Mua xe", 50_000_000)]
+
+
+@pytest.mark.parametrize("include_active", [False, True])
+def test_two_seven_million_sources_share_one_cashflow_cap(api_client, db_engine, multi_agent, include_active):
+    base = "/api/v1/planner/sessions/multi"
+    cashflow = {
+        "income_stable_vnd": 26_300_000,
+        "expense_fixed_vnd": 9_000_000,
+        "expense_var_avg_vnd": 7_000_000,
+    }
+    api_client.post(base + "/cashflow/analyze", json={"manual_cashflow": cashflow}).raise_for_status()
+    multi_agent.update(goals=[{**CAR, "target_amount_vnd": 120_000_000}])
+    car = send(api_client, base, "Mua xe", monthly_budget_override_vnd=7_000_000).json()
+    assert car["status"] == "PREVIEW" and car["planned_monthly_vnd"] == 7_000_000, car
+
+    active_id = None
+    if include_active:
+        saved = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=car["preview_id"])
+        assert saved.json()["status"] == "READY", saved.text
+        active_id = saved.json()["plan_id"]
+    multi_agent.update(route="new", goals=[{**LAPTOP, "target_amount_vnd": 60_000_000}])
+    laptop = send(api_client, base, "Lập riêng bản laptop", monthly_budget_override_vnd=7_000_000).json()
+    assert laptop["status"] == "PREVIEW" and laptop["planned_monthly_vnd"] == 7_000_000, laptop
+    preview_ids = [laptop["preview_id"]] if include_active else [car["preview_id"], laptop["preview_id"]]
+    catalog = api_client.get(base + "/plan/combine-sources").json()
+    assert {entry["preview_id"] for entry in catalog} == set(preview_ids)
+
+    request = {
+        "include_active_plan": include_active,
+        "expected_active_plan_id": active_id,
+        "sources": [{"kind": "task", "preview_id": preview_id} for preview_id in preview_ids],
+    }
+    initial_state = api_client.get(base + "/state").json()
+    initial_tasks = bank(db_engine)
+    response = api_client.post(base + "/plan/combine", json=request)
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["source_monthly_vnd"] == [7_000_000, 7_000_000]
+    assert preview["requested_monthly_vnd"] == 14_000_000
+    assert preview["budget_shortfall_vnd"] == 3_700_000
+    assert preview["plan"]["status"] == "PREVIEW"
+    assert preview["plan"]["budget_vnd"] == 10_300_000
+    assert preview["plan"]["planned_monthly_vnd"] <= 10_300_000
+    assert api_client.get(base + "/state").json() == initial_state
+    assert bank(db_engine) == initial_tasks
+
+    confirm = {**request, "review_token": preview["review_token"]}
+    saved = api_client.post(base + "/plan/combine", json=confirm)
+    assert saved.status_code == 200 and saved.json()["plan"]["status"] == "READY", saved.text
+    state = api_client.get(base + "/state").json()
+    assert {goal["goal_id"] for goal in state["active_plan"]["goals"]} == {goal["goal_id"] for goal in preview["goals"]}
+    assert state["active_plan"]["simulation"]["planned_monthly_vnd"] <= 10_300_000
+    assert state["wallet_balance_vnd"] == initial_state["wallet_balance_vnd"]
+    assert bank(db_engine) == initial_tasks
+    assert api_client.post(base + "/plan/combine", json=confirm).status_code == 409
+
+
+def test_combined_drafts_require_a_fresh_review_when_cashflow_changes(api_client):
+    base = setup(api_client, "combined-drafts")
+    car = {"kind": "draft", "goals": [{"goal_id": "car", **CAR}], "planned_monthly_vnd": 7_000_000, "risk_level": 2}
+    laptop = {"kind": "draft", "goals": [{"goal_id": "laptop", **LAPTOP}], "planned_monthly_vnd": 7_000_000, "risk_level": 3}
+    request = {"include_active_plan": False, "expected_active_plan_id": None, "sources": [car, laptop]}
+    assert api_client.post(base + "/plan/combine", json={**request, "sources": [car, car]}).status_code == 422
+    preview = api_client.post(base + "/plan/combine", json=request)
+    assert preview.status_code == 200, preview.text
+    api_client.post(base + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 24_000_000, "expense_fixed_vnd": 9_000_000, "expense_var_avg_vnd": 7_000_000,
+    }}).raise_for_status()
+
+    saved = api_client.post(base + "/plan/combine", json={**request, "review_token": preview.json()["review_token"]})
+    assert saved.status_code == 409, saved.text
+    assert api_client.get(base + "/state").json()["active_plan"] is None
