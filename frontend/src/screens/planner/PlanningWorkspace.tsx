@@ -194,7 +194,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const tabsId = useId();
 
   const [tabOverride, setTabOverride] = useState<WorkspaceTab>();
-  const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab);
+  const tab = tabOverride ?? (view === "plan" ? "saved" : view === "chat" ? "chat" : initialTab);
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
   const [localTurn, setLocalTurn] = useState<{
@@ -647,7 +647,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 {!chat.loading && !chat.error && !chat.data?.messages.length && !echo && (
                   <AiBubble>
                     <div className="space-y-2 text-sm">
-                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản sắp chi gấp?</p>
+                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản bạn đang cân nhắc chi?</p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
@@ -667,7 +667,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           disabled={busy || !state.data}
                           onClick={() => void submitMessage("Mai cần 3 triệu sửa laptop, giữ tiền học.", { clarify: false })}
                         >
-                          Thử chi gấp 3tr sửa laptop
+                          Thử cân đối khoản sửa laptop 3 triệu
                         </Button>
                       </div>
                     </div>
@@ -701,7 +701,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           sessionId={sessionId}
                           showExpenseCard={showCard}
                           onExpenseConfirmed={() => {
-                            void Promise.all([state.reload(), cash.reload()]);
+                            void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                           }}
                         />
                       </AiBubble>
@@ -718,7 +718,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         sessionId={sessionId}
                         showExpenseCard={Boolean(echo.response.status === "PRODUCT_QA" && echo.response.expenseCase)}
                         onExpenseConfirmed={() => {
-                          void Promise.all([state.reload(), cash.reload()]);
+                          void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                         }}
                       />
                     </AiBubble>

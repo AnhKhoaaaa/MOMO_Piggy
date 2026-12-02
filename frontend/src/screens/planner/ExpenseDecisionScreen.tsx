@@ -8,6 +8,7 @@ import { Card, Checkbox, Notice, Tag } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
 import {
   expenseApi,
+  hasDifferentExpenseSources,
   type BudgetScenario,
   type ExpenseAlternative,
   type ExpenseContextView,
@@ -17,6 +18,7 @@ import {
 import { vnd } from "@/core/format";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { inputClass, MissingCashflow, PlannerDetails, PlannerScreen, type SessionProps } from "./shared";
+import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
 
 const SAMPLE_STORIES = [
   "Mai cần 3 triệu sửa laptop, giữ tiền học phí.",
@@ -305,13 +307,13 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   if (missingCashflow) {
     return (
       <PlannerScreen title="Trước khi chi" back="/app/plan">
-        <MissingCashflow title="Bạn cần cấu hình nguồn thu chi trước khi kiểm tra nguồn tiền cho khoản chi gấp." />
+        <MissingCashflow title="Bạn cần cấu hình nguồn thu chi trước khi kiểm tra nguồn tiền cho khoản cần chi." />
       </PlannerScreen>
     );
   }
 
   return (
-    <PlannerScreen title="Trước khi chi" subtitle="Chọn nguồn tiền & xem tác động" back="/app/plan">
+    <PlannerScreen title="Có khoản cần chi" subtitle="Chọn nguồn trả, hoãn chi hoặc tính lại kế hoạch" back="/app/plan">
       {walletNow !== undefined && reserveNow !== undefined && !view?.receipt && (
         <Card className="space-y-2 border border-line">
           <div className="flex items-center justify-between gap-2">
@@ -604,21 +606,21 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                 </Notice>
               )}
 
-              {r.alternatives && (
+              {r.alternatives && hasDifferentExpenseSources(r.alternatives) && (
                 <section className="space-y-2">
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    So sánh 2 lựa chọn nguồn tiền
+                    Các nguồn trả khác nhau
                   </h2>
                   <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
                     <AlternativeCard
-                      title="Giữ nguyên quỹ"
+                      title="Dùng ví, giữ quỹ dự phòng"
                       option={r.alternatives.keepReserve}
                       active={!terms.allowReserve}
                       disabled={busy}
                       onSelect={() => void applyReserveChoice(false)}
                     />
                     <AlternativeCard
-                      title="Dùng quỹ lần này"
+                      title="Dùng thêm quỹ nếu thiếu"
                       option={r.alternatives.useReserve}
                       active={terms.allowReserve}
                       disabled={busy}
@@ -708,6 +710,13 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
             </section>
           )}
 
+          {!view?.receipt && view && !view.terms.deferred && <>
+            {r.planPreview && <ExpensePlanPreviewCard preview={r.planPreview} />}
+            {r.planId && <Button variant="secondary" disabled={busy || r.funding.status !== "FEASIBLE"}
+              onClick={() => void run(async () => accept(await api.planPreview(view)))}>Tính lại kế hoạch theo phương án này</Button>}
+            <Button variant="secondary" disabled={busy}
+              onClick={() => void run(async () => accept(await api.preview({ ...view.terms, deferred: true, planAdjustmentRequested: false }, view)))}>Hoãn khoản chi, giữ kế hoạch</Button>
+          </>}
           {!view?.receipt && view && r.funding.status === "FEASIBLE" && (
             r.today === terms.dueDate ? (
               <Button disabled={busy} onClick={() => void run(async () => accept(await api.confirm(view)))}>

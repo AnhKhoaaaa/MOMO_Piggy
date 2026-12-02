@@ -13,6 +13,7 @@ from app.schemas.planner import CashflowAnalyzeResponse, PlannerStateResponse, P
 from app.services.cashflow_service import CashflowService, _period_budget
 from app.services.policy_loader import load_policy
 from app.services.expense_decision import DueBill, ExpenseTerms, ExpenseFunding, expense_funding
+from app.services.expense_plan_preview import ExpensePlanPreview, build_expense_plan_preview
 from app.services.expense_recovery import Commitment, RecoveryComparison, compare_budgets
 from app.services.execution_service import ExecutionService, FUND_GROUP_IDS
 from app.services.grounding_validator import format_vnd
@@ -63,6 +64,8 @@ class ExpenseContextView(PlannerModel):
 
 
 class ExpenseReview(PlannerModel):
+    plan_preview: ExpensePlanPreview | None = None
+    long_term_monthly_vnd: Vnd = 0
     schedule_needs_confirmation: bool = False
     used_transaction_history: bool = True
     today: date
@@ -277,14 +280,8 @@ def _grounded_expense_summary(
         if alternatives:
             keep, use = alternatives.keep_reserve, alternatives.use_reserve
             plan_impact_text = (
-                f" (kế hoạch mục tiêu kỳ này hụt {format_vnd(keep.plan_gap_vnd)}, "
-                f"ước tính chậm ~{keep.goal_delay_periods} kỳ góp)"
-                if keep.plan_gap_vnd > 0 and keep.goal_delay_periods
-                else (
-                    f" (kế hoạch mục tiêu kỳ này hụt {format_vnd(keep.plan_gap_vnd)})"
-                    if keep.plan_gap_vnd > 0
-                    else ""
-                )
+                f" (mức góp mục tiêu kỳ này hụt {format_vnd(keep.plan_gap_vnd)}; chọn tính lại kế hoạch để xem tác động)"
+                if keep.plan_gap_vnd > 0 else ""
             )
             if keep.missing_vnd == 0:
                 parts.append(
@@ -468,7 +465,16 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
         item.settled is not True and (item.due_date is None or item.settled is None
             or (item.kind == "PAYDAY" and item.due_date < today))
         for item in (schedule.items if schedule else [])))
+    plan_preview = None
+    if terms.deferred:
+        funding.status = "NEEDS_INPUT"
+        funding.questions = ["Khoản chi đã được hoãn; chưa trừ tiền hoặc thay đổi kế hoạch."]
+        summary = funding.questions[0]
+    elif terms.plan_adjustment_requested and funding.status == 'FEASIBLE':
+        plan_preview = build_expense_plan_preview(db, sid, state, cash, terms, funding, capacity)
     return ExpenseReview(
+        plan_preview=plan_preview,
+        long_term_monthly_vnd=plan.simulation.planned_monthly_vnd if plan else 0,
         schedule_needs_confirmation=needs_schedule,
         used_transaction_history=get_planning_config(db, sid).get("manual") is None,
         today=today,
@@ -503,6 +509,8 @@ def save_review(db: Session, sid: str, terms: ExpenseTerms, case_id: str | None 
     review = review_expense(db,sid,terms)
     case.revision += 1
     case.terms, case.review = terms.model_dump(mode="json"), review.model_dump(mode="json")
+    if terms.deferred and get_planning_config(db, sid).get('active_expense_case_id') == case.id:
+        update_planning_config(db, sid, active_expense_case_id=None)
     db.add(case)
     db.flush()
     return expense_view(case)
@@ -518,6 +526,8 @@ def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> Expen
     if case.receipt:
         return expense_view(case)
     terms = ExpenseTerms.model_validate(case.terms)
+    if terms.deferred:
+        raise PlanVersionConflictError("Khoản chi đã hoãn. Hãy lập lại bản xem thử trước khi xác nhận.")
     fresh = review_expense(db, sid, terms)
     if (fresh.today != terms.due_date or fresh.funding.status != "FEASIBLE"
             or fresh.model_dump(mode="json") != ExpenseReview.model_validate(case.review).model_dump(mode="json")):
@@ -552,5 +562,7 @@ def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> Expen
     if get_planning_config(db, sid).get("active_expense_case_id") == case.id:
         cfg_updates["active_expense_case_id"] = None
     update_planning_config(db, sid, **cfg_updates)
+    if terms.plan_adjustment_requested and fresh.plan_preview:
+        ExecutionService(db).propose_installment(sid, protected_goal_id=fresh.plan_preview.protected_goal_id)
     db.flush()
     return expense_view(case)
