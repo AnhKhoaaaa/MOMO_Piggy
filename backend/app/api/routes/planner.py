@@ -1,7 +1,7 @@
 import json
 from collections.abc import Callable
 from hashlib import sha256
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Header, APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -56,7 +56,7 @@ from app.services.auth_policy_service import (
     evaluate_auth_policy,
 )
 from app.services.cashflow_categorizer import categorize_transactions
-from app.services.cashflow_service import CashflowService
+from app.services.cashflow_service import require_reviewed_cashflow, CashflowService
 from app.services.emergency_fund_service import (
     EmergencyFundAssessRequest,
     EmergencyFundAssessResponse,
@@ -76,7 +76,7 @@ from app.services.ledger_service import lock_session, require_vnd
 from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.persona_seed import PERSONAS
-from app.services.planner_contracts import PlanVersionConflictError
+from app.services.planner_contracts import CashflowNotConfiguredError, PlanVersionConflictError
 from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.preview_task_graph import PreviewTaskTurn, ReviewedChatPlan
@@ -254,6 +254,12 @@ async def generate_plan(
         {'request': payload.model_dump(mode='json'), 'apply_changes': apply_changes})
     if command and (previous := command.replay(db)):
         return TypeAdapter(PlanGenerateResponse).validate_python(previous)
+    try:
+        current = CashflowService(db).analyze(session_id, persist=False)
+    except CashflowNotConfiguredError:
+        pass
+    else:
+        require_reviewed_cashflow(current)
     command_token = CURRENT_COMMAND.set(command)
     try:
         result = await agent.generate(session_id, payload, apply_changes=apply_changes)
@@ -344,9 +350,10 @@ def simulate_event(
 )
 def create_execution_draft(
     session_id: str, plan_id: str, db: DatabaseSession, proposal_id: str | None = None,
+    surplus_mode: Literal["reserve", "accelerate"] = "reserve",
 ) -> ExecutionDraft:
     """Prepare the first installment for explicit confirmation."""
-    result = ExecutionService(db).create_draft(session_id, plan_id, proposal_id=proposal_id)
+    result = ExecutionService(db).create_draft(session_id, plan_id, proposal_id=proposal_id, surplus_mode=surplus_mode)
     db.commit()
     return result
 
@@ -442,6 +449,7 @@ def _finalize_structured_plan(
     verify_review: Callable[[SimulationResult], None] | None = None,
 ) -> PlanPreviewResponse | ReadyPlanResponse:
     """Solve portfolio allocation in pure Python and optionally persist active plan."""
+    require_reviewed_cashflow(cashflow)
     capped_risk = min(risk_level, get_session_suitability_cap(db, session_id))
     from app.services.financial_context import financial_context
     solver_goals = financial_context(db, session_id).solver_inputs(goals)
@@ -630,6 +638,7 @@ def allocate_ef_surplus(
 ) -> AllocateEfSurplusResponse:
     """Apply excess Emergency Fund capital directly to a chosen goal without calling LLM."""
     cashflow = CashflowService(db).analyze(session_id)
+    require_reviewed_cashflow(cashflow)
     total_ef_surplus = max(0, cashflow.emergency_fund.current_vnd - cashflow.emergency_fund.target_vnd)
     available_ef_surplus = max(0, total_ef_surplus - payload.already_allocated_ef_vnd)
     target_goal = next((g for g in payload.goals if g.goal_id == payload.target_goal_id), None)
@@ -709,6 +718,7 @@ def generate_three_phase_roadmap(
 ) -> RoadmapResponse:
     """Build BR-07 & BR-11 3-phase waterfall roadmap (EF fill -> growth -> glide path)."""
     cashflow = CashflowService(db).analyze(session_id)
+    require_reviewed_cashflow(cashflow)
     suitability_cap = get_session_suitability_cap(db, session_id)
     return build_roadmap(cashflow, payload, suitability_cap=suitability_cap)
 
@@ -730,5 +740,6 @@ def optimize_session_plan(
 ) -> OptimizePlanResponse:
     """Run verifiable LP yield optimizer & 6-metric benchmark against static policy."""
     cashflow = CashflowService(db).analyze(session_id)
+    require_reviewed_cashflow(cashflow)
     suitability_cap = get_session_suitability_cap(db, session_id)
     return optimize_goal_plan(cashflow, payload, suitability_cap=suitability_cap)

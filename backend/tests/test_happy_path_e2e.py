@@ -1,5 +1,6 @@
 """End-to-end integration tests for the streamlined Piggy Happy Path (Phase 3)."""
 
+from reviewed_history import reviewed_history
 from collections import defaultdict
 from unittest.mock import AsyncMock, Mock
 
@@ -167,7 +168,7 @@ def test_full_happy_path_multiperiod_oneoff_shock_and_two_way_tracking(api_clien
 
 def test_apply_shock_v2_updates_non_protected_goal_only(api_client):
     root = "/api/v1/planner/sessions/shock-v2"
-    api_client.post(root + "/cashflow/analyze", json={
+    reviewed_history(api_client, root + "/cashflow/analyze", json={
         "consent_granted": True, "persona_id": "tuan_kiet",
     }).raise_for_status()
     api_client.post(root + "/plan/solve", json={"goals": [
@@ -194,7 +195,7 @@ def test_apply_shock_v2_updates_non_protected_goal_only(api_client):
 
 def test_spending_after_contribution_is_reported_and_replan_starts_next_period(api_client):
     root = "/api/v1/planner/sessions/post-contribution"
-    api_client.post(root + "/cashflow/analyze", json={"consent_granted": True, "persona_id": "tuan_kiet"}).raise_for_status()
+    reviewed_history(api_client, root + "/cashflow/analyze", json={"consent_granted": True, "persona_id": "tuan_kiet"}).raise_for_status()
     goal = {"goal_id": "trip", "title": "Đi Nhật", "target_amount_vnd": 24_000_000, "horizon_months": 12}
     plan = api_client.post(root + "/plan/solve", json={"goals": [goal], "risk_level": 2}).raise_for_status().json()
     path = f"{root}/plan/{plan['plan_id']}"

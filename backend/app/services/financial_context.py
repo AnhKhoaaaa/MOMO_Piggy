@@ -8,7 +8,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import FinancialPlan, ExecutionDraftRecord, ExpenseCase, AuditEvent
+from app.models import FinancialPlan, ExecutionDraftRecord, ExpenseCase, AuditEvent, Transaction
 from app.schemas.planner import PlannerModel, SolverGoal, Vnd
 from app.services.goal_input_evidence import installment_deadline, months_until
 from app.services.sandbox_adapter import PLANNING_TZ, get_planning_config, planning_date, month_start
@@ -85,6 +85,8 @@ def financial_context(db: Session, sid: str) -> FinancialContext:
         amounts = plan.goal_contributions_json or service._recover_goal_contributions(plan, simulation) or {}
         if snapshot := draft.payload_json.get('installment_snapshot'):
             amounts = {c['goal_id']: c['proposed_vnd'] for c in snapshot['proposal']['changes']}
+        if draft.payload_json.get("extra_allocations"):
+            amounts = {gid: sum(buckets.values()) for gid, buckets in draft.payload_json["goal_bucket_contributions"].items()}
         for gid, amount in amounts.items():
             posted[gid] = posted.get(gid, 0) + amount
     expenses = []
@@ -102,6 +104,19 @@ def financial_context(db: Session, sid: str) -> FinancialContext:
         cash = CashflowService(db).analyze(sid, persist=False)
     except CashflowNotConfiguredError:
         cash = None
+    if cash:
+        # Both the expense screen and sandbox transactions feed the budget. A
+        # confirmed expense also appears in cashflow; match its transaction id.
+        seen = {entry.receipt_id for entry in expenses}
+        items = {i.tx_id: i for i in cash.one_off_items if i.one_off and i.tx_id not in seen
+                 and i.date.replace(day=1) == effective.replace(day=1)}
+        if items:
+            for transaction in db.scalars(select(Transaction).where(Transaction.demo_session_id == sid,
+                    Transaction.id.in_(items), Transaction.cashflow_source.in_(["SANDBOX", f"SANDBOX_PERIOD_{config.get('simulated_period', 1)}"]))):
+                item = items[transaction.id]
+                expenses.append(RecordedExpense(case_id=item.tx_id, receipt_id=item.tx_id,
+                    confirmed_at=transaction.created_at.isoformat(), paid_vnd=item.amount_vnd, due_date=item.date))
+        expenses.sort(key=lambda x: (x.confirmed_at, x.case_id))
     return FinancialContext(regular_surplus_vnd=cash.safe_surplus_vnd if cash else None,
         period_budget_vnd=cash.period_budget_vnd if cash else None,
         period_spending_vnd=(cash.one_off_expense_vnd + cash.manual_period_spending_vnd) if cash else 0,

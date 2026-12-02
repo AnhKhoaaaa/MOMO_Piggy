@@ -52,7 +52,7 @@ không tự ghép mọi đề xuất chưa xác nhận vào nhau.
 edit: sửa/đọc/tính lại kế hoạch thật, HOẶC tiếp tục/sửa/tính lại bản thử independent
 đang có; để bộ điều phối hiện có xử lý. 'Tính lại kế hoạch' khi có bản independent
 đang mở là edit, không clarify chỉ vì nó không phải add_to_active.
-other: hỏi kiến thức, bảng hỏi rủi ro/dự phòng, kiểm tra nguồn tiền cho khoản sắp chi gấp/trước hạn trong kỳ (VD 'mai cần 3 triệu sửa laptop, giữ tiền học', 'giữ nguyên quỹ', 'dùng quỹ lần này'), hoặc ngoài phạm vi; không tạo cam kết mục tiêu mới.
+other: đọc số dự phóng ở một mốc hoặc chia khoản tiền dư kỳ này cho các mục tiêu hiện có để đẩy nhanh. Cả hai được công cụ chỉ đọc xử lý. Cũng dùng khi hỏi kiến thức, bảng hỏi rủi ro/dự phòng, kiểm tra nguồn tiền cho khoản sắp chi gấp/trước hạn trong kỳ (VD 'mai cần 3 triệu sửa laptop, giữ tiền học', 'giữ nguyên quỹ', 'dùng quỹ lần này'), hoặc ngoài phạm vi; không tạo cam kết mục tiêu mới.
 cancel: hủy đề xuất đang chờ, không hủy kế hoạch thật hoặc bảng hỏi khác.
 fixed_existing_contribution=true chỉ khi buộc GIỮ NGUYÊN SỐ THỰC GÓP cũ, không phải
 giữ tên/tiền đích/thời hạn/ưu tiên của mục tiêu cũ. Chưa có Core khóa thực góp.

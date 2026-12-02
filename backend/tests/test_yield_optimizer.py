@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pytest
+from reviewed_history import reviewed_history
 
 from app.schemas.planner import (
     CashflowAnalyzeRequest,
@@ -95,7 +96,7 @@ def test_subminimum_split_merges_into_highest_yield_safe_product() -> None:
 
 
 def test_optimizer_http_endpoint_returns_6_metrics_and_net_projection(api_client) -> None:
-    api_client.post(
+    reviewed_history(api_client,
         "/api/v1/planner/sessions/opt-http/cashflow/analyze",
         json={"persona_id": "tuan_kiet", "consent_granted": True},
     ).raise_for_status()

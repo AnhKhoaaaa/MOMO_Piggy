@@ -373,14 +373,14 @@ class GoalNLPService:
             amounts = _AMOUNT_IN_TEXT.findall(simple_text)
             horizons = re.findall(r"(?:trong|sau)\s+(\d+)\s+tháng", simple_text, re.IGNORECASE)
             complex_input = re.search(
-                r"\b(?:và|nếu|không|chưa|đừng|hoặc)\b|có sẵn|đã có|thu nhập|lương|vốn|mỗi|/tháng|[?]",
+                r"\b(?:và|nếu|không|chưa|đừng|hoặc)\b|có sẵn|đã có|thu nhập|lương|vốn|mỗi|/tháng|[?]|[.!;]\s+\S",
                 simple_text, re.IGNORECASE,
             )
             if (len(amounts) == len(horizons) == 1 and len(re.findall(r"\d+\s+tháng",simple_text)) == 1
                     and not complex_input and not has_unparsed_money_expression(simple_text)
                     and int(amounts[0]) > 0 and int(horizons[0]) > 0):
-                title = re.sub(r"\d+ VND|(?:trong|sau)\s+\d+\s+tháng", "", simple_text, flags=re.IGNORECASE)
-                title = re.sub(r"^(?:(?:tôi|mình|muốn|để dành|tiết kiệm|tích|dự định|sẽ)\s+)+", "", title.strip(), flags=re.IGNORECASE)
+                title = re.sub(r"\d+ VND(?:\s+đồng)?|(?:trong|sau)\s+\d+\s+tháng", "", simple_text, flags=re.IGNORECASE)
+                title = re.sub(r"^(?:(?:tôi|mình|muốn|để dành|tiết kiệm|tích lũy|tích|dự định|sẽ|để)\s+)+", "", title.strip(), flags=re.IGNORECASE)
                 title = " ".join(title.split()).strip(" ,.")
                 if title and re.search(r"mua|du lịch|học|cưới|phòng thân|khẩn cấp|sửa nhà", title, re.IGNORECASE):
                     goal_type = "EMERGENCY" if re.search(r"khẩn cấp|phòng thân", title, re.IGNORECASE) else "GENERAL"

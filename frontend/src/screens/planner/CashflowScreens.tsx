@@ -514,7 +514,9 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
       footer={
         data && !cash.error && (
           <BottomBar>
-            <Button href="/app/plan">Lập kế hoạch</Button>
+            {data.uncategorizedReviewItems.length
+              ? <Button disabled>Phân loại hết giao dịch để tiếp tục</Button>
+              : <Button href="/app/plan">Lập kế hoạch</Button>}
           </BottomBar>
         )
       }

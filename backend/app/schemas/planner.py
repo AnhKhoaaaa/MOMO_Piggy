@@ -452,6 +452,11 @@ class ProjectionPoint(PlannerModel):
 
 
 class GoalProjection(PlannerModel):
+    # Compact inputs for goal-specific queries on this exact reviewed portfolio.
+    initial_vnd: Vnd | None = None
+    monthly_vnd: Vnd = 0
+    annual_rate: Decimal = Decimal(0)
+    drawdown: Decimal = Decimal(0)
     goal_id: Identifier
     title: str
     target_amount_vnd: PositiveVnd
@@ -769,6 +774,12 @@ class DraftTransfer(PlannerModel):
     amount_vnd: PositiveVnd
 
 
+class ExtraContribution(PlannerModel):
+    goal_id: Identifier
+    title: str
+    amount_vnd: PositiveVnd
+
+
 class ExecutionDraft(PlannerModel):
     draft_id: Identifier
     session_id: Identifier
@@ -777,6 +788,8 @@ class ExecutionDraft(PlannerModel):
     transfers: list[DraftTransfer] = Field(min_length=1)
     total_vnd: PositiveVnd
     proposal_id: Identifier | None = None
+    surplus_mode: Literal["reserve", "accelerate"] | None = None
+    extra_allocations: list[ExtraContribution] = Field(default_factory=list)
     requires_user_confirm: Literal[True] = True
 
     @model_validator(mode="after")
@@ -890,7 +903,15 @@ class BucketGoalBreakdown(PlannerModel):
     goal_shares: list[BucketGoalShare] = Field(default_factory=list)
 
 
+class PeriodMovement(PlannerModel):
+    direction: Direction
+    label: str
+    amount_vnd: PositiveVnd
+    transaction_id: Identifier
+
+
 class AdvancePeriodResponse(PlannerModel):
+    movements: list[PeriodMovement] = Field(default_factory=list)
     current_period: PositiveInt
     simulated_month: date
     credited_vnd: Vnd

@@ -1,4 +1,5 @@
 """Real HTTP/SQL/Core, scripted meaning. Live language quality is evaluated separately."""
+from reviewed_history import reviewed_history
 import json
 from unittest.mock import AsyncMock, Mock
 
@@ -99,7 +100,7 @@ def trial_agent():
 
 def setup(client, sid="task-test"):
     base = "/api/v1/planner/sessions/" + sid
-    client.post(base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
+    reviewed_history(client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
     return base
 
 

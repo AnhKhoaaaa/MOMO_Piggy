@@ -104,6 +104,11 @@ def _emergency_target_vnd(config: dict, fixed_expenses: int, default_months: int
     return round(fixed_expenses * Fraction(str(months)))
 
 
+def require_reviewed_cashflow(cashflow: CashflowAnalyzeResponse) -> None:
+    if cashflow.uncategorized_review_items:
+        raise PlanVersionConflictError("Hãy phân loại hết các giao dịch chưa rõ ở bước Dòng tiền trước khi lập kế hoạch hoặc góp tiền.")
+
+
 class CashflowService:
     def __init__(
         self,

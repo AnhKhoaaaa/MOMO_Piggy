@@ -1,4 +1,5 @@
 """Provider-facing semantic choices map deterministically to unchanged Core codes."""
+from reviewed_history import reviewed_history
 import json
 from unittest.mock import AsyncMock,Mock
 
@@ -104,7 +105,7 @@ def test_very_hard_provider_choice_reaches_core_as_three_without_changing_math(
     api_client,semantic_id_gateway,monkeypatch,
 ):
     base="/api/v1/planner/sessions/semantic-very-hard"
-    api_client.post(base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
+    reviewed_history(api_client, base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     text="Chi thiết yếu 6,5 triệu mỗi tháng, một nguồn lương, tìm việc rất khó, nghĩa vụ cao."
     semantic_id_gateway.generate_structured.side_effect=[SemanticDecision.model_validate_json(json.dumps({
         "action":"assess_emergency_fund","arguments":{"tool":"assess_emergency_fund",

@@ -899,7 +899,8 @@ class PortfolioSolver:
                     completion.setdefault(state.goal.goal_id, month)
                 principal += state.initial + monthly * elapsed
                 expected += value
-                pessimistic += value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
+                adverse = value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
+                pessimistic += adverse
             series.append(
                 ProjectionPoint(
                     month=month,
@@ -927,6 +928,7 @@ class PortfolioSolver:
                 goal_id=state.goal.goal_id, title=state.goal.title,
                 target_amount_vnd=state.goal.target_amount_vnd, horizon_months=state.goal.horizon_months,
                 expected_completion_month=completion.get(state.goal.goal_id),
+                initial_vnd=state.initial, monthly_vnd=monthly, annual_rate=rate, drawdown=drawdown,
             )
-            for state in schedules if state.goal.goal_id != EMERGENCY_GOAL_ID
+            for state, monthly, rate, drawdown in assumptions if state.goal.goal_id != EMERGENCY_GOAL_ID
         ]

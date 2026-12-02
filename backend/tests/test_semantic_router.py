@@ -1,4 +1,5 @@
 """Semantic decisions use a scripted model; real language generalization is measured separately."""
+from reviewed_history import reviewed_history
 import json
 from unittest.mock import AsyncMock, Mock
 
@@ -170,7 +171,7 @@ def test_quote_delimiters_are_normalized_without_relaxing_exact_evidence():
 
 def test_explanation_uses_saved_budget_and_risk_not_chat_defaults(api_client, semantic_gateway):
     base = "/api/v1/planner/sessions/semantic-saved-context"
-    api_client.post(base + "/cashflow/analyze", json={"persona_id":"tuan_kiet", "consent_granted":True}).raise_for_status()
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id":"tuan_kiet", "consent_granted":True}).raise_for_status()
     saved = api_client.post(base + "/plan/solve", json={"risk_level":5,"monthly_budget_override_vnd":1_000_000,
         "goals":[{"goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12}]}).json()
     semantic_gateway.generate_structured.return_value = SemanticDecision(action="explain_monthly_contribution")
@@ -181,7 +182,7 @@ def test_explanation_uses_saved_budget_and_risk_not_chat_defaults(api_client, se
     assert "Ngân sách của bản đã lưu chưa đủ" in text
     assert f'mức rủi ro áp dụng {saved["effective_risk_level"]}/5' in text
     assert api_client.get(base + "/state").json() == before
-    api_client.post(base + "/cashflow/analyze", json={"manual_cashflow":{"income_stable_vnd":8_000_000,"expense_fixed_vnd":5_000_000,"expense_var_avg_vnd":2_000_000}}).raise_for_status()
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"manual_cashflow":{"income_stable_vnd":8_000_000,"expense_fixed_vnd":5_000_000,"expense_var_avg_vnd":2_000_000}}).raise_for_status()
     updated = send(api_client, base, "Giải thích lại bản đang lưu")
     assert "đã khác lúc lưu" in updated["ai_explanation"]
     assert "Cần tính lại kế hoạch trước khi kết luận" in updated["ai_explanation"]
@@ -190,7 +191,7 @@ def test_explanation_uses_saved_budget_and_risk_not_chat_defaults(api_client, se
 @pytest.mark.parametrize("action,text", [("build_roadmap","Xem lộ trình cho kế hoạch đang lưu"),("optimize_portfolio","Tối ưu kế hoạch đang lưu")])
 def test_saved_plan_reference_does_not_override_requested_action(api_client, semantic_gateway, action, text):
     base = "/api/v1/planner/sessions/semantic-correct-action"
-    api_client.post(base + "/cashflow/analyze", json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     api_client.post(base + "/plan/solve", json={"goals":[{"goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12}]}).raise_for_status()
     semantic_gateway.generate_structured.return_value = SemanticDecision(action=action, arguments=CoreChatInput(tool=action))
     response = send(api_client,base,text)
@@ -231,3 +232,18 @@ def test_semantic_router_compacts_heavy_assistant_payloads():
     assert "projection_series" not in parsed
     assert "allocations_by_product" not in parsed
     assert len(compact["content"]) < len(heavy.content) // 5
+
+
+def test_multi_goal_remainder_cannot_be_dispatched_as_single_goal_roadmap(api_client, semantic_gateway):
+    base = "/api/v1/planner/sessions/split-scope"
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True})
+    api_client.post(base + "/plan/solve", json={"risk_level": 3, "goals": [
+        {"goal_id": "jp", "title": "Đi Nhật", "target_amount_vnd": 24_000_000, "horizon_months": 12, "priority": "HIGH"},
+        {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+    ]}).raise_for_status()
+    semantic_gateway.generate_structured.return_value = SemanticDecision(action="build_roadmap",
+        arguments=CoreChatInput(tool="build_roadmap"))
+    answer = send(api_client, base, "Giữ khoản góp đang có rồi chia đều tiền thừa cho hai mục tiêu. Nếu tháng sau vẫn góp vậy thì bao lâu đạt từng mục tiêu?")
+    assert answer["trace"]["tools_used"] == ["preview_period_surplus"]
+    for expected in ("1.575.000", "3.525.000", "6.875.000", "7 tháng", "49 tháng"):
+        assert expected in answer["ai_explanation"]

@@ -36,9 +36,9 @@ from app.services.commitment_planning import (CommitmentIntent, choose_commitmen
 from app.services.preview_task_router import choose_preview_task, task_label
 from app.services.recurring_contribution import monthly_contribution_vnd
 from app.services.sandbox_adapter import PLANNING_TZ, get_planning_config, planning_date, update_planning_config
-from app.services.semantic_router import SemanticDecision, choose_semantic_action, verified_quote
+from app.services.semantic_router import SemanticDecision, choose_semantic_action, explicitly_splits_plan_remainder, verified_quote
 from app.services.vi_financial_itn import normalize_vi_financial_text
-from app.services.product_qa_service import prospectus_answer, risk_answer
+from app.services.product_qa_service import prospectus_answer, risk_answer, projection_answer
 from app.services.grounding_validator import (
     allowed_simulation_numbers, deterministic_tradeoff_explanations, explain_plan_basis,
     format_tradeoff_summary, format_vnd, ground_explanation, solver_explanation, installment_budget_explanation,
@@ -475,6 +475,12 @@ class AgentOrchestrator:
                 previous_review = latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
+        if (memory.active_plan and isinstance(cashflow_db, Session) and not saving_review
+                and not request.clarification_id and not apply_changes
+                and explicitly_splits_plan_remainder(request.raw_text, len(memory.active_plan.active_goals))):
+            record = cashflow_db.get(FinancialPlan, active_id)
+            answer = SandboxExecutionService(cashflow_db).explain_surplus(session_id, record)
+            return self._save_turn(session_id, request, memory, answer, tools=["preview_period_surplus"])
         if task_turn and self.commitment_planning and memory.active_plan and not saving_review and not exact_confirmation:
             question = task_turn.registry.commitment_question
             if request.clarification_id and not (
@@ -492,6 +498,8 @@ class AgentOrchestrator:
                 except LLMGatewayError:
                     scope = CommitmentIntent(action="clarify")
             target_task=task_turn.registry.tasks.get(scope.task_id or task_turn.registry.active_task_id)
+            if scope.action == "continue" and (not target_task or target_task.status not in ("OPEN", "PAUSED")):
+                scope = scope.model_copy(update={"action": "other"})
             if scope.action in ("continue","cancel") and target_task and target_task.plan_scope=="independent":
                 # This task already has a separate, reviewed router. A scope
                 # classification cannot turn an alternative into a commitment.
@@ -714,6 +722,24 @@ class AgentOrchestrator:
                     except LLMGatewayError:
                         semantic = None
                 if semantic is not None:
+                    if semantic.action == "read_projection":
+                        review = task_turn.task.review if task_turn and task_turn.task and task_turn.task.status == "OPEN" else None
+                        if not review and not memory.active_plan:
+                            review = latest_chat_review(memory, latest_only=True)
+                        if semantic.projection_source == "saved":
+                            review = None
+                        snapshot = review.simulation if review else None
+                        if snapshot is None and record and semantic.projection_source != "preview":
+                            snapshot = SimulationResult.model_validate(record.simulation_json)
+                        answer = projection_answer(snapshot, semantic.projection_goal_id, semantic.projection_month, request)
+                        return self._save_turn(session_id, request, memory, answer, tools=["read_projection"])
+                    if semantic.action == "preview_period_surplus" and not record:
+                        return self._save_turn(session_id, request, memory, pending_response(request,
+                            "Bạn muốn lưu kế hoạch nào để tính phần tiền dư có thể góp kỳ này?", []))
+                    if semantic.action == "preview_period_surplus" and record:
+                        service = SandboxExecutionService(cashflow_db)
+                        answer = service.explain_surplus(session_id, record)
+                        return self._save_turn(session_id, request, memory, answer, tools=["preview_period_surplus"])
                     bound_expense_reference = semantic.expense_reference
                     scenario_adjustment = semantic.scenario_adjustment
                     # A read-only shortcut cannot consume an unbound money input.

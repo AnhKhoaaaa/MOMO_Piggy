@@ -403,6 +403,7 @@ export interface BucketGoalBreakdown {
 }
 
 export interface AdvancePeriodResponse {
+  movements?: { direction: "INFLOW" | "OUTFLOW"; label: string; amountVnd: number; transactionId: string }[];
   currentPeriod: number;
   simulatedMonth: string;
   creditedVnd: number;
@@ -512,6 +513,8 @@ interface Transfer {
 }
 
 export interface Draft {
+  surplusMode?: "reserve" | "accelerate" | null;
+  extraAllocations?: { goalId: string; title: string; amountVnd: number }[];
   draftId: string;
   planId: string;
   planVersion: number;
@@ -642,8 +645,8 @@ export function plannerApi(sessionId: string) {
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
       simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",
         { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined }),
-    draft: (planId: string, proposalId?: string) =>
-      request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId } }),
+    draft: (planId: string, proposalId?: string, surplusMode: "reserve" | "accelerate" = "reserve") =>
+      request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId, surplusMode } }),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {
       body: {
         sessionId, amountVnd: draft.totalVnd,

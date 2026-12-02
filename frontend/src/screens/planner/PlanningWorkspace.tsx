@@ -543,7 +543,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const lastPoint = displayPlan?.projectionSeries.at(-1);
   const selectedPoint =
     displayPlan?.projectionSeries.find((pt) => pt.month === selectedMonth) ?? lastPoint;
-  const hasCashflow = !!cash.data && !cash.error;
+  const outstanding = cash.data?.uncategorizedReviewItems.length ?? 0;
+  const hasCashflow = !!cash.data && !cash.error && outstanding === 0;
+  const periodExtra = !isPreviewMode && active?.status === "DRAFT" && displayPlan
+    ? Math.max(0, Math.min(state.data?.withdrawalCapacity?.availableNowVnd ?? 0, displayPlan.budgetVnd) - displayPlan.plannedMonthlyVnd)
+    : 0;
   const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
   const echo = localTurn && (localTurn.failed || chat.data === localTurn.snapshot) ? localTurn : undefined;
@@ -571,7 +575,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <BottomBar>
           <Button
             disabled={busy || state.loading ||
-              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0)}
+              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
@@ -588,7 +592,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <RequestStatus loading={cash.loading && !cash.data} error={cash.error} retry={cash.reload} />
       )}
 
-      {cash.data && !cash.error && (
+      {outstanding > 0 && <Card>
+        <p>Còn {outstanding} giao dịch cần phân loại trước khi lập kế hoạch.</p>
+        <Button href="/app/cash-flow">Phân loại giao dịch</Button>
+      </Card>}
+      {hasCashflow && cash.data && (
         <>
           <RequestStatus loading={state.loading && !state.data} error={state.error} retry={state.reload} />
           <PillTabs
@@ -956,6 +964,15 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       availableNowVnd={state.data?.withdrawalCapacity?.availableNowVnd}
                       contributedVnd={state.data?.currentPeriodContributedVnd}
                       proposal={displayPeriodProposal} />
+                    {periodExtra > 0 && <div className="space-y-2">
+                      <p>Còn {vnd(periodExtra)} có thể góp kỳ này. {displayPlan.skipEmergencyFund ? "Bạn đã chọn bỏ qua trích quỹ." : "Mặc định Piggy sẽ trích phần dư vào quỹ khẩn cấp khi đủ mức giao dịch tối thiểu. Bạn sẽ thấy số tiền trên phiếu trước khi xác nhận."}</p>
+                      <Button variant="secondary" disabled={displayGoals.length >= 20} onClick={() => {
+                        const edit = savedPlanEdit();
+                        if (edit) setEditor({ ...edit, input: { ...edit.input, goals: [...edit.input.goals,
+                          { goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0 }] } });
+                      }}>Đặt mục tiêu mới</Button>
+                      <Button href="/app/debit?surplus=accelerate">Đẩy nhanh mục tiêu hiện có</Button>
+                    </div>}
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
                       <Notice tone="warn"><strong>Còn thiếu {vnd(displayPlan.feasibility.gapVnd)} mỗi tháng.</strong> Bạn có thể thử một cách điều chỉnh bên dưới.</Notice>
                     )}

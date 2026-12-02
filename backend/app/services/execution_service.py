@@ -1,5 +1,6 @@
 """Persisted execution drafts and exactly-once first installments."""
 
+from bisect import bisect_left
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from app.models import (
 )
 from app.schemas.planner import (
     ActivePlanState,
+    ProductQAResponse, AnswerSource,
     AdvancePeriodResponse,
     BucketBalance,
     BucketGoalBreakdown,
@@ -24,6 +26,7 @@ from app.schemas.planner import (
     DraftTransfer,
     ExecutedTransfer,
     ExecutionDraft,
+    ExtraContribution,
     GoalBucketBalance,
     GoalProgressItem,
     InstallmentChange,
@@ -33,6 +36,7 @@ from app.schemas.planner import (
     PlanExecuteResponse,
     PlannerStateResponse,
     PlannerTrace,
+    PeriodMovement,
     ProductId,
     ReadyPlanResponse,
     SimulationResult,
@@ -40,7 +44,8 @@ from app.schemas.planner import (
     WithdrawalCapacity,
 )
 from app.services.cashflow_schedule import withdrawal_capacity
-from app.services.cashflow_service import CashflowService
+from app.services.period_surplus import distribute_extra
+from app.services.cashflow_service import CashflowService, require_reviewed_cashflow
 from app.services.errors import DomainValidationError
 from app.services.grounding_validator import (
     explain_plan_basis,
@@ -60,7 +65,7 @@ from app.services.planner_contracts import (
     PlanVersionConflictError,
 )
 from app.services.policy_loader import load_policy
-from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
+from app.services.portfolio_solver import EMERGENCY_GOAL_ID, MAX_MONTHS, PortfolioSolver, future_value
 from app.services.sandbox_adapter import (
     PLANNING_TZ,
     SandboxAdapter,
@@ -131,13 +136,14 @@ class ExecutionService:
         suitability_cap = get_session_suitability_cap(self.db, session_id)
         if simulation.effective_risk_level > suitability_cap:
             raise PlanVersionConflictError("Suitability changed; regenerate the plan")
-        if simulation.planned_monthly_vnd == 0:
+        if simulation.planned_monthly_vnd == 0 and (not simulation.budget_vnd or simulation.skip_emergency_fund):
             raise DomainValidationError("A zero-contribution plan cannot be executed")
         today = planning_date(now)
         period, _, _ = self._period_context(session_id, today)
         if _post_contribution_spending(get_planning_config(self.db, session_id), period):
             raise PlanVersionConflictError("Kỳ này đã góp. Sang kỳ tiếp theo để dùng kế hoạch mới.")
         current = CashflowService(self.db, today=today).analyze(session_id)
+        require_reviewed_cashflow(current)
         capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
         amount = simulation.planned_monthly_vnd
         if amount > capacity.remaining_monthly_vnd:
@@ -337,7 +343,57 @@ class ExecutionService:
             raise PlanVersionConflictError("Hạn mức hoặc kế hoạch đã thay đổi. Hãy yêu cầu Piggy tính lại.")
         return result
 
-    def create_draft(self, session_id: str, plan_id: str, *, proposal_id: str | None = None) -> ExecutionDraft:
+    def explain_surplus(self, session_id, plan):
+        sim = SimulationResult.model_validate(plan.simulation_json)
+        if plan.status == "EXECUTED":
+            text = "Kỳ này đã góp. Sang kỳ tiếp theo để phân bổ phần dư."
+        else:
+            extras, allocations, _ = self._period_orders(session_id, plan, sim, utc_now(), "accelerate")
+            names = {g["goal_id"]: g["title"] for g in plan.goals_json}
+            names[EMERGENCY_GOAL_ID] = "Quỹ khẩn cấp"
+            text = f"Phần dư có thể phân bổ thêm kỳ này là {format_vnd(sum(extras.values()))}."
+            for gid, value in extras.items():
+                text += f" {names[gid]}: thêm {format_vnd(value)}, tổng góp kỳ này {format_vnd(sum(allocations[gid].values()))}."
+            if extras:
+                from app.services.financial_context import financial_context
+                posted = financial_context(self.db, session_id).posted_principal
+                external = {g["goal_id"]: g.get("existing_savings_vnd", 0) for g in plan.goals_json}
+                milestones = []
+                for goal in sim.goal_projections:
+                    if goal.goal_id not in extras or goal.initial_vnd is None:
+                        continue
+                    initial = external[goal.goal_id] + posted.get(goal.goal_id, 0)
+                    monthly = sum(allocations[goal.goal_id].values())
+                    months = range(MAX_MONTHS + 1)
+                    index = bisect_left(months, goal.target_amount_vnd,
+                        key=lambda m: future_value(initial, monthly, goal.annual_rate, m))
+                    if index < len(months):
+                        milestones.append(f"{goal.title} khoảng {index} tháng")
+                if milestones:
+                    text += " Nếu các kỳ sau tiếp tục góp cùng mức, theo lợi suất giả định: " + ", ".join(milestones) + "."
+                text += " Chọn Đẩy nhanh mục tiêu hiện có ở màn Kế hoạch, xem phiếu và xác nhận."
+        return ProductQAResponse(status="PRODUCT_QA", ai_explanation=text, sources=[
+            AnswerSource(title="Kế hoạch đang dùng và sức góp kỳ này", location="backend/app/services/period_surplus.py", checked_on=planning_date())])
+
+    def _period_orders(self, session_id, plan, simulation, now, mode):
+        base = [DraftTransfer(product_id=a.product_id, amount_vnd=a.monthly_vnd)
+                for a in simulation.allocations_by_product]
+        mapping = self._goal_bucket_map(plan, simulation)
+        if mode is None or (mapping is None and simulation.planned_monthly_vnd):
+            return {}, mapping, base
+        today = planning_date(now)
+        cash = CashflowService(self.db, today=today).analyze(session_id, persist=False)
+        capacity = self._withdrawal_capacity(session_id, cash, today, self.adapter.wallet_balance(session_id))
+        limit = min(capacity.available_now_vnd, simulation.budget_vnd)
+        extra = max(0, limit - simulation.planned_monthly_vnd)
+        if not extra:
+            return {}, mapping, base
+        from app.services.financial_context import financial_context
+        posted = financial_context(self.db, session_id).posted_principal if mode == "accelerate" else {}
+        return distribute_extra(extra, mode, simulation, plan.goals_json, posted,
+                                self.policy.products[ProductId.TUI_THAN_TAI].min_order_vnd)
+
+    def create_draft(self, session_id: str, plan_id: str, *, proposal_id: str | None = None, surplus_mode: str = "reserve") -> ExecutionDraft:
         lock_session(self.db, session_id)
         plan = self._plan(session_id, plan_id)
         now = utc_now()
@@ -357,22 +413,27 @@ class ExecutionService:
         simulation = self._validate_simulation(
             session_id, plan, now=now, wallet_vnd=self.adapter.wallet_balance(session_id), simulation=simulation,
         )
+        mode = surplus_mode if pending is None else None
+        extras, goal_bucket_map, orders = self._period_orders(session_id, plan, simulation, now, mode)
+        titles = {g["goal_id"]: g["title"] for g in plan.goals_json}
+        titles[EMERGENCY_GOAL_ID] = "Quỹ khẩn cấp"
+        if not orders:
+            raise DomainValidationError("A zero-contribution installment cannot be executed")
         draft = ExecutionDraft(
+            surplus_mode=mode, extra_allocations=[
+                ExtraContribution(goal_id=gid, title=titles[gid], amount_vnd=value) for gid, value in extras.items()
+            ],
             draft_id=new_id(),
             session_id=session_id,
             plan_id=plan.id,
             plan_version=plan.version,
             proposal_id=proposal_id,
-            total_vnd=simulation.planned_monthly_vnd,
-            transfers=[
-                DraftTransfer(product_id=a.product_id, amount_vnd=a.monthly_vnd)
-                for a in simulation.allocations_by_product
-            ],
+            total_vnd=sum(order.amount_vnd for order in orders),
+            transfers=orders,
         )
         payload = draft.model_dump(mode="json")
         if pending is not None:
             payload["installment_snapshot"] = pending
-        goal_bucket_map = self._goal_bucket_map(plan, simulation)
         if goal_bucket_map is not None:
             payload["goal_bucket_contributions"] = goal_bucket_map
         self.db.add(
@@ -443,15 +504,18 @@ class ExecutionService:
         if goal_bucket_contributions is None:
             goal_bucket_contributions = self._goal_bucket_map(plan, simulation)
         draft = ExecutionDraft.model_validate(payload)
-        expected = [
-            (a.product_id, a.monthly_vnd) for a in simulation.allocations_by_product
-        ]
+        extras, fresh_map, orders = self._period_orders(session_id, plan, simulation, now, draft.surplus_mode)
+        if draft.surplus_mode is not None and (extras != {i.goal_id: i.amount_vnd for i in draft.extra_allocations} or fresh_map != goal_bucket_contributions):
+            raise PlanVersionConflictError("Tiền dư hoặc phân bổ đã đổi. Hãy mở phiếu góp mới.")
+        if extras:
+            actual_contributions = {gid: sum(buckets.values()) for gid, buckets in fresh_map.items()}
+        expected = [(a.product_id, a.amount_vnd) for a in orders]
         if (
             draft.session_id != session_id
             or draft.plan_id != plan_id
             or draft.draft_id != record.id
             or draft.plan_version != plan.version
-            or draft.total_vnd != simulation.planned_monthly_vnd
+            or draft.total_vnd != sum(order.amount_vnd for order in orders)
             or [(t.product_id, t.amount_vnd) for t in draft.transfers] != expected
         ):
             raise PlanVersionConflictError("Draft contents differ from the saved plan")
@@ -583,6 +647,7 @@ class ExecutionService:
         today = planning_date(now)
         current_period, month_offset, _ = self._period_context(session_id, today)
         cashflow = CashflowService(self.db, today=today).analyze(session_id)
+        require_reviewed_cashflow(cashflow)
         if (
             active.status != "EXECUTED"
             and not _post_contribution_spending(get_planning_config(self.db, session_id), current_period)
@@ -595,21 +660,30 @@ class ExecutionService:
 
         simulation = SimulationResult.model_validate(active.simulation_json)
         self._require_current_simulation(simulation)
-        credit_vnd = max(cashflow.safe_surplus_vnd, simulation.planned_monthly_vnd)
+        # Replay the profile's regular income and bills as sandbox movements.
+        # The spending limit stays conservative even when cash rounding leaves a few extra VND.
         wallet = self.adapter.account(session_id)
-        if credit_vnd > 0:
-            clearing = self.adapter.account(session_id, "INTERNAL_SETTLEMENT")
+        clearing = self.adapter.account(session_id, "INTERNAL_SETTLEMENT")
+        net = cashflow.income_stable_vnd - cashflow.expense_fixed_vnd - cashflow.expense_var_avg_vnd
+        if wallet.available_balance_vnd + net < 0:
+            raise PlanVersionConflictError("Ví và thu nhập kỳ mới không đủ trả chi phí định kỳ mô phỏng.")
+        movements = []
+        for code, label, direction, amount in (
+            ("income", "Thu nhập ổn định", "INFLOW", cashflow.income_stable_vnd),
+            ("fixed", "Chi cố định", "OUTFLOW", cashflow.expense_fixed_vnd),
+            ("variable", "Chi sinh hoạt biến đổi", "OUTFLOW", cashflow.expense_var_avg_vnd),
+        ):
+            if not amount:
+                continue
+            source, destination = (clearing, wallet) if direction == "INFLOW" else (wallet, clearing)
             tx = LedgerService.execute_transfer(
-                self.db,
-                session_id,
-                clearing.id,
-                wallet.id,
-                credit_vnd,
-                idempotency_key=f"period-credit:{session_id}:{next_period}",
-                memo=f"Thu nhập khả dụng kỳ {next_period} ({next_month:%m/%Y})",
+                self.db, session_id, source.id, destination.id, amount,
+                idempotency_key=f"period:{next_period}:{code}",
+                memo=f"{label} mô phỏng kỳ {next_period} ({next_month:%m/%Y})",
             )
-            tx.cashflow_source = "PERIOD_CREDIT"
-            self.db.flush()
+            tx.cashflow_source = "PERIOD_SETTLEMENT"
+            movements.append(PeriodMovement(direction=direction, label=label, amount_vnd=amount, transaction_id=tx.id))
+        credit_vnd = max(0, net)
 
         update_planning_config(
             self.db,
@@ -619,6 +693,27 @@ class ExecutionService:
             installment_proposal=None,
         )
         goals = [SolverGoal.model_validate(g) for g in active.goals_json]
+        contributions = active.goal_contributions_json or None
+        # Preserve regular contributions after a one-off unless a goal or the
+        # reserve would now be overfunded by copying the previous installment.
+        from app.services.financial_context import financial_context
+        from app.services.goal_input_evidence import months_until
+        facts = financial_context(self.db, session_id)
+        regular = {a.goal_id: a.planned_monthly_vnd for a in simulation.goal_allocations}
+        recalc = regular.get(EMERGENCY_GOAL_ID, 0) > max(0, cashflow.emergency_fund.target_vnd - cashflow.emergency_fund.current_vnd)
+        for goal in goals:
+            remaining = goal.target_amount_vnd - goal.existing_savings_vnd - facts.posted_principal.get(goal.goal_id, 0)
+            if regular.get(goal.goal_id, 0) > max(0, remaining):
+                recalc = True
+        if recalc:
+            funded_goals = facts.solver_inputs(goals)
+            for goal in funded_goals:
+                deadline = facts.deadlines.get(goal.goal_id)
+                if deadline:
+                    goal.horizon_months = months_until(next_month, deadline) or 1
+            simulation, contributions = PortfolioSolver(self.policy).solve_with_details(
+                cashflow, funded_goals, simulation.effective_risk_level, simulation.skip_emergency_fund,
+                simulation.monthly_budget_override_vnd)
         saved = PlannerMemoryStore(self.db).save_plan(
             session_id,
             expected_active_plan_id=active.id,
@@ -626,7 +721,7 @@ class ExecutionService:
             simulation=simulation,
             change_reason=f"Kỳ góp tháng thứ {next_period}",
             risk_level_input=active.risk_level_input,
-            goal_contributions=active.goal_contributions_json or None,
+            goal_contributions=contributions,
         )
         self.db.add(
             AuditEvent(
@@ -648,7 +743,7 @@ class ExecutionService:
         return AdvancePeriodResponse(
             current_period=next_period,
             simulated_month=next_month,
-            credited_vnd=credit_vnd,
+            credited_vnd=credit_vnd, movements=movements,
             new_wallet_balance_vnd=wallet.available_balance_vnd,
             new_plan_id=saved.plan_id,
             new_plan_version=saved.version,
@@ -700,6 +795,7 @@ class ExecutionService:
 
         today = planning_date(utc_now())
         cashflow = CashflowService(self.db, today=today).analyze(session_id)
+        require_reviewed_cashflow(cashflow)
         capped_risk = min(active.risk_level_input, get_session_suitability_cap(self.db, session_id))
         before_sim = SimulationResult.model_validate(active.simulation_json)
         simulation, contributions = PortfolioSolver(self.policy).solve_with_details(
@@ -910,6 +1006,8 @@ class ExecutionService:
                     change["goal_id"]: change["proposed_vnd"]
                     for change in snapshot["proposal"]["changes"]
                 }
+            if draft.payload_json.get("extra_allocations"):
+                contributions = {gid: sum(buckets.values()) for gid, buckets in draft.payload_json["goal_bucket_contributions"].items()}
             for goal_id in goals:
                 contributed[goal_id] += contributions.get(goal_id, 0)
 
@@ -1053,6 +1151,8 @@ class ExecutionService:
                 contributions = {
                     change["goal_id"]: change["proposed_vnd"] for change in snapshot["proposal"]["changes"]
                 }
+            if draft.payload_json.get("extra_allocations"):
+                contributions = {gid: sum(buckets.values()) for gid, buckets in draft.payload_json["goal_bucket_contributions"].items()}
             if contributions is None:
                 return None
             for goal_id in goals:

@@ -1,5 +1,6 @@
 """HTTP checks for conversational Core tools and explicit assessment confirmation."""
 
+from reviewed_history import reviewed_history
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -66,7 +67,7 @@ def test_risk_questions_restore_and_require_explicit_save(api_client, core_gatew
 @pytest.mark.parametrize("confirmed", [False, True])
 def test_goal_after_risk_preview_is_a_new_turn(api_client, core_gateway, confirmed):
     base = "/api/v1/planner/sessions/risk-to-goals"
-    api_client.post(base + "/cashflow/analyze", json={
+    reviewed_history(api_client, base + "/cashflow/analyze", json={
         "persona_id": "thao_vy", "consent_granted": True,
     }).raise_for_status()
     core_gateway.generate_structured.side_effect = [
@@ -108,7 +109,7 @@ def test_emergency_assessment_matches_core_and_is_session_scoped(api_client, cor
 @pytest.mark.parametrize("house_saved", [False, True])
 def test_add_car_and_save_reviewed_house_and_car(api_client, core_gateway, house_saved):
     base = "/api/v1/planner/sessions/house-and-car"
-    api_client.post(base + "/cashflow/analyze", json={
+    reviewed_history(api_client, base + "/cashflow/analyze", json={
         "persona_id": "tuan_kiet", "consent_granted": True,
     }).raise_for_status()
     house = send(api_client, base, "Mua nhà 400 triệu trong 60 tháng", save=house_saved)
@@ -139,7 +140,7 @@ def test_add_car_and_save_reviewed_house_and_car(api_client, core_gateway, house
 ])
 def test_readonly_planning_tools_use_saved_goal(api_client, core_gateway, tool, text):
     base = "/api/v1/planner/sessions/chat-planning"
-    api_client.post(base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
     api_client.post(base + "/plan/solve", json={"goals": [{
         "goal_id": "car", "title": "Mua xe", "target_amount_vnd": 60_000_000, "horizon_months": 36,
     }]}).raise_for_status()
@@ -163,7 +164,7 @@ def test_auth_assessment_reads_daily_ledger_without_execution(api_client, core_g
 
 def test_multiple_goals_require_a_unique_choice(api_client, core_gateway):
     base = "/api/v1/planner/sessions/chat-multi"
-    api_client.post(base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}).raise_for_status()
     api_client.post(base + "/plan/solve", json={"goals": [
         {"goal_id": "car", "title": "Mua xe", "target_amount_vnd": 20_000_000, "horizon_months": 24},
         {"goal_id": "study", "title": "Đi học", "target_amount_vnd": 30_000_000, "horizon_months": 36},

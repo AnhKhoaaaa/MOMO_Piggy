@@ -1,5 +1,7 @@
 """Tests for Wave 2 highest-ROI features: BR-05/06 EF, BR-07/11 3-Phase Roadmap, BR-15 Auth."""
 
+from reviewed_history import reviewed_history
+
 from app.schemas.planner import CashflowAnalyzeRequest, SolverGoal
 from app.services.auth_policy_service import AuthPolicyRequest, evaluate_auth_policy
 from app.services.cashflow_service import CashflowService
@@ -109,7 +111,7 @@ def test_br07_br11_three_phase_waterfall_roadmap_edge_cases(db) -> None:
 
 
 def test_br07_br11_roadmap_http_endpoint(api_client) -> None:
-    api_client.post(
+    reviewed_history(api_client,
         "/api/v1/planner/sessions/rm-http/cashflow/analyze",
         json={"persona_id": "tuan_kiet", "consent_granted": True},
     ).raise_for_status()
