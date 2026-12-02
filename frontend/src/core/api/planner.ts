@@ -52,6 +52,7 @@ export interface Cashflow extends ManualCashflow {
   categoryBreakdown: {
     month: string; observedMonthCount: number; groups: CashflowCategoryGroup[];
     monthlyTotals?: { month: string; inflowVnd: number; recurringOutflowVnd: number; oneOffOutflowVnd: number }[];
+    monthlyCategories?: { month: string; direction: "INFLOW" | "OUTFLOW"; category: string; amountVnd: number }[];
   } | null;
   volatilityFlag: boolean;
   emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean };
@@ -66,6 +67,13 @@ export interface CashflowCategoryGroup {
   currentMonthVnd: number;
   monthlyAverageVnd: number;
   transactionCount: number;
+}
+
+export interface CashflowCategoryTransaction {
+  txId: string;
+  date: string;
+  amountVnd: number;
+  memo: string;
 }
 
 type ScheduleKind = "PAYDAY" | "BILL";
@@ -180,6 +188,23 @@ export interface PlanOptions {
 export interface SolveInput extends PlanOptions {
   goals: Goal[];
   expectedActivePlanId: string | null;
+}
+
+export interface AllocateEfSurplusInput extends PlanOptions {
+  goals: Goal[];
+  targetGoalId: string;
+  amountVnd?: number;
+  alreadyAllocatedEfVnd?: number;
+  preview?: boolean;
+  expectedActivePlanId: string | null;
+}
+
+export interface AllocateEfSurplusResult {
+  appliedAmountVnd: number;
+  remainingEfSurplusVnd: number;
+  targetGoalId: string;
+  updatedGoals: Goal[];
+  plan: PlanningResult;
 }
 
 type AssessmentAnswer = 1 | 2 | 3 | 4;
@@ -374,6 +399,9 @@ export interface PlannerState {
   hasWalletActivity: boolean;
   aiCategorizationGranted: boolean;
   currentPeriod?: number;
+  currentPeriodContributedVnd?: number;
+  postContributionSpendingVnd?: number;
+  periodBudgetVnd?: number | null;
   executedPeriods?: number;
   simulatedMonth?: string | null;
   goalProgress?: GoalProgressItem[];
@@ -435,7 +463,10 @@ export interface InstallmentProposal {
 
 export type PlanningResult =
   | (Simulation & { status: "READY"; planId: string; aiExplanation: string })
-  | (Simulation & { status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null; previewId?: string | null })
+  | (Simulation & {
+    status: "PREVIEW"; aiExplanation: string; installmentProposal?: InstallmentProposal | null; previewId?: string | null;
+    reviewedGoals?: Goal[] | null; reviewedActivePlanId?: string | null; reviewedRiskLevel?: number | null;
+  })
   | Clarification
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[] }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
@@ -484,10 +515,12 @@ export function plannerSession() {
 
 const newSessionFlagKey = (id: string) => `piggy.sessionNew:${id}`;
 
-export function resetPlannerSession(id = newIdentifier()) {
+export function resetPlannerSession(configuredId?: string) {
+  const id = configuredId ?? newIdentifier();
   localStorage.setItem(sessionKey, id);
   if (typeof window !== "undefined") {
-    sessionStorage.setItem(newSessionFlagKey(id), "1");
+    if (configuredId) sessionStorage.removeItem(newSessionFlagKey(id));
+    else sessionStorage.setItem(newSessionFlagKey(id), "1");
   }
   return id;
 }
@@ -537,15 +570,15 @@ export function plannerApi(sessionId: string) {
     cashflow: () => request<Cashflow>("POST", base + "/cashflow/refresh"),
     categoryTransactions: ({ direction, category }: CashflowCategoryGroup, offset: number) =>
       request<{
-        transactions: { txId: string; date: string; amountVnd: number; memo: string }[];
+        transactions: CashflowCategoryTransaction[];
         totalCount: number;
       }>("GET", base + `/cashflow/categories/${direction}/${encodeURIComponent(category)}`, {
         query: { offset },
       }),
     updateOneOff: (transactionId: string, oneOff: boolean) =>
       request<Cashflow>("PUT", base + "/cashflow/one-off", { body: { transactionId, oneOff } }),
-    reviewCashflow: (transactionId: string, category: string) =>
-      request<Cashflow>("PUT", base + "/cashflow/review", { body: { transactionId, category } }),
+    reviewCashflow: (transactionId: string, category?: string, amountVnd?: number) =>
+      request<Cashflow>("PUT", base + "/cashflow/review", { body: { transactionId, category, amountVnd } }),
     updateSchedule: (body: {
       month: string;
       itemId?: string;
@@ -557,6 +590,8 @@ export function plannerApi(sessionId: string) {
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
+    allocateEfSurplus: (input: AllocateEfSurplusInput) =>
+      request<AllocateEfSurplusResult>("POST", base + "/plan/allocate-ef-surplus", { body: input }),
     suitability: () => request<Suitability | null>("GET", base + "/suitability"),
     assessSuitability: (input: SuitabilityInput) => request<Suitability>("POST", "/planner/suitability/assess", {
       body: { ...input, sessionId },

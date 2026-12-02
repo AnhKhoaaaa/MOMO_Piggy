@@ -76,7 +76,7 @@ def configure(db, rows, *, ai_consent=None, **kwargs):
     ("persona", "income", "fixed", "variable", "safe", "volatile", "ef"),
     [
         ("minh_anh", 13_000_000, 5_500_000, 5_500_000, 2_000_000, False, 0),
-        ("tuan_kiet", 26_000_000, 9_000_000, 7_000_000, 10_000_000, False, 45_000_000),
+        ("tuan_kiet", 26_000_000, 9_128_167, 6_606_500, 10_200_000, False, 45_000_000),
         ("thao_vy", 15_000_000, 5_000_000, 4_000_000, 6_000_000, True, 0),
     ],
 )
@@ -101,7 +101,8 @@ def test_three_personas_are_computed_and_seed_is_idempotent(
     if persona == "tuan_kiet":
         assert result.leaks == []
         assert [item.amount_vnd for item in result.uncategorized_review_items] == [
-            4_000_000
+            4_000_000,
+            1_200_000,
         ]
     assert (
         db.scalar(
@@ -461,6 +462,19 @@ def test_http_category_totals_and_transaction_details(api_client, monkeypatch):
         {"month": "2026-09-01", "inflow_vnd": 10_000_000, "recurring_outflow_vnd": 6_800_000, "one_off_outflow_vnd": 0},
         {"month": "2026-11-01", "inflow_vnd": 12_500_000, "recurring_outflow_vnd": 2_000_000, "one_off_outflow_vnd": 3_000_000},
     ]
+    monthly_categories = {
+        (row["month"], row["direction"], row["category"]): row["amount_vnd"]
+        for row in report["monthly_categories"]
+    }
+    assert monthly_categories["2026-09-01", "OUTFLOW", "EXPENSE_DINING"] == 1_800_000
+    assert monthly_categories["2026-11-01", "OUTFLOW", "EXPENSE_DINING"] == 1_200_000
+    assert monthly_categories["2026-11-01", "OUTFLOW", "ONE_OFF"] == 3_000_000
+    assert monthly_categories["2026-11-01", "INFLOW", "INCOME_STABLE"] == 12_000_000
+    for month in report["monthly_totals"]:
+        assert sum(amount for (m, direction, _), amount in monthly_categories.items()
+                   if m == month["month"] and direction == "INFLOW") == month["inflow_vnd"]
+        assert sum(amount for (m, direction, _), amount in monthly_categories.items()
+                   if m == month["month"] and direction == "OUTFLOW") == month["recurring_outflow_vnd"] + month["one_off_outflow_vnd"]
     groups = {(row["direction"], row["category"]): row for row in report["groups"]}
     expected = {
         ("INFLOW", "INCOME_STABLE"): (12_000_000, 11_000_000, 2),
@@ -540,8 +554,8 @@ def test_http_statement_batch_reaches_gemini_after_bedrock_timeout(api_client, m
     )
     data = response.raise_for_status().json()
     rows = [
-        {"row": 0, "direction": "OUTFLOW", "memo": "thu cung"},
-        {"row": 1, "direction": "OUTFLOW", "memo": "phi dich vu"},
+        {"row": 0, "direction": "OUTFLOW", "memo": "goi thu cung"},
+        {"row": 1, "direction": "OUTFLOW", "memo": "phi dich vu abc"},
     ]
     assert calls == [("bedrock", rows), ("gemini", rows)]
     assert {item["category"]: item["current_month_vnd"] for item in data["category_breakdown"]["groups"]} == {
@@ -962,7 +976,7 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
     day_one = date(2026, 11, 1)
     for persona, recurring_memo, expected_fixed in [
         ("minh_anh", "CK ME NGUYEN THI LAN", 5_500_000),
-        ("tuan_kiet", "CK PHAM THI HONG", 9_000_000),
+        ("tuan_kiet", "CK PHAM THI HONG", 9_115_000),
         ("thao_vy", "ADOBE CREATIVE CLOUD VN", 5_000_000),
     ]:
         sid = f"day1-{persona}"
@@ -977,11 +991,12 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
             )
         ).all()
         assert len(metas) >= 9
+        start_day = date(2026, 6, 1) if persona == "tuan_kiet" else date(2026, 9, 1)
         tx_memos = {
             row.tx_id: row.memo
-            for row in SandboxAdapter(db).history(sid, date(2026, 9, 1), day_one)
+            for row in SandboxAdapter(db).history(sid, start_day, day_one)
         }
-        assert any(tx_memos[m.transaction_id] == recurring_memo for m in metas)
+        assert any(recurring_memo in tx_memos[m.transaction_id] for m in metas)
 
     # Tier 2 (LLM) + Tier 3 (user review) on Minh Anh & Thao Vy.
     seen_memos_by_persona: dict[str, set[str]] = {}
@@ -1016,6 +1031,41 @@ def test_seeded_personas_exercise_rules_recurring_llm_and_user_review(db):
 
     assert {"CGV ve xem phim cuoi tuan", "Highlands 2 ly freeze", "Uniqlo mua ao thun", "Katinat o long sua", "CK TRAN MINH TUAN"} <= seen_memos_by_persona["minh_anh"]
     assert {"Figma Pro subscription", "Midjourney goi thang", "CK PHAM HOANG NAM"} <= seen_memos_by_persona["thao_vy"]
+
+
+def test_cashflow_review_updates_amount_category_and_surplus(api_client, monkeypatch):
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: TODAY)
+    root = "/api/v1/planner/sessions/edit-expense/cashflow"
+    csv = (
+        "date,direction,amount_vnd,memo\n"
+        "2026-11-01,INFLOW,10000000,Luong\n"
+        "2026-11-02,OUTFLOW,2000000,Tien nha\n"
+        "2026-11-03,OUTFLOW,1000000,GrabFood\n"
+    )
+    before = api_client.post(root + "/import-csv?consent_granted=true", content=csv,
+                             headers={"Content-Type": "text/csv"}).raise_for_status().json()
+    assert before["safe_surplus_vnd"] == before["period_budget_vnd"] == 7_000_000
+    dining = root + "/categories/OUTFLOW/EXPENSE_DINING"
+    one_off = root + "/categories/OUTFLOW/ONE_OFF"
+    tx = api_client.get(dining).raise_for_status().json()["transactions"][0]
+    edited = api_client.put(root + "/review", json={
+        "transaction_id": tx["tx_id"], "category": "ONE_OFF", "amount_vnd": 1_500_000,
+    }).raise_for_status().json()
+    assert edited["safe_surplus_vnd"] == 8_000_000
+    assert edited["period_budget_vnd"] == 6_500_000
+    assert edited["category_breakdown"]["monthly_totals"][-1]["one_off_outflow_vnd"] == 1_500_000
+    assert api_client.get(dining).raise_for_status().json()["total_count"] == 0
+    assert api_client.get(one_off).raise_for_status().json()["transactions"] == [{**tx, "amount_vnd": 1_500_000}]
+
+    for invalid in (0, "2000000"):
+        response = api_client.put(root + "/review", json={"transaction_id": tx["tx_id"], "amount_vnd": invalid})
+        assert response.status_code == 422
+    updated = api_client.put(root + "/review", json={
+        "transaction_id": tx["tx_id"], "amount_vnd": 2_000_000,
+    }).raise_for_status().json()
+    assert updated["period_budget_vnd"] == 6_000_000
+    assert api_client.post(root + "/refresh").raise_for_status().json()["period_budget_vnd"] == 6_000_000
+    assert api_client.get(one_off).raise_for_status().json()["transactions"][0]["amount_vnd"] == 2_000_000
 
 
 def test_cashflow_review_endpoint_resolves_uncategorized_item(api_client):
@@ -1057,3 +1107,53 @@ def test_cashflow_review_endpoint_resolves_uncategorized_item(api_client):
     assert tv_body["expense_fixed_vnd"] == 5_400_000
     tv_refreshed = api_client.post("/api/v1/planner/sessions/http-tv/cashflow/refresh").json()
     assert tv_refreshed["expense_fixed_vnd"] == 5_400_000
+
+
+def test_recurring_noise_stripping_month_boundary_jitter_and_pii_redaction(db):
+    from app.services.cashflow_taxonomy import redact_memo_for_ai, recurring_signature
+
+    # 1. Dirty bank refs & month tags collapse to the same recurring signature, while channel-only memos vanish.
+    assert recurring_signature("MBVCB.829104.CK PHAM THI HONG") == "ck pham thi hong"
+    assert recurring_signature("FT26182904 IBFT NAPAS CK PHAM THI HONG T08") == "ck pham thi hong"
+    assert recurring_signature("FT2633509120 IBFT NAPAS") == ""
+
+    # 2. PII redaction strips names and account digits while preserving merchant semantics for AI.
+    assert redact_memo_for_ai("TT phi dich vu TRAN MINH TUAN 123456789") == "phi dich vu"
+    assert redact_memo_for_ai("CK TRAN QUOC BAO") == ""
+    assert redact_memo_for_ai("FT2633509120 IBFT NAPAS") == ""
+    assert redact_memo_for_ai("QR PHUC LONG TEA COFFEE") == "phuc long tea coffee"
+    assert redact_memo_for_ai("POS NHA THUOC LONG CHAU Q9") == "nha thuoc long chau q9"
+    assert redact_memo_for_ai("VETC NAP TIEN GIAO THONG") == "vetc nap tien giao thong"
+    assert redact_memo_for_ai("CK TIEN SAN CAU LONG TOI T5") == "tien san cau long toi"
+
+    # 3. Month-boundary date jitter (day 31 -> day 1 -> day 2) & dirty bank refs match recurring EXPENSE_FIXED without LLM.
+    rows = history(fixed=0) + [
+        CashflowTransactionOverride(
+            date=date(2026, 8, 31),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="MBVCB.829104.CK PHAM THI HONG T08",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+        CashflowTransactionOverride(
+            date=date(2026, 10, 1),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="FT2627401122 IBFT NAPAS CK PHAM THI HONG T09",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+        CashflowTransactionOverride(
+            date=date(2026, 11, 2),
+            direction="OUTFLOW",
+            amount_vnd=1_000_000,
+            memo="MBVCB.991234.CK PHAM THI HONG T11",
+            counterparty_ref="970436-PHAMTHIHONG",
+        ),
+    ]
+    _, result = configure(db, rows, categorizer=lambda _: (_ for _ in ()).throw(AssertionError("No LLM expected")))
+    assert result.uncategorized_review_items == []
+    assert result.expense_fixed_vnd > 0
+    assert any(
+        item.kind == "BILL" and "PHAM THI HONG" in item.memo and item.due_date is not None
+        for item in result.schedule.items
+    )

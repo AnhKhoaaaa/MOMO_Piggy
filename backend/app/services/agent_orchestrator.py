@@ -518,6 +518,9 @@ class AgentOrchestrator:
                 return AgentTurnResult(response=PlanPreviewResponse(
                     **reviewed.simulation.model_dump(), status="PREVIEW",
                     ai_explanation=reviewed.explanation, preview_id=reviewed.preview_id,
+                    reviewed_goals=reviewed.goals,
+                    reviewed_active_plan_id=reviewed.active_plan_id,
+                    reviewed_risk_level=reviewed.requested_risk_level,
                 ))
             current = self.cashflow.analyze(session_id)
             if (reviewed.simulation.cashflow_inputs != PlanCashflowInputs.from_cashflow(current)
@@ -1120,6 +1123,9 @@ class AgentOrchestrator:
             response = PlanPreviewResponse(
                 **simulation.model_dump(), status="PREVIEW", ai_explanation=explanation, installment_proposal=proposal,
                 preview_id=reviewed.preview_id if reviewed else None,
+                reviewed_goals=reviewed.goals if reviewed else None,
+                reviewed_active_plan_id=reviewed.active_plan_id if reviewed else None,
+                reviewed_risk_level=reviewed.requested_risk_level if reviewed else None,
             )
         else:
             if plan is None:

@@ -5,12 +5,38 @@ import { Loading, Notice } from "@/components/ui/primitives";
 import { defaultUnassessedRiskCap, type PlannerTrace } from "@/core/api/planner";
 import { vnd } from "@/core/format";
 import { useMutation } from "@/core/useApi";
+import { cn } from "@/lib/cn";
 
 export interface SessionProps {
   sessionId: string;
 }
 
 export const inputClass = "w-full rounded-[14px] border border-line bg-white p-3 text-sm";
+
+const compactProductNames: Record<string, string> = {
+  TUI_THAN_TAI: "Túi Thần Tài",
+  QUY_TRAI_PHIEU: "Quỹ trái phiếu",
+  QUY_CAN_BANG: "Quỹ cân bằng",
+  QUY_CO_PHIEU: "Quỹ cổ phiếu",
+  TIET_KIEM_NGAN: "Tiết kiệm 1–3 tháng",
+  TIET_KIEM_6M: "Tiết kiệm 6–12 tháng",
+};
+
+export function compactProductName(id: string, fullName: string) {
+  return compactProductNames[id] ?? fullName;
+}
+
+export function PlannerDetails({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group rounded-card border border-line bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        {title}
+        <span aria-hidden className="mr-0.5 size-2 shrink-0 -translate-y-0.5 rotate-45 border-r-2 border-b-2 border-visor-700 group-open:translate-y-0.5 group-open:rotate-[225deg]" />
+      </summary>
+      <div className="space-y-3 border-t border-line p-3.5">{children}</div>
+    </details>
+  );
+}
 
 const calculationSteps: Record<string, string> = {
   analyze_cashflow_and_leaks: "Dùng số thu chi hiện có để ước tính khoản có thể dành cho mục tiêu.",
@@ -26,25 +52,32 @@ const calculationSteps: Record<string, string> = {
 export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {
   const steps = [...new Set((trace?.toolsUsed ?? []).flatMap((tool) => calculationSteps[tool] ? [calculationSteps[tool]] : []))];
   if (!steps.length) return null;
-  return <details className="rounded-card border border-line bg-white p-3 text-xs">
-    <summary className="cursor-pointer text-sm font-semibold">Xem cách Piggy tính</summary>
-    <ul className="mt-2 list-disc space-y-1 pl-4">
+  return <PlannerDetails title="Cách Piggy tính">
+    <ul className="list-disc space-y-1 pl-4 text-xs">
       {steps.map((step) => <li key={step}>{step}</li>)}
     </ul>
-  </details>;
+  </PlannerDetails>;
 }
 
-export function PlannerScreen({ title, subtitle, back = "/app", footer, children }: {
+export function PlannerScreen({ title, subtitle, back = "/app", askHref = null, footer, fitContent = false, compact = false, children }: {
   title: string;
   subtitle?: string;
   back?: string | null;
+  askHref?: string | null;
   footer?: ReactNode;
+  fitContent?: boolean;
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Screen>
-      <ScreenHeader title={title} subtitle={subtitle} back={back ?? undefined} />
-      <ScreenBody>{children}</ScreenBody>
+    <Screen fixed>
+      <ScreenHeader title={title} subtitle={subtitle} back={back ?? undefined} askHref={askHref} />
+      <ScreenBody className={cn(
+        "@container min-h-0 min-w-0",
+        compact && "gap-2! p-3!",
+        !footer && (compact ? "pb-[max(12px,env(safe-area-inset-bottom))]! md:pb-3!" : "pb-[max(16px,env(safe-area-inset-bottom))] md:pb-4"),
+        fitContent ? "overflow-clip" : "overflow-y-auto overscroll-y-contain",
+      )}>{children}</ScreenBody>
       {footer}
     </Screen>
   );
@@ -66,10 +99,10 @@ export function RequestStatus({ loading, error, retry }: { loading: boolean; err
   );
 }
 
-export function MissingCashflow() {
+export function MissingCashflow({ title = "Bạn chưa nhập thu chi" }: { title?: string }) {
   return (
     <Notice tone="info">
-      Chọn nguồn thu chi trước khi lập kế hoạch.
+      {title}
       <div className="mt-3"><Button href="/app/data-source" variant="secondary" size="sm">Chọn nguồn thu chi</Button></div>
     </Notice>
   );
@@ -119,10 +152,10 @@ export function NumberField({ label, value, onChange, placeholder }: {
 export function Values({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="divide-y divide-line text-sm">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex justify-between gap-3 py-2">
+      {rows.map(([label, value], index) => (
+        <div key={`${label}-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
           <dt className="min-w-0 wrap-anywhere">{label}</dt>
-          <dd className="max-w-1/2 shrink-0 text-right font-semibold wrap-anywhere tnum">{value}</dd>
+          <dd className="ml-auto min-w-0 text-right font-semibold wrap-anywhere tnum">{value}</dd>
         </div>
       ))}
     </dl>

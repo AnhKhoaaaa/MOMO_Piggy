@@ -49,10 +49,15 @@ class ObservedTransaction:
 
 def parse_cashflow_csv(content: str) -> list[CashflowTransactionOverride]:
     reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
-    if reader.fieldnames != ["date", "direction", "amount_vnd", "memo"]:
+    allowed_headers = (
+        ["date", "direction", "amount_vnd", "memo"],
+        ["date", "direction", "amount_vnd", "memo", "counterparty_ref"],
+    )
+    if reader.fieldnames not in allowed_headers:
         raise DomainValidationError(
             "CSV columns must be date,direction,amount_vnd,memo in that order"
         )
+    has_counterparty = len(reader.fieldnames) == 5
     result = []
     for row in reader:
         if None in row or any(v is None for v in row.values()):
@@ -63,12 +68,14 @@ def parse_cashflow_csv(content: str) -> list[CashflowTransactionOverride]:
         digits = amount.lstrip("0") or "0"
         if len(digits) > 19:
             raise DomainValidationError("CSV amount_vnd exceeds BIGINT range")
+        counterparty_ref = (row.get("counterparty_ref") or "").strip() or None if has_counterparty else None
         try:
             transaction = CashflowTransactionOverride(
                 date=row["date"],
                 direction=row["direction"],
                 amount_vnd=require_vnd(int(digits), positive=True),
                 memo=row["memo"],
+                counterparty_ref=counterparty_ref,
             )
         except ValidationError as exc:
             raise DomainValidationError(
@@ -138,6 +145,37 @@ class SandboxAdapter:
         self.db.flush()
         return row
 
+    def counterparty_account(self, session_id: str, counterparty_ref: str) -> Account:
+        self.ensure_session(session_id)
+        ref = counterparty_ref.strip()[:50]
+        row = self.db.scalar(
+            select(Account).where(
+                Account.demo_session_id == session_id,
+                Account.account_type == "COUNTERPARTY",
+                Account.account_number == ref,
+            )
+        )
+        if row is not None:
+            return row
+        user = self.db.scalar(
+            select(User).where(User.demo_session_id == session_id, User.role == "SYSTEM")
+        )
+        if user is None:
+            user = User(demo_session_id=session_id, display_name="SYSTEM", role="SYSTEM")
+            self.db.add(user)
+            self.db.flush()
+        row = Account(
+            demo_session_id=session_id,
+            owner_user_id=user.id,
+            account_type="COUNTERPARTY",
+            display_name=counterparty_ref.strip()[:100],
+            account_number=ref,
+            available_balance_vnd=0,
+        )
+        self.db.add(row)
+        self.db.flush()
+        return row
+
     def wallet_balance(self, session_id: str) -> int:
         row = self.db.scalar(
             select(Account).where(
@@ -182,10 +220,15 @@ class SandboxAdapter:
         for row in rows:
             require_vnd(row.amount_vnd, positive=True)
             account = self.account(session_id, row.account_type)
+            other = (
+                self.counterparty_account(session_id, row.counterparty_ref)
+                if row.counterparty_ref
+                else clearing
+            )
             source_id, destination_id = (
-                (clearing.id, account.id)
+                (other.id, account.id)
                 if row.direction == "INFLOW"
-                else (account.id, clearing.id)
+                else (account.id, other.id)
             )
             self.db.add(
                 Transaction(

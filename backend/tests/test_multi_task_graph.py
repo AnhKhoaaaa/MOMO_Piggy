@@ -500,6 +500,7 @@ def test_preview_of_saved_plan_edit_does_not_overwrite_unrelated_task(api_client
     )))
     recalculated = send(api_client, base, "Tính thử nếu sửa mục tiêu xe trong kế hoạch đang lưu thành 50 triệu").json()
     assert recalculated["status"] == "PREVIEW", recalculated
+    assert recalculated["reviewed_goals"][0]["target_amount_vnd"] == 50_000_000
     after = by_number(bank(db_engine), 2)
     assert after == before
     updated = send(api_client, base, "Lưu kế hoạch", preview=False, reviewed_preview_id=recalculated["preview_id"])

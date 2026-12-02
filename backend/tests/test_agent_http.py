@@ -340,7 +340,9 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         shock.raise_for_status()
         assert shock.json()["status"] == "PREVIEW"
         assert shock.json()["safe_surplus_vnd"] == configured["safe_surplus_vnd"]
-        assert "Ngân sách góp kỳ này trước khi trừ số đã góp là 7.000.000 VND" in shock.json()["ai_explanation"]
+        from app.services.grounding_validator import format_vnd
+        expected_period = format_vnd(configured["safe_surplus_vnd"] - 3_000_000)
+        assert f"Ngân sách góp kỳ này trước khi trừ số đã góp là {expected_period}" in shock.json()["ai_explanation"]
         cut = api_client.post(base + "/plan/generate?apply_changes=true", json={
             "raw_text": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
             "risk_level": 2,
@@ -413,3 +415,105 @@ def test_chat_attributes_suggested_cut_to_observed_category(api_client, memo, la
     assert f"nhóm {label} trung bình 5.000.000 VND/tháng" in result["ai_explanation"]
     assert label in result["ai_explanation"]
     assert any(option["type"] == "CUT_LEAKS" for option in result["feasibility"]["options"])
+
+
+def test_allocate_ef_surplus_to_selected_goal_without_llm(api_client):
+    base = "/api/v1/planner/sessions/ef-surplus-allocate"
+    cf = api_client.post(base + "/cashflow/analyze", json={
+        "persona_id": "tuan_kiet", "consent_granted": True,
+    }).raise_for_status().json()
+    expected_surplus = cf["emergency_fund"]["current_vnd"] - cf["emergency_fund"]["target_vnd"]
+    assert expected_surplus > 15_000_000
+
+    goals = [
+        {
+            "goal_id": "japan",
+            "title": "Đi Nhật",
+            "target_amount_vnd": 50_000_000,
+            "horizon_months": 4,
+            "existing_savings_vnd": 0,
+            "priority": "HIGH",
+            "goal_type": "TRAVEL",
+        },
+        {
+            "goal_id": "house",
+            "title": "Mua nhà",
+            "target_amount_vnd": 400_000_000,
+            "horizon_months": 60,
+            "existing_savings_vnd": 0,
+            "priority": "MEDIUM",
+            "goal_type": "HOUSE",
+        },
+    ]
+    baseline = api_client.post(base + "/plan/solve", json={
+        "goals": goals, "risk_level": 4, "preview": True,
+    }).raise_for_status().json()
+
+    # 1. Allocate excess EF surplus to Đi Nhật
+    res_japan = api_client.post(base + "/plan/allocate-ef-surplus", json={
+        "goals": goals,
+        "target_goal_id": "japan",
+        "risk_level": 4,
+        "preview": True,
+    }).raise_for_status().json()
+    assert res_japan["applied_amount_vnd"] == expected_surplus
+    assert res_japan["remaining_ef_surplus_vnd"] == 0
+    assert res_japan["target_goal_id"] == "japan"
+    updated_japan = {g["goal_id"]: g for g in res_japan["updated_goals"]}
+    assert updated_japan["japan"]["existing_savings_vnd"] == expected_surplus
+    assert updated_japan["house"]["existing_savings_vnd"] == 0
+    assert res_japan["plan"]["status"] == "PREVIEW"
+    assert res_japan["plan"]["total_monthly_required_vnd"] < baseline["total_monthly_required_vnd"]
+    assert "Đi Nhật" in res_japan["plan"]["ai_explanation"]
+
+    # 2. Allocate to second goal (Mua nhà) instead
+    res_house = api_client.post(base + "/plan/allocate-ef-surplus", json={
+        "goals": goals,
+        "target_goal_id": "house",
+        "risk_level": 4,
+        "preview": True,
+    }).raise_for_status().json()
+    updated_house = {g["goal_id"]: g for g in res_house["updated_goals"]}
+    assert res_house["applied_amount_vnd"] == expected_surplus
+    assert updated_house["japan"]["existing_savings_vnd"] == 0
+    assert updated_house["house"]["existing_savings_vnd"] == expected_surplus
+
+    # 3. Capping at goal remaining target leaves unused EF surplus
+    small_goal = [{
+        "goal_id": "phone",
+        "title": "Đổi điện thoại",
+        "target_amount_vnd": 10_000_000,
+        "horizon_months": 3,
+        "existing_savings_vnd": 0,
+    }]
+    res_capped = api_client.post(base + "/plan/allocate-ef-surplus", json={
+        "goals": small_goal,
+        "target_goal_id": "phone",
+        "risk_level": 3,
+        "preview": True,
+    }).raise_for_status().json()
+    assert res_capped["applied_amount_vnd"] == 10_000_000
+    assert res_capped["remaining_ef_surplus_vnd"] == expected_surplus - 10_000_000
+
+    # 4. Partial custom amount via slider (`amount_vnd`)
+    res_partial = api_client.post(base + "/plan/allocate-ef-surplus", json={
+        "goals": goals,
+        "target_goal_id": "japan",
+        "amount_vnd": 8_000_000,
+        "risk_level": 4,
+        "preview": True,
+    }).raise_for_status().json()
+    updated_partial = {g["goal_id"]: g for g in res_partial["updated_goals"]}
+    assert res_partial["applied_amount_vnd"] == 8_000_000
+    assert res_partial["remaining_ef_surplus_vnd"] == expected_surplus - 8_000_000
+    assert updated_partial["japan"]["existing_savings_vnd"] == 8_000_000
+
+    # 5. Guard against double allocation returns 422
+    double_alloc = api_client.post(base + "/plan/allocate-ef-surplus", json={
+        "goals": res_japan["updated_goals"],
+        "target_goal_id": "house",
+        "already_allocated_ef_vnd": expected_surplus,
+        "risk_level": 4,
+        "preview": True,
+    })
+    assert double_alloc.status_code == 422

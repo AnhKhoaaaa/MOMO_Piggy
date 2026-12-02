@@ -5,7 +5,11 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.schemas.core import CorePlanSolveRequest
+from app.schemas.core import (
+    AllocateEfSurplusRequest,
+    AllocateEfSurplusResponse,
+    CorePlanSolveRequest,
+)
 from app.schemas.planner import (
     AdvancePeriodResponse,
     ApplyShockV2Request,
@@ -49,11 +53,13 @@ from app.services.emergency_fund_service import (
     assess_emergency_fund,
     save_session_ef_assessment,
 )
+from app.services.errors import DomainValidationError
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import (
     deterministic_tradeoff_explanations,
     explain_plan_basis,
     format_tradeoff_summary,
+    format_vnd,
     solver_explanation,
 )
 from app.services.ledger_service import lock_session
@@ -378,44 +384,57 @@ def simulate_sandbox_transaction(
     )
 
 
-@router.post("/sessions/{session_id}/plan/solve", response_model=PlanGenerateResponse)
-def solve_structured_plan(
-    session_id: str, payload: CorePlanSolveRequest, db: DatabaseSession
-) -> PlanGenerateResponse:
-    """Independent Core entry point; the natural-language route remains Dev B's scope."""
-    cashflow = CashflowService(db).analyze(session_id)
-    capped_risk = min(payload.risk_level, get_session_suitability_cap(db, session_id))
+def _finalize_structured_plan(
+    *,
+    session_id: str,
+    db: Session,
+    cashflow: CashflowAnalyzeResponse,
+    goals: list,
+    risk_level: int,
+    skip_emergency_fund: bool,
+    monthly_budget_override_vnd: int | None,
+    preview: bool,
+    expected_active_plan_id: str | None,
+    change_reason: str,
+    explanation_prefix: str | None = None,
+) -> PlanPreviewResponse | ReadyPlanResponse:
+    """Solve portfolio allocation in pure Python and optionally persist active plan."""
+    capped_risk = min(risk_level, get_session_suitability_cap(db, session_id))
     simulation, contributions = PortfolioSolver().solve_with_details(
         cashflow,
-        payload.goals,
+        goals,
         capped_risk,
-        payload.skip_emergency_fund,
-        payload.monthly_budget_override_vnd,
+        skip_emergency_fund,
+        monthly_budget_override_vnd,
     )
     if simulation.feasibility.status == "OVER_BUDGET" and simulation.feasibility.options:
-        simulation.tradeoff_explanations = deterministic_tradeoff_explanations(simulation, payload.goals)
+        simulation.tradeoff_explanations = deterministic_tradeoff_explanations(simulation, goals)
     tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
     explanation = "\n\n".join(
-        part for part in (solver_explanation(simulation), tradeoff_summary, explain_plan_basis(simulation, cashflow))
+        part
+        for part in (
+            explanation_prefix,
+            solver_explanation(simulation),
+            tradeoff_summary,
+            explain_plan_basis(simulation, cashflow),
+        )
         if part
     )
-    if payload.preview:
+    if preview:
         return PlanPreviewResponse(status="PREVIEW", ai_explanation=explanation, **simulation.model_dump())
     store = PlannerMemoryStore(db)
     had_chat = bool(store.load(session_id).recent_messages)
     memory = store.save_plan(
         session_id,
-        expected_active_plan_id=payload.expected_active_plan_id,
-        goals=payload.goals,
+        expected_active_plan_id=expected_active_plan_id,
+        goals=goals,
         simulation=simulation,
-        risk_level_input=payload.risk_level,
+        risk_level_input=risk_level,
         goal_contributions=contributions,
-        change_reason="Structured Core test input",
+        change_reason=change_reason,
     )
     if had_chat:
-        goal_lines = "; ".join(
-            f"{g.title} ({g.horizon_months} tháng)" for g in payload.goals
-        )
+        goal_lines = "; ".join(f"{g.title} ({g.horizon_months} tháng)" for g in goals)
         store.save_turn(
             session_id,
             user_message=ChatMessage(role="USER", content="Chốt kế hoạch đang xem"),
@@ -431,6 +450,74 @@ def solve_structured_plan(
     db.commit()
     return ReadyPlanResponse(
         status="READY", plan_id=memory.plan_id, ai_explanation=explanation, **simulation.model_dump()
+    )
+
+
+@router.post("/sessions/{session_id}/plan/solve", response_model=PlanGenerateResponse)
+def solve_structured_plan(
+    session_id: str, payload: CorePlanSolveRequest, db: DatabaseSession
+) -> PlanGenerateResponse:
+    """Independent Core entry point; the natural-language route remains Dev B's scope."""
+    cashflow = CashflowService(db).analyze(session_id)
+    return _finalize_structured_plan(
+        session_id=session_id,
+        db=db,
+        cashflow=cashflow,
+        goals=payload.goals,
+        risk_level=payload.risk_level,
+        skip_emergency_fund=payload.skip_emergency_fund,
+        monthly_budget_override_vnd=payload.monthly_budget_override_vnd,
+        preview=payload.preview,
+        expected_active_plan_id=payload.expected_active_plan_id,
+        change_reason="Structured Core test input",
+    )
+
+
+@router.post("/sessions/{session_id}/plan/allocate-ef-surplus", response_model=AllocateEfSurplusResponse)
+def allocate_ef_surplus(
+    session_id: str, payload: AllocateEfSurplusRequest, db: DatabaseSession
+) -> AllocateEfSurplusResponse:
+    """Apply excess Emergency Fund capital directly to a chosen goal without calling LLM."""
+    cashflow = CashflowService(db).analyze(session_id)
+    total_ef_surplus = max(0, cashflow.emergency_fund.current_vnd - cashflow.emergency_fund.target_vnd)
+    available_ef_surplus = max(0, total_ef_surplus - payload.already_allocated_ef_vnd)
+    target_goal = next((g for g in payload.goals if g.goal_id == payload.target_goal_id), None)
+    if target_goal is None or target_goal.goal_type == "EMERGENCY":
+        raise DomainValidationError("Không tìm thấy mục tiêu hợp lệ để trích phần dư Quỹ khẩn cấp.")
+    goal_remaining = max(0, target_goal.target_amount_vnd - target_goal.existing_savings_vnd)
+    requested = payload.amount_vnd if payload.amount_vnd is not None else available_ef_surplus
+    applied_vnd = min(requested, available_ef_surplus, goal_remaining)
+    if applied_vnd <= 0:
+        raise DomainValidationError("Không còn phần dư Quỹ khẩn cấp khả dụng hoặc mục tiêu đã đủ vốn.")
+
+    updated_goals = [
+        g.model_copy(update={"existing_savings_vnd": g.existing_savings_vnd + applied_vnd})
+        if g.goal_id == target_goal.goal_id
+        else g
+        for g in payload.goals
+    ]
+    plan_response = _finalize_structured_plan(
+        session_id=session_id,
+        db=db,
+        cashflow=cashflow,
+        goals=updated_goals,
+        risk_level=payload.risk_level,
+        skip_emergency_fund=payload.skip_emergency_fund,
+        monthly_budget_override_vnd=payload.monthly_budget_override_vnd,
+        preview=payload.preview,
+        expected_active_plan_id=payload.expected_active_plan_id,
+        change_reason=f"Trích phần dư Quỹ khẩn cấp vào {target_goal.title}",
+        explanation_prefix=(
+            f"Đã trích {format_vnd(applied_vnd)} từ phần dư Quỹ khẩn cấp làm vốn ban đầu "
+            f"cho mục tiêu «{target_goal.title}»."
+        ),
+    )
+    return AllocateEfSurplusResponse(
+        applied_amount_vnd=applied_vnd,
+        remaining_ef_surplus_vnd=available_ef_surplus - applied_vnd,
+        target_goal_id=target_goal.goal_id,
+        updated_goals=updated_goals,
+        plan=plan_response,
     )
 
 

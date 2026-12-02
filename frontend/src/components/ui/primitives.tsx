@@ -1,5 +1,6 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { CheckIcon } from "./icons";
 
@@ -51,10 +52,10 @@ export function InfoDot({ symbol = "i", onClick, label, tone = "visor", size = 2
 }
 
 /* ---------- Checkbox ---------- */
-export function Checkbox({ checked, onChange, children, className }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; className?: string }) {
+export function Checkbox({ checked, onChange, children, className, descriptionId }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; className?: string; descriptionId?: string }) {
   return (
     <label className={cn("flex cursor-pointer items-start gap-3", className)}>
-      <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="peer sr-only" checked={checked} aria-describedby={descriptionId} onChange={(e) => onChange(e.target.checked)} />
       <span
         aria-hidden
         className={cn(
@@ -80,21 +81,54 @@ export function RadioDot({ on }: { on: boolean }) {
 }
 
 /* ---------- Tabs dạng viên thuốc ---------- */
-export function PillTabs<T extends string | number>({ tabs, value, onChange, label }: { tabs: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
+export function PillTabs<T extends string | number>({ tabs, value, onChange, label, id, sharedPanel, compact }: {
+  tabs: { value: T; label: string; updated?: boolean }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  id?: string;
+  sharedPanel?: boolean;
+  compact?: boolean;
+}) {
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const targets: Record<string, number> = {
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    const next = targets[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    onChange(tabs[next].value);
+  }
+
   return (
-    <div role="tablist" aria-label={label} className="flex rounded-full bg-white p-1">
-      {tabs.map((t) => {
+    <div role="tablist" aria-label={label}
+      className={cn("piggy-tabs relative isolate flex shrink-0 gap-1 rounded-full border border-line bg-white", compact ? "p-0.5" : "p-1")}
+      data-compact={compact || undefined}
+      style={{ "--piggy-tab-index": tabs.findIndex((tab) => tab.value === value), "--piggy-tab-count": Math.max(1, tabs.length) } as CSSProperties}
+    >
+      {tabs.map((t, index) => {
         const on = t.value === value;
         return (
           <button
             key={String(t.value)}
             role="tab"
             type="button"
+            id={id && `${id}-tab-${t.value}`}
+            aria-controls={id && (sharedPanel ? `${id}-panel` : `${id}-panel-${t.value}`)}
+            aria-label={t.label}
+            aria-describedby={t.updated && id ? `${id}-tab-${t.value}-updated` : undefined}
             aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            onKeyDown={(event) => navigate(event, index)}
             onClick={() => onChange(t.value)}
-            className={cn("h-10 flex-1 rounded-full text-[13px] font-semibold", on ? "bg-ink text-white" : "text-ink")}
+            className={cn("piggy-press flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 py-1 text-[13px] leading-tight font-semibold wrap-anywhere", on ? "text-white" : "text-ink")}
           >
             {t.label}
+            {t.updated && <><span aria-hidden className="size-2 shrink-0 rounded-full bg-pink-400" /><span id={id && `${id}-tab-${t.value}-updated`} className="sr-only">Mới cập nhật</span></>}
           </button>
         );
       })}
@@ -110,7 +144,7 @@ export function OptionTile({ selected, onClick, label, sub, className, outline }
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "flex min-h-12 flex-1 flex-col items-center justify-center rounded-btn px-2 py-2 text-center text-xs font-semibold",
+        "piggy-press flex min-h-12 flex-1 flex-col items-center justify-center rounded-btn px-2 py-2 text-center text-xs font-semibold",
         outline ? cn("border bg-white text-ink", selected ? "border-ink ring-1 ring-inset ring-ink" : "border-line")
           : selected ? "bg-ink text-white" : "border border-line bg-white text-ink",
         className,
@@ -149,7 +183,7 @@ export function ProgressBar({ value, className, tone = "ink" }: { value: number;
   const fill = { ink: "bg-ink", pink: "bg-pink-400", white: "bg-white" }[tone];
   return (
     <div className={cn("h-2 overflow-hidden rounded-full bg-visor-50", className)}>
-      <div className={cn("h-full rounded-full transition-[width]", fill)} style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} />
+      <div className={cn("piggy-progress-fill h-full rounded-full transition-[width] duration-500", fill)} style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} />
     </div>
   );
 }
@@ -184,25 +218,64 @@ export function Field({ label, value, onChange, placeholder, inputMode, error, b
 
 /* ---------- Tấm trượt từ dưới (bottom sheet) ---------- */
 export function Sheet({ open, onClose, children, label }: { open: boolean; onClose?: () => void; children: React.ReactNode; label: string }) {
-  useEffect(() => {
-    if (!open || !onClose) return;
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-40 mx-auto max-w-(--app-w)" role="dialog" aria-modal="true" aria-label={label}>
-      <button type="button" aria-label="Đóng" onClick={onClose} className="absolute inset-0 bg-ink/45" tabIndex={-1} />
-      <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col gap-4 overflow-y-auto rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <div className="relative flex items-center justify-center pt-0.5">
+  return <OpenSheet onClose={onClose} label={label}>{children}</OpenSheet>;
+}
+
+function OpenSheet({ onClose, label, children }: { onClose?: () => void; label: string; children: React.ReactNode }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    const background = [...document.querySelectorAll<HTMLElement>("[data-piggy-background]")].filter((element) => !element.inert);
+    background.forEach((element) => { element.inert = true; });
+    (closeButton.current ?? dialog.current)?.focus({ preventScroll: true });
+    return () => {
+      background.forEach((element) => { element.inert = false; });
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function keepFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && onClose) {
+      event.preventDefault();
+      onClose();
+    }
+    if (event.key !== "Tab") return;
+    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
+    )].filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!first || (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) || (!event.shiftKey && document.activeElement === last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+
+  const frame = typeof document === "undefined" ? null : document.getElementById("piggy-app-frame");
+  const overlay = (
+    <div className={cn("inset-0 z-40", frame ? "absolute" : "fixed mx-auto max-w-(--app-w)")}>
+      <div aria-hidden="true" onClick={onClose} className="piggy-backdrop-enter absolute inset-0 bg-ink/45" />
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        onKeyDown={keepFocus}
+        className="piggy-sheet-enter absolute inset-x-0 bottom-0 flex max-h-[92%] flex-col gap-3 overflow-y-auto rounded-t-sheet bg-white px-5 pt-2.5 pb-[max(16px,env(safe-area-inset-bottom))] outline-none overscroll-y-contain md:pb-4"
+      >
+        <div className="flex min-h-11 shrink-0 items-center justify-center">
           <span aria-hidden className="h-[5px] w-10 shrink-0 rounded-full bg-line" />
           {onClose && (
             <button
+              ref={closeButton}
               type="button"
               aria-label="Đóng hộp thoại"
               onClick={onClose}
-              className="absolute right-0 -top-0.5 grid size-8 place-items-center rounded-full bg-visor-50 text-sm font-bold text-ink hover:bg-visor-100"
+              className="absolute right-4 top-2.5 grid size-11 place-items-center rounded-full bg-visor-50 text-sm font-bold text-ink hover:bg-visor-200"
             >
               ✕
             </button>
@@ -212,14 +285,16 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
       </div>
     </div>
   );
+  return frame ? createPortal(overlay, frame) : overlay;
 }
 
 /* ---------- Skeleton / lỗi tải ---------- */
 export function Loading({ lines = 3 }: { lines?: number }) {
   return (
-    <div className="flex flex-col gap-3 p-4" aria-busy="true" aria-live="polite">
+    <div className="flex flex-col gap-3" role="status">
+      <span className="sr-only">Đang tải dữ liệu</span>
       {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="h-16 animate-pulse rounded-card bg-white/70" />
+        <div aria-hidden key={i} className="h-16 animate-pulse rounded-card bg-white/70" />
       ))}
     </div>
   );

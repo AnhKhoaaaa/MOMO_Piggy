@@ -2,9 +2,9 @@
 
 import logging
 import math
-import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from fractions import Fraction
 
@@ -28,6 +28,7 @@ from app.schemas.planner import (
     CashflowCategoryTotal,
     CashflowCategoryTransaction,
     CashflowLeak,
+    CashflowMonthCategory,
     CashflowMonthTotals,
     CashflowReportCategory,
     CashflowScheduleUpdate,
@@ -41,6 +42,7 @@ from app.schemas.planner import (
     UncategorizedReviewItem,
 )
 from app.services.cashflow_schedule import build_schedule, normalize
+from app.services.cashflow_taxonomy import compiled_taxonomy, recurring_signature
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.one_off_expense import chat_expense_adjustment, is_one_off_memo
@@ -120,6 +122,11 @@ class CashflowService:
             self.today, config.get("import_batch"),
         )
 
+    @staticmethod
+    def _with_reviewed_amounts(rows: list[ObservedTransaction], config: dict) -> list[ObservedTransaction]:
+        amounts = config.get("cashflow_reviewed_amounts", {})
+        return [replace(row, amount_vnd=amounts[row.tx_id]) if row.tx_id in amounts else row for row in rows]
+
     def category_transactions(
         self, session_id: str, direction: Direction, category: CashflowReportCategory,
         *, offset: int, limit: int,
@@ -134,6 +141,7 @@ class CashflowService:
         config = consent.configuration_json
         rows = self._statement_rows(session_id, config)
         categories = self._classify(session_id, rows, {}, persist=False)
+        rows = self._with_reviewed_amounts(rows, config)
         flags = config.get("cashflow_one_off", {})
         matching = [
             row for row in reversed(rows)
@@ -281,40 +289,45 @@ class CashflowService:
         config = dict(consent.configuration_json or {})
         if not consent.granted or config.get("manual") is not None:
             raise CashflowNotConfiguredError("Hãy chọn nguồn sao kê để xác nhận giao dịch.")
-        rows = self.adapter.history(
-            session_id, month_start(self.today, 1 - self.policy.cashflow.window_months),
-            self.today, config.get("import_batch"),
-        )
-        if not any(
-            row.tx_id == request.transaction_id and row.direction == "OUTFLOW" and not row.internal
-            for row in rows
-        ):
+        row = next((row for row in self._statement_rows(session_id, config) if row.tx_id == request.transaction_id), None)
+        if row is None or row.direction != "OUTFLOW" or row.internal:
             raise PlanVersionConflictError("Giao dịch này không còn trong sao kê đang phân tích.")
-        allowed_expenses = {
-            CashflowCategory.EXPENSE_FIXED,
-            CashflowCategory.EXPENSE_DINING,
-            CashflowCategory.EXPENSE_SHOPPING,
-            CashflowCategory.EXPENSE_OTHER,
-        }
+
+        if request.category is not None:
+            self._set_reviewed_category(session_id, request.transaction_id, request.category, config)
+        if request.amount_vnd is not None:
+            require_vnd(request.amount_vnd, positive=True)
+            amounts = dict(config.get("cashflow_reviewed_amounts", {}))
+            if request.amount_vnd == row.amount_vnd:
+                amounts.pop(row.tx_id, None)
+            else:
+                amounts[row.tx_id] = request.amount_vnd
+            config["cashflow_reviewed_amounts"] = amounts
+        consent.configuration_json = config
+        self.db.flush()
+        return self.analyze(session_id)
+
+    def _set_reviewed_category(
+        self, session_id: str, transaction_id: str, category: CashflowReportCategory, config: dict,
+    ) -> None:
         flags = dict(config.get("cashflow_one_off", {}))
-        if request.category == "ONE_OFF":
+        if category == "ONE_OFF":
             resolved_category = CashflowCategory.EXPENSE_OTHER
-            flags[request.transaction_id] = True
-        elif request.category in allowed_expenses:
-            resolved_category = request.category
-            flags[request.transaction_id] = False
+        elif category in EXPENSES and category != CashflowCategory.UNCATEGORIZED:
+            resolved_category = category
         else:
             raise DomainValidationError("Chỉ hỗ trợ xác nhận khoản chi vào nhóm chi tiêu hoặc chi một lần.")
-        consent.configuration_json = {**config, "cashflow_one_off": flags}
+        flags[transaction_id] = category == "ONE_OFF"
+        config["cashflow_one_off"] = flags
         meta = self.db.scalar(
             select(CashflowTransactionMeta).where(
                 CashflowTransactionMeta.demo_session_id == session_id,
-                CashflowTransactionMeta.transaction_id == request.transaction_id,
+                CashflowTransactionMeta.transaction_id == transaction_id,
             )
         )
         if meta is None:
             meta = CashflowTransactionMeta(
-                demo_session_id=session_id, transaction_id=request.transaction_id
+                demo_session_id=session_id, transaction_id=transaction_id
             )
             self.db.add(meta)
         meta.category = resolved_category.value
@@ -322,8 +335,6 @@ class CashflowService:
         meta.is_fixed = resolved_category == CashflowCategory.EXPENSE_FIXED
         meta.user_overridden = True
         meta.needs_review = False
-        self.db.flush()
-        return self.analyze(session_id)
 
     def analyze(
         self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
@@ -429,6 +440,7 @@ class CashflowService:
             if model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names
                 consent.configuration_json = config
+        rows = self._with_reviewed_amounts(rows, config)
         income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
         category_totals, review = defaultdict(int), []
         current_month = month_start(self.today)
@@ -451,6 +463,7 @@ class CashflowService:
         expense_items = []
         report_groups = defaultdict(list)
         month_totals = defaultdict(lambda: [0, 0, 0])
+        month_categories = defaultdict(int)
         observed_months = set()
         for row in rows:
             category = categories[row.tx_id]
@@ -461,6 +474,7 @@ class CashflowService:
             if reported != CashflowCategory.INTERNAL_TRANSFER:
                 slot = 0 if row.direction == "INFLOW" else 2 if reported == "ONE_OFF" else 1
                 month_totals[month][slot] += row.amount_vnd
+                month_categories[month, row.direction, reported] += row.amount_vnd
             if row.direction == "OUTFLOW" and not row.internal:
                 one_time = reported == "ONE_OFF"
                 expense_items.append(OneOffExpenseItem(
@@ -510,12 +524,16 @@ class CashflowService:
         )
         volatile = volatility >= Fraction(str(cfg.volatility_threshold))
         sorted_income = sorted(monthly_income)
-        # BR-01: use 3-month median as baseline income; fallback to min if < 3 months.
-        stable = (
-            sorted_income[len(sorted_income) // 2]
-            if len(sorted_income) >= 3
-            else min(sorted_income)
-        )
+        # BR-01: use median as baseline income across observed window; fallback to min if < 3 months.
+        if len(sorted_income) >= 3:
+            mid = len(sorted_income) // 2
+            stable = (
+                sorted_income[mid]
+                if len(sorted_income) % 2 == 1
+                else (sorted_income[mid - 1] + sorted_income[mid]) // 2
+            )
+        else:
+            stable = min(sorted_income)
         fixed_avg = math.ceil(Fraction(sum(fixed.values()), len(active_months)))
         variable_avg = math.ceil(Fraction(sum(variable.values()), len(active_months)))
         safe = max(0, stable - fixed_avg - variable_avg)
@@ -567,6 +585,10 @@ class CashflowService:
                     )
                     for month, totals in sorted(month_totals.items())
                 ],
+                monthly_categories=[
+                    CashflowMonthCategory(month=month, direction=direction, category=category, amount_vnd=amount)
+                    for (month, direction, category), amount in sorted(month_categories.items())
+                ],
                 groups=[
                     CashflowCategoryTotal(
                         direction=direction, category=category,
@@ -597,7 +619,7 @@ class CashflowService:
         result._basis = CashflowBasis(
             source=source, variable_expenses_vnd=variable_avg,
             additional_expenses_vnd=one_off, rounding_unit_vnd=unit,
-            history_months=cfg.window_months,
+            history_months=len(observed_months) or cfg.window_months,
             shock_note=shock_note,
         )
         return result
@@ -656,21 +678,57 @@ class CashflowService:
                 and observed.memo.strip()
                 and not observed.internal
             ):
-                groups[(observed.counterparty_number, normalize(observed.memo))].append(
-                    observed
-                )
+                sig = recurring_signature(observed.memo)
+                if sig:
+                    groups[(observed.counterparty_number, sig)].append(observed)
 
-        def recurring(row):
-            if row.direction != "OUTFLOW" or not row.memo.strip():
+        total_observed_months = max(1, len({month_start(r.date) for r in rows if not r.internal}))
+        min_recurring_months = 2 if total_observed_months <= 3 else 3
+        month_counts_by_group = {
+            key: Counter(month_start(item.date) for item in items)
+            for key, items in groups.items()
+        }
+
+        def _recurring_day_matches(a: date, b: date) -> bool:
+            if abs(a.day - b.day) <= 4:
+                return True
+            return month_start(a) != month_start(b) and 26 <= abs((a - b).days) <= 35
+
+        def _recurring_component_months(
+            row: ObservedTransaction, matches: list[ObservedTransaction], tol_pct: int,
+        ) -> set[date]:
+            visited = {row.tx_id}
+            queue = [row]
+            months = {month_start(row.date)}
+            while queue:
+                curr = queue.pop()
+                for item in matches:
+                    if item.tx_id in visited:
+                        continue
+                    if (
+                        _recurring_day_matches(item.date, curr.date)
+                        and abs(item.amount_vnd - curr.amount_vnd) * 100
+                        <= max(item.amount_vnd, curr.amount_vnd) * tol_pct
+                    ):
+                        visited.add(item.tx_id)
+                        months.add(month_start(item.date))
+                        queue.append(item)
+            return months
+
+        def recurring(row: ObservedTransaction) -> bool:
+            if row.direction != "OUTFLOW" or not row.memo.strip() or row.internal:
                 return False
-            matches = groups[(row.counterparty_number, normalize(row.memo))]
-            months = {
-                month_start(item.date)
-                for item in matches
-                if abs(item.date.day - row.date.day) <= 3
-                and abs(item.amount_vnd - row.amount_vnd) * 100 <= row.amount_vnd * 5
-            }
-            return len(months) >= 2
+            sig = recurring_signature(row.memo)
+            if not sig:
+                return False
+            group_key = (row.counterparty_number, sig)
+            matches = groups[group_key]
+            # Fixed monthly commitments normally settle once per calendar month (reject multi-visit retail noise).
+            if len(matches) > len(month_counts_by_group[group_key]):
+                return False
+            if len(_recurring_component_months(row, matches, 10)) >= min_recurring_months:
+                return True
+            return len(_recurring_component_months(row, matches, 25)) >= 3
 
         labels, unknown = {}, []
         for row in rows:
@@ -706,33 +764,16 @@ class CashflowService:
                         break
                 if confidence == 0:
                     memo = normalize(row.memo)
-                    if row.direction == "INFLOW":
-                        if re.search(r"\b(luong|salary|payroll)\b", memo):
-                            category, confidence = CashflowCategory.INCOME_STABLE, 1.0
-                        elif re.search(r"\b(thuong|bonus)\b", memo):
-                            category, confidence = CashflowCategory.INCOME_ONEOFF, 1.0
-                    else:
-                        for keywords, assigned in [
-                            (
-                                r"\b(tien nha|phong tro|thue nha|dien nuoc|tien dien|tien nuoc|internet|wifi|hoc phi|bao hiem|gui xe|rent)\b",
-                                CashflowCategory.EXPENSE_FIXED,
-                            ),
-                            (
-                                r"\b(shopee|tiktok|lazada|tiki|shopping|quan ao|mua sam)\b",
-                                CashflowCategory.EXPENSE_SHOPPING,
-                            ),
-                            (
-                                r"\b(grab food|grabfood|shopeefood|baemin|tra sua|ca phe|cafe|com trua|an uong|food|com|pho|bun)\b",
-                                CashflowCategory.EXPENSE_DINING,
-                            ),
-                            (
-                                r"\b(sieu thi|do dung|concert|winmart|bach hoa xanh|coopmart|grab|xanh sm|be)\b",
-                                CashflowCategory.EXPENSE_OTHER,
-                            ),
-                        ]:
-                            if re.search(keywords, memo):
-                                category, confidence = assigned, 1.0
-                                break
+                    taxonomy = compiled_taxonomy()
+                    rules_list = (
+                        taxonomy["inflow_res"]
+                        if row.direction == "INFLOW"
+                        else taxonomy["outflow_res"]
+                    )
+                    for assigned, pattern in rules_list:
+                        if pattern.search(memo):
+                            category, confidence = assigned, 1.0
+                            break
                 if confidence == 0 and recurring(row):
                     category, confidence = CashflowCategory.EXPENSE_FIXED, 1.0
             if not self._compatible(row, category):

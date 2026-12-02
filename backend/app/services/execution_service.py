@@ -85,6 +85,11 @@ class WithdrawalScheduleConflict(PlanVersionConflictError):
     """The installment would leave too little money for confirmed bills."""
 
 
+def _post_contribution_spending(config: dict, period: int) -> int:
+    spending = config.get("post_contribution_spending") or {}
+    return spending.get("total_vnd", 0) if spending.get("period") == period else 0
+
+
 class ExecutionService:
     def __init__(self, db: Session):
         self.db, self.adapter, self.policy = db, SandboxAdapter(db), load_policy()
@@ -122,6 +127,9 @@ class ExecutionService:
         if simulation.planned_monthly_vnd == 0:
             raise DomainValidationError("A zero-contribution plan cannot be executed")
         today = planning_date(now)
+        period, _, _ = self._period_context(session_id, today)
+        if _post_contribution_spending(get_planning_config(self.db, session_id), period):
+            raise PlanVersionConflictError("Kỳ này đã góp. Sang kỳ tiếp theo để dùng kế hoạch mới.")
         current = CashflowService(self.db, today=today).analyze(session_id)
         capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
         amount = simulation.planned_monthly_vnd
@@ -177,7 +185,7 @@ class ExecutionService:
     ) -> WithdrawalCapacity:
         period, offset, _ = self._period_context(session_id, today)
         if offset > 0:
-            contributed_vnd = self._executed_vnd_for_period(session_id, period)
+            contributed_vnd = self.contributed_in_period(session_id, period)
         else:
             start = datetime.combine(month_start(today), time.min, PLANNING_TZ)
             end = datetime.combine(month_start(today, 1), time.min, PLANNING_TZ)
@@ -264,7 +272,9 @@ class ExecutionService:
     ) -> InstallmentProposal | None:
         lock_session(self.db, session_id)
         now = utc_now()
-        _, _, active_period_month = self._period_context(session_id, planning_date(now))
+        period, _, active_period_month = self._period_context(session_id, planning_date(now))
+        if _post_contribution_spending(get_planning_config(self.db, session_id), period):
+            return None
         plan = self.db.scalar(select(FinancialPlan).where(
             FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active,
             FinancialPlan.status == "DRAFT",
@@ -512,7 +522,7 @@ class ExecutionService:
         start = datetime.combine(planning_date(now), time.min, PLANNING_TZ)
         return self._executed_vnd_between(session_id, start, start + timedelta(days=1))
 
-    def _executed_vnd_for_period(self, session_id: str, period: int) -> int:
+    def contributed_in_period(self, session_id: str, period: int) -> int:
         events = self.db.scalars(
             select(AuditEvent.metadata_json).where(
                 AuditEvent.demo_session_id == session_id,
@@ -534,12 +544,11 @@ class ExecutionService:
         )
         if active is None:
             raise ServiceNotFoundError("Chưa có kế hoạch đang chạy để chuyển sang kỳ tiếp theo.")
-        if active.status != "EXECUTED":
-            raise PlanVersionConflictError("Hãy thực thi kỳ hiện tại trước khi chuyển sang tháng tiếp theo.")
-
         now = utc_now()
         today = planning_date(now)
         current_period, month_offset, _ = self._period_context(session_id, today)
+        if active.status != "EXECUTED" and not _post_contribution_spending(get_planning_config(self.db, session_id), current_period):
+            raise PlanVersionConflictError("Hãy thực thi kỳ hiện tại trước khi chuyển sang tháng tiếp theo.")
         next_period = current_period + 1
         next_offset = month_offset + 1
         next_month = month_start(today, next_offset)
@@ -622,6 +631,11 @@ class ExecutionService:
         proposal = InstallmentProposal.model_validate(pending["proposal"])
         if proposal_id is not None and proposal.proposal_id != proposal_id:
             raise PlanVersionConflictError("Đề xuất đã thay đổi; vui lòng thử lại.")
+        now = utc_now()
+        period, _, _ = self._period_context(session_id, planning_date(now))
+        if _post_contribution_spending(get_planning_config(self.db, session_id), period):
+            raise PlanVersionConflictError("Kỳ này đã góp. Hãy cập nhật kế hoạch qua trò chuyện với Piggy.")
+        self._reviewed_installment(session_id, active, pending, now)
 
         goals = [SolverGoal.model_validate(g) for g in active.goals_json]
         changes_by_id = {c.goal_id: c for c in proposal.changes}
@@ -731,22 +745,27 @@ class ExecutionService:
         now = utc_now()
         today = planning_date(now)
         current_period, _, active_period_month = self._period_context(session_id, today)
+        consent = self.db.scalar(select(ConsentRecord).where(
+            ConsentRecord.demo_session_id == session_id, ConsentRecord.purpose == "PLANNING",
+        ))
+        config = (consent.configuration_json or {}) if consent is not None else {}
+        contributed_vnd = self.contributed_in_period(session_id, current_period) if active else 0
+        spending = _post_contribution_spending(config, current_period)
         capacity = None
-        if include_withdrawal_capacity and state is not None and state.status == "DRAFT":
+        period_budget = None
+        if include_withdrawal_capacity and state is not None:
             try:
                 current = CashflowService(self.db, today=today).analyze(session_id)
             except CashflowNotConfiguredError:
                 pass
             else:
-                capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
-        consent = self.db.scalar(select(ConsentRecord).where(
-            ConsentRecord.demo_session_id == session_id, ConsentRecord.purpose == "PLANNING",
-        ))
-        config = (consent.configuration_json or {}) if consent is not None else {}
+                period_budget = current.period_budget_vnd
+                if not spending and state.status == "DRAFT":
+                    capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)
         session = self.db.get(DemoSession, session_id)
         pending = config.get("installment_proposal") or {}
         proposal = pending.get("proposal")
-        if not state or state.status != "DRAFT" or not proposal or (
+        if not state or state.status != "DRAFT" or spending or not proposal or (
             proposal["plan_id"] != state.plan_id or proposal["month"] != active_period_month.isoformat()
         ):
             proposal = None
@@ -788,6 +807,9 @@ class ExecutionService:
             )),
             ai_categorization_granted=bool(consent and consent.granted and config.get("cashflow_ai_consent")),
             current_period=current_period,
+            current_period_contributed_vnd=contributed_vnd,
+            post_contribution_spending_vnd=spending,
+            period_budget_vnd=period_budget,
             executed_periods=executed_periods,
             simulated_month=active_period_month,
             goal_progress=goal_progress,

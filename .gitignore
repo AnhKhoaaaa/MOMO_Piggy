@@ -6,6 +6,7 @@ __pycache__/
 venv/
 env/
 .pytest_cache/
+.ruff_cache/
 .test-tmp/
 .coverage
 htmlcov/
@@ -15,15 +16,23 @@ build/
 
 # Environments & Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
 *.pem
 *.key
 
 # Databases & Local Runtime
 *.db
+*.db-journal
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite*-journal
+*.sqlite*-shm
+*.sqlite*-wal
+*.log
 logs/
 
 # Node / Next.js
@@ -43,5 +52,7 @@ data/raw_factsheets/*.pdf
 Thumbs.db
 .vscode/
 .idea/
+.aws/
+.codex/
 
 /output/

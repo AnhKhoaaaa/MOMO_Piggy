@@ -156,7 +156,7 @@ export function LiveChatScreen({ sessionId }: SessionProps) {
   }
 
   return (
-    <Screen className="h-dvh min-h-0! md:h-[calc(100dvh-48px)]">
+    <Screen fixed>
       <ChatHeader back="/app/cash-flow" />
       <main ref={transcript} aria-label="Tin nhắn trò chuyện" tabIndex={0}
         className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-visor-400"

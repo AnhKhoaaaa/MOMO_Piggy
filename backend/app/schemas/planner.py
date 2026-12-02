@@ -84,6 +84,7 @@ class SimulateTransactionRequest(CashflowTransactionInput):
 
 class CashflowTransactionOverride(CashflowTransactionInput):
     date: date
+    counterparty_ref: str | None = None
 
 
 class CashflowAnalyzeRequest(PlannerModel):
@@ -130,7 +131,14 @@ class OneOffExpenseUpdate(PlannerModel):
 
 class CashflowCategoryReviewUpdate(PlannerModel):
     transaction_id: Identifier
-    category: CashflowCategory | Literal["ONE_OFF"]
+    category: CashflowCategory | Literal["ONE_OFF"] | None = None
+    amount_vnd: PositiveVnd | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> Self:
+        if self.category is None and self.amount_vnd is None:
+            raise ValueError("Provide a category or an amount")
+        return self
 
 
 class OneOffExpenseItem(PlannerModel):
@@ -159,11 +167,19 @@ class CashflowMonthTotals(PlannerModel):
     one_off_outflow_vnd: Vnd
 
 
+class CashflowMonthCategory(PlannerModel):
+    month: date
+    direction: Direction
+    category: CashflowReportCategory
+    amount_vnd: Vnd
+
+
 class CashflowCategoryBreakdown(PlannerModel):
     month: date
     observed_month_count: MonthIndex
     groups: list[CashflowCategoryTotal] = Field(default_factory=list)
     monthly_totals: list[CashflowMonthTotals] = Field(default_factory=list)
+    monthly_categories: list[CashflowMonthCategory] = Field(default_factory=list)
 
 
 class CashflowCategoryTransaction(PlannerModel):
@@ -568,6 +584,9 @@ class PlanPreviewResponse(SimulationResult):
     ai_explanation: str = ""
     installment_proposal: InstallmentProposal | None = None
     preview_id: Identifier | None = None
+    reviewed_goals: list[SolverGoal] | None = None
+    reviewed_active_plan_id: Identifier | None = None
+    reviewed_risk_level: RiskLevel | None = None
 
 
 class AnswerSource(PlannerModel):
@@ -825,6 +844,9 @@ class PlannerStateResponse(PlannerModel):
     has_wallet_activity: bool = False
     ai_categorization_granted: bool = False
     current_period: PositiveInt = 1
+    current_period_contributed_vnd: Vnd = 0
+    post_contribution_spending_vnd: Vnd = 0
+    period_budget_vnd: Vnd | None = None
     executed_periods: MonthIndex = 0
     simulated_month: date | None = None
     goal_progress: list[GoalProgressItem] = Field(default_factory=list)

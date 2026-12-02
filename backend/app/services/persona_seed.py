@@ -8,6 +8,7 @@ from app.models import Transaction
 from app.schemas.planner import CashflowTransactionOverride
 from app.services.errors import DomainValidationError
 from app.services.sandbox_adapter import SandboxAdapter, month_start
+from app.services.statement_generator import generate_statement_rows, load_persona_profile
 
 PERSONAS = {
     "minh_anh": (
@@ -126,6 +127,8 @@ _MONTHLY_SPECIAL_ITEMS: dict[str, dict[int, list[tuple[int, str, int, str]]]] = 
 
 
 def _build_persona_rows(persona_id: str, today: date) -> list[CashflowTransactionOverride]:
+    if (profile := load_persona_profile(persona_id)) is not None:
+        return generate_statement_rows(profile, today)
     rows: list[CashflowTransactionOverride] = []
     common = _COMMON_MONTHLY_ITEMS[persona_id]
     special_by_month = _MONTHLY_SPECIAL_ITEMS[persona_id]
@@ -156,6 +159,7 @@ def seed_persona(
         if explicit and session.seed_scenario != persona_id:
             raise DomainValidationError("Use a new session to switch personas")
         return
+    profile = load_persona_profile(persona_id)
     name, _, _, _, emergency = PERSONAS[persona_id]
     session.display_name, session.seed_scenario = name, persona_id
     adapter.import_history(session_id, _build_persona_rows(persona_id, today), source="SEED")
@@ -163,10 +167,10 @@ def seed_persona(
         adapter.account(session_id),
         adapter.account(session_id, "SIMULATED_BANK"),
     )
-    wallet.available_balance_vnd = 20_000_000
-    bank.available_balance_vnd = 5_000_000
+    wallet.available_balance_vnd = profile.initial_wallet_vnd if profile else 20_000_000
+    bank.available_balance_vnd = profile.initial_bank_vnd if profile else 5_000_000
     bucket = adapter.account(session_id, "TUI_THAN_TAI")
-    bucket.available_balance_vnd = emergency
+    bucket.available_balance_vnd = profile.initial_emergency_fund_vnd if profile else emergency
     # Historical internal transfer (blank memo) must never count as spending.
     adapter.db.add(
         Transaction(

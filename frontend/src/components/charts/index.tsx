@@ -1,35 +1,84 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { FundSegment, MonthFlow, ProjectionPoint } from "@/core/types";
-import { dec } from "@/core/format";
+import { dec, vnd } from "@/core/format";
 import type { Simulation } from "@/core/api/planner";
 import { cn } from "@/lib/cn";
 
+const compactAmount = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 });
+
 /* ---------- Thu/chi 3 tháng (US2.02) ---------- */
-export function CashflowBars({ months }: { months: MonthFlow[] }) {
+type CashflowColumn = { month: string; direction: "INFLOW" | "OUTFLOW" };
+
+export function CashflowBars({ months, getBreakdown }: {
+  months: MonthFlow[];
+  getBreakdown?: (column: CashflowColumn) => { label: string; amountVnd: number }[] | undefined;
+}) {
+  const tooltipId = useId();
+  const [hovered, setHovered] = useState<CashflowColumn>();
+  const [focused, setFocused] = useState<CashflowColumn>();
+  const [tapped, setTapped] = useState<CashflowColumn>();
+  const selected = hovered ?? focused ?? tapped;
+  const selectedMonth = months.find((month) => month.id === selected?.month);
+  const rows = selected && getBreakdown?.(selected);
   const max = Math.max(...months.map((m) => Math.max(m.income, m.spend + m.shock)), 1);
   const H = 96;
-  const tr = (n: number) => `${String(Math.round(n / 100_000) / 10).replace(".", ",")}`;
   const label = months
-    .map((m) => `${m.label} thu ${tr(m.income)} triệu chi ${tr(m.spend)} triệu${m.shock ? ` cộng ${tr(m.shock)} triệu đột xuất` : ""}`)
-    .join("; ");
+    .map((m) => `${m.label} thu ${vnd(m.income)}, chi ${vnd(m.spend + m.shock)}`)
+    .join(". ");
   return (
-    <div role="img" aria-label={label} className="grid grid-cols-3 gap-2 pt-2">
+    <div role={getBreakdown ? "group" : "img"} aria-label={getBreakdown ? "Nguồn thu và nhóm chi theo tháng" : label}
+      onPointerLeave={() => setHovered(undefined)}
+      onKeyDown={(event) => { if (event.key === "Escape") { setHovered(undefined); setFocused(undefined); setTapped(undefined); } }}
+      className="relative grid gap-1 pt-2"
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, months.length)}, minmax(0, 1fr))` }}>
       {months.map((m) => (
-        <div key={m.id} className="flex flex-col items-center gap-1">
-          <div className="flex items-end gap-1" style={{ height: H }}>
-            <span className="w-[18px] rounded-t bg-visor-200" style={{ height: (m.income / max) * H }} />
-            <span className="flex w-[18px] flex-col justify-end overflow-hidden rounded-t" style={{ height: ((m.spend + m.shock) / max) * H }}>
-              {m.shock > 0 && <span className="w-full bg-pink-400" style={{ height: (m.shock / max) * H }} />}
-              <span className="w-full flex-1 bg-ink" />
-            </span>
+        <div key={m.id} className="flex min-w-0 flex-col items-center gap-1">
+          <div className="flex w-full items-end justify-center gap-px border-b border-line">
+            {(["INFLOW", "OUTFLOW"] as const).map((direction) => {
+              const income = direction === "INFLOW";
+              const amount = income ? m.income : m.spend + m.shock;
+              const active = selected?.month === m.id && selected.direction === direction;
+              const columnKey = { month: m.id, direction };
+              const column = <>
+                <span aria-hidden="true" className="text-center text-[10px] leading-tight font-semibold whitespace-nowrap tnum">{compactAmount.format(amount)}</span>
+                <span className="piggy-chart-bar flex w-[min(100%,1.5rem)] flex-col justify-end overflow-hidden rounded-t" style={{ height: amount / max * H }}>
+                  {!income && m.shock > 0 && <span className="w-full shrink-0 bg-pink-400" style={{ height: m.shock / max * H }} />}
+                  <span className={cn("w-full flex-1", income ? "bg-visor-200" : "bg-ink")} />
+                </span>
+              </>;
+              const className = cn("flex min-w-0 basis-9 flex-col items-center justify-end gap-1 rounded-t-md", active && "bg-visor-50");
+              return getBreakdown
+                ? <button key={direction} type="button" style={{ minHeight: H + 22 }} className={className}
+                    aria-label={`${income ? "Thu" : "Chi"} ${m.label} · ${vnd(amount)}`}
+                    aria-describedby={active ? tooltipId : undefined}
+                    onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(columnKey); }}
+                    onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setFocused(columnKey); }}
+                    onBlur={() => { setFocused(undefined); setTapped(undefined); }}
+                    onClick={() => { if (!hovered && !focused) setTapped(active ? undefined : columnKey); }}>
+                    {column}
+                  </button>
+                : <span key={direction} className={className} style={{ minHeight: H + 22 }}>{column}</span>;
+            })}
           </div>
           <span className="text-[11px] text-muted">{m.label}</span>
-          <span className="tnum text-[11px] font-semibold">
-            {tr(m.income)} / {tr(m.spend + m.shock)} tr
-          </span>
         </div>
       ))}
+      {selected && selectedMonth && (
+        <div id={tooltipId} role="tooltip" className="piggy-chart-tooltip pointer-events-none absolute inset-x-0 bottom-full z-10 mx-auto w-full max-w-72 rounded-field border border-line bg-ink px-3 py-2.5 text-xs text-white shadow-bubble">
+          <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
+            <span>{selected.direction === "INFLOW" ? "Nguồn thu" : "Khoản chi"} · {selectedMonth.label}</span>
+            <span className="tnum">{vnd(selected.direction === "INFLOW" ? selectedMonth.income : selectedMonth.spend + selectedMonth.shock)}</span>
+          </div>
+          {rows?.length ? (
+            <dl className="mt-1.5 space-y-1 border-t border-white/20 pt-1.5 text-visor-50">
+              {rows.map((row) => <div key={row.label} className="flex flex-wrap justify-between gap-x-2">
+                <dt>{row.label}</dt><dd className="ml-auto font-medium tnum">{vnd(row.amountVnd)}</dd>
+              </div>)}
+            </dl>
+          ) : <p className="mt-1 text-visor-50">{rows ? "Chưa có giao dịch." : "Chưa có chi tiết theo nhóm."}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -47,10 +96,12 @@ export function Legend({ items }: { items: { label: string; className: string; d
   );
 }
 
-export function SimulationChart({ points, selectedMonth }: {
+export function SimulationChart({ points, selectedMonth, onSelect }: {
   points: Simulation["projectionSeries"];
   selectedMonth: number;
+  onSelect?: (month: number) => void;
 }) {
+  const [hovering, setHovering] = useState(false);
   const months = points.at(-1)?.month ?? 0;
   const width = 340;
   const height = 140;
@@ -58,22 +109,55 @@ export function SimulationChart({ points, selectedMonth }: {
   const monthX = (month: number) => 4 + (width - 8) * month / Math.max(1, months);
   const valueY = (value: number) => height - 6 - (height - 12) * value / max;
   const series = [
-    { key: "principalVnd", label: "Gốc", color: "#6856ba", style: "bg-[#6856ba]" },
-    { key: "expectedVnd", label: "Kỳ vọng", color: "#b71967", style: "bg-[#b71967]" },
-    { key: "pessimisticVnd", label: "Bất lợi", color: "#655878", style: "bg-[#655878]", dashed: true },
+    { key: "principalVnd", label: "Gốc", color: "#6856ba", style: "bg-[#6856ba]", dash: "" },
+    { key: "expectedVnd", label: "Kỳ vọng", color: "#b71967", style: "bg-[#b71967]", dash: "" },
+    { key: "pessimisticVnd", label: "Bất lợi", color: "#655878", style: "border-[#655878]", dash: "5 4" },
   ] as const;
+  const selected = points.find((point) => point.month === selectedMonth);
+  const ticks = [...new Set([0, ...points.filter((_, i) => i % Math.max(1, Math.ceil((points.length - 1) / 5)) === 0).map((point) => point.month), months])];
+  const spread = Math.max(1, ...points.flatMap((point) => [Math.abs(point.expectedVnd - point.principalVnd), Math.abs(point.pessimisticVnd - point.principalVnd)]));
+  const deltaY = (value: number) => 27 - 23 * value / spread;
+  function selectAt(event: React.PointerEvent<SVGSVGElement>) {
+    if (!onSelect || !points.length) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const position = (event.clientX - bounds.left) * width / bounds.width;
+    const month = (position - 4) / (width - 8) * months;
+    onSelect(points.reduce((near, point) => Math.abs(point.month - month) < Math.abs(near.month - month) ? point : near).month);
+  }
   return <div className="space-y-2">
-    <Legend items={series.map((line) => ({ label: line.label, className: line.style, dashed: "dashed" in line }))} />
+    <Legend items={series.map((line) => ({ label: line.label, className: line.style, dashed: !!line.dash }))} />
+    <div className="relative">
     <svg role="img" aria-label="Biểu đồ tổng gốc, giá trị kỳ vọng và kịch bản bất lợi theo tháng"
-      viewBox={`0 0 ${width} ${height}`} className="w-full">
+      onPointerMove={onSelect ? selectAt : undefined} onPointerDown={onSelect ? selectAt : undefined}
+      onPointerEnter={onSelect ? (event) => setHovering(event.pointerType === "mouse") : undefined}
+      onPointerLeave={onSelect ? () => setHovering(false) : undefined}
+      viewBox={`0 0 ${width} ${height}`} className={cn("w-full", onSelect && "cursor-crosshair")}>
       {[0, 0.5, 1].map((ratio) => <line key={ratio} x1={4} x2={width - 4} y1={valueY(max * ratio)}
         y2={valueY(max * ratio)} stroke="#ddd8e8" />)}
       <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={6} y2={height - 6} stroke="#ccc3db" />
       {series.map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
-        strokeDasharray={"dashed" in line ? "5 4" : undefined}
+        strokeDasharray={line.dash || undefined}
         points={points.map((p) => `${monthX(p.month)},${valueY(p[line.key])}`).join(" ")} />)}
+      {selected && series.map((line) => <circle key={line.key} cx={monthX(selected.month)} cy={valueY(selected[line.key])} r={3} fill={line.color} stroke="white" />)}
     </svg>
-    <div className="flex justify-between text-xs text-muted"><span>Ban đầu</span><span>Tháng {months}</span></div>
+    {hovering && selected && <div aria-hidden="true" className={cn("pointer-events-none absolute top-1 z-10 max-w-[70%] rounded-field border border-line bg-white/95 p-2 text-[11px] shadow-bubble", selectedMonth <= months / 2 ? "right-1" : "left-1")}>
+      <strong>{selected.month ? `Tháng ${selected.month}` : "Ban đầu"}</strong>
+      {series.map((line) => <p key={line.key} className="flex flex-wrap justify-between gap-x-2 text-muted">
+        <span>{line.label}</span><strong className="text-ink tnum">{vnd(selected[line.key])}</strong>
+      </p>)}
+    </div>}
+    </div>
+    <div className="flex justify-between text-[10px] text-muted">{ticks.map((month) => <span key={month}>{month === 0 ? "Ban đầu" : `T${month}`}</span>)}</div>
+    {onSelect && <div className="rounded-field bg-visor-50 px-2 py-2">
+      <p className="text-xs font-medium">Chênh lệch so với gốc · Thang riêng</p>
+      <svg role="img" aria-label="Chênh lệch so với gốc của kịch bản kỳ vọng và bất lợi"
+        viewBox={`0 0 ${width} 54`} className="w-full cursor-crosshair" onPointerMove={selectAt} onPointerDown={selectAt}>
+        <line x1={4} x2={width - 4} y1={27} y2={27} stroke="#a69abd" strokeDasharray="2 3" />
+        <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={3} y2={51} stroke="#a69abd" />
+        {series.slice(1).map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
+          strokeDasharray={line.dash || undefined} points={points.map((point) => `${monthX(point.month)},${deltaY(point[line.key] - point.principalVnd)}`).join(" ")} />)}
+      </svg>
+    </div>}
   </div>;
 }
 
