@@ -18,6 +18,8 @@ import { vnd } from "@/core/format";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { inputClass, MissingCashflow, PlannerDetails, PlannerScreen, type SessionProps } from "./shared";
 
+const displayDate = (date: string) => date.split("-").reverse().join("/");
+
 const SAMPLE_STORIES = [
   "Mai cần 3 triệu sửa laptop, giữ tiền học phí.",
   "Hôm nay cần 2 triệu khám bệnh, cho dùng quỹ dự phòng nếu thiếu.",
@@ -54,7 +56,7 @@ function ScenarioCard({ title, value, periods, accent }: {
           {value.refillCompletionPeriod === 0
             ? "Không cần bù"
             : value.refillCompletionPeriod !== null
-              ? `Bù đủ sau ${value.refillCompletionPeriod} kỳ`
+              ? `Bù hết khoản đã rút sau ${value.refillCompletionPeriod} kỳ`
               : "Chưa đủ nguồn bù"}
         </Tag>
       </div>
@@ -73,7 +75,7 @@ function ScenarioCard({ title, value, periods, accent }: {
                   ? "Chưa xác định kỳ đạt"
                   : g.completionPeriod === 0
                     ? "Đã đủ vốn"
-                    : `Đạt kỳ ${g.completionPeriod}`}
+                    : `Dự kiến sau ${g.completionPeriod} kỳ`}
               </span>
             </div>
           ))}
@@ -97,13 +99,13 @@ function AlternativeCard({
   onSelect: () => void;
 }) {
   const statusTone =
-    option.missingVnd > 0 ? "warn" : option.status === "FEASIBLE" ? "success" : "info";
+    option.status === "NEEDS_INPUT" ? "info" : option.status === "FEASIBLE" ? "success" : "warn";
   const statusLabel =
-    option.missingVnd > 0
-      ? `Thiếu ${vnd(option.missingVnd)}`
+    option.status === "NEEDS_INPUT"
+      ? "Cần xác nhận"
       : option.status === "FEASIBLE"
-        ? "Đủ nguồn"
-        : "Chờ xác nhận lịch";
+        ? "Đủ tiền"
+        : option.missingVnd > 0 ? `Thiếu ${vnd(option.missingVnd)}` : "Cần bù tiền hóa đơn";
   return (
     <div
       className={`flex min-w-0 flex-col justify-between gap-2 rounded-card border p-3 text-xs ${
@@ -116,7 +118,7 @@ function AlternativeCard({
           <Tag tone={statusTone}>{statusLabel}</Tag>
         </div>
         <div className="space-y-0.5 text-muted">
-          <p className="tnum">Ví tự do: <strong className="text-ink">{vnd(option.fromWalletVnd)}</strong></p>
+          <p className="tnum">Từ ví: <strong className="text-ink">{vnd(option.fromWalletVnd)}</strong></p>
           <p className="tnum">Quỹ dự phòng: <strong className="text-ink">{vnd(option.fromReserveVnd)}</strong></p>
           <p className="tnum">Quỹ còn: <strong className="text-ink">{vnd(option.reserveAfterVnd)}</strong></p>
         </div>
@@ -227,6 +229,12 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
     setPaidStory(false);
     setDirty(false);
     setError("");
+    setCtx(null);
+    void run(async () => {
+      const refreshed = await api.context();
+      setCtx(refreshed);
+      setTerms(defaults(refreshed.today));
+    });
   }
 
   async function analyzeStory(textToAnalyze: string) {
@@ -254,7 +262,9 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
       if (ambiguousIds.length > 0) {
         const names = bills.filter((b) => ambiguousIds.includes(b.id)).map((b) => b.name).join(", ");
-        setAmbiguousHint(`Có nhiều hóa đơn khớp với “${result.protectedQuote ?? "yêu cầu"}” (${names}). Hãy đánh dấu đúng khoản cần giữ bên dưới.`);
+        setAmbiguousHint(`Có nhiều hóa đơn khớp (${names}). Piggy đã chừa tiền cho mọi hóa đơn trong lịch.`);
+      } else if (result.protectedQuote && matchedIds.length === 0 && !isPaid) {
+        setAmbiguousHint(`Chưa tìm thấy “${result.protectedQuote}” trong lịch. Nhập số cần chừa ở phần Tùy chỉnh.`);
       } else {
         setAmbiguousHint("");
       }
@@ -266,20 +276,11 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
       const matchedNames = bills.filter((b) => matchedIds.includes(b.id)).map((b) => b.name);
       const summaryParts = [
-        result.amountVnd ? `Số tiền: ${vnd(result.amountVnd)}.` : "Chưa rõ số tiền cần chi.",
-        result.dueDate ? `Hạn chi: ${result.dueDate}.` : `Đang giữ ngày ${nextDueDate}.`,
-        matchedNames.length
-          ? `Đã tự gắn hóa đơn cần giữ: ${matchedNames.join(", ")}.`
-          : result.protectedQuote
-            ? `Điều muốn giữ: “${result.protectedQuote}”. Hãy kiểm tra đối chiếu với lịch bên dưới.`
-            : null,
-        result.allowReserve === true
-          ? "Cho phép dùng quỹ dự phòng lần này."
-          : result.allowReserve === false
-            ? "Giữ nguyên quỹ dự phòng."
-            : null,
+        result.amountVnd ? vnd(result.amountVnd) : "Chưa rõ số tiền",
+        result.dueDate ? `Hạn ${displayDate(result.dueDate)}` : null,
+        matchedNames.length ? `Đã chừa tiền cho ${matchedNames.join(", ")}` : null,
       ].filter(Boolean);
-      setHint(summaryParts.join(" "));
+      setHint(summaryParts.join(" · "));
 
       if (Number.isSafeInteger(nextTerms.amountVnd) && nextTerms.amountVnd > 0 && nextTerms.dueDate) {
         accept(await api.preview(nextTerms, view));
@@ -295,137 +296,136 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   }
 
   const r = !dirty ? view?.review : undefined;
-  const recovery = latestRecovery ?? r?.recovery ?? null;
+  const recovery = r && (r.funding.fromReserveVnd > 0 || r.earlierRefillVnd > 0)
+    ? latestRecovery ?? r.recovery
+    : null;
   const availableBills = view?.review.funding.bills ?? ctx?.bills ?? [];
   const availableGoals = view?.review.goals ?? ctx?.goals ?? [];
-  const walletNow = r ? r.walletVnd : ctx?.walletVnd;
-  const reserveNow = r ? r.reserveVnd : ctx?.reserveVnd;
-  const efTargetNow = r?.efTargetVnd ?? ctx?.efTargetVnd;
+  const alternatives = r?.alternatives;
+  const compareSources = alternatives && alternatives.keepReserve.fromReserveVnd !== alternatives.useReserve.fromReserveVnd;
+  const receipt = view?.receipt;
+  const receiptAvailable = receipt?.availableAfterVnd ??
+    (receipt && r ? Math.max(0, r.funding.walletCapacityVnd - r.funding.fromWalletVnd) : undefined);
+  const receiptGap = receipt ? Math.max(0, (r?.efTargetVnd ?? 0) - receipt.reserveAfterVnd) : 0;
 
   if (missingCashflow) {
     return (
-      <PlannerScreen title="Trước khi chi" back="/app/plan">
+      <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
         <MissingCashflow title="Bạn cần cấu hình nguồn thu chi trước khi kiểm tra nguồn tiền cho khoản chi gấp." />
       </PlannerScreen>
     );
   }
 
   return (
-    <PlannerScreen title="Trước khi chi" subtitle="Chọn nguồn tiền & xem tác động" back="/app/plan">
-      {walletNow !== undefined && reserveNow !== undefined && !view?.receipt && (
+    <PlannerScreen title="Kiểm tra khoản chi gấp" subtitle="Xem tiền có thể dùng và ảnh hưởng lên kế hoạch" back="/app/plan">
+      {ctx && !view?.receipt && (
         <Card className="space-y-2 border border-line">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-visor-700">Nguồn tiền sandbox hiện có</span>
-            <Link className="text-xs font-semibold text-visor-700 underline" href="/app/cash-flow">
-              Xem lịch thu chi
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink">Số tiền có thể dùng</h2>
+            <Link className="text-xs font-semibold text-visor-700 underline" href="/app/cash-flow?view=schedule">
+              Kiểm tra lịch thu chi
             </Link>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-field bg-canvas p-2.5">
-              <span className="block text-muted">Ví hiện có</span>
-              <strong className="tnum text-sm text-ink">{vnd(walletNow)}</strong>
-            </div>
-            <div className="rounded-field bg-canvas p-2.5">
-              <span className="block text-muted">Quỹ dự phòng dùng ngay</span>
-              <strong className="tnum text-sm text-ink">{vnd(reserveNow)}</strong>
-              {efTargetNow ? <span className="tnum block text-[11px] text-muted">Mục tiêu: {vnd(efTargetNow)}</span> : null}
-            </div>
-          </div>
-          {availableBills.length > 0 && (
-            <p className="text-xs text-muted">
-              Đang có <strong className="text-ink">{availableBills.length} hóa đơn</strong> chưa trả trong kỳ (tổng{" "}
-              <strong className="tnum text-ink">{vnd(availableBills.reduce((sum, b) => sum + b.amountVnd, 0))}</strong>).
-            </p>
-          )}
-          {ctx && ctx.scheduleWarnings.length > 0 && (
-            <Notice tone="info" className="text-xs">{ctx.scheduleWarnings[0]}</Notice>
-          )}
+          <p className="text-xl font-semibold tnum">{ctx.availableTodayVnd == null ? "Chưa đủ dữ liệu" : vnd(ctx.availableTodayVnd)}</p>
+          <p className="text-xs text-muted">
+            {ctx.scheduleReady ? "Hôm nay, sau khi chừa các khoản phải trả." : "Xác nhận lịch thu chi để tính số tiền hôm nay."}
+          </p>
+          <PlannerDetails title="Số dư ví và quỹ">
+            <p>Số dư ví mô phỏng: {vnd(ctx.walletVnd)}</p>
+            <p>Quỹ dự phòng: {vnd(ctx.reserveVnd)}</p>
+          </PlannerDetails>
         </Card>
       )}
 
-      {view?.receipt ? (
+      {receipt ? (
         <Card className="space-y-3 border border-line">
-          <Notice tone="success">
-            Đã chi <strong className="tnum">{vnd(view.receipt.paidVnd)}</strong> trong sandbox. Đã dùng{" "}
-            <strong className="tnum">{vnd(view.receipt.reserveUsedVnd)}</strong> từ quỹ dự phòng.
-          </Notice>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-field bg-canvas p-2.5">
-              <span className="block text-muted">Ví sau khi chi</span>
-              <strong className="tnum text-sm text-ink">{vnd(view.receipt.walletAfterVnd)}</strong>
+          <Notice tone="success">Đã chi <strong>{vnd(receipt.paidVnd)}</strong> trên ví mô phỏng.</Notice>
+          {receiptAvailable !== undefined && (
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Số tiền có thể dùng sau chi</h2>
+              <p className="text-xl font-semibold tnum">{vnd(receiptAvailable)}</p>
+              <p className="text-xs text-muted">Đã chừa các khoản phải trả trong lịch.</p>
             </div>
-            <div className="rounded-field bg-canvas p-2.5">
-              <span className="block text-muted">Quỹ dự phòng còn</span>
-              <strong className="tnum text-sm text-ink">{vnd(view.receipt.reserveAfterVnd)}</strong>
-            </div>
-          </div>
-          <p className="tnum text-xs text-muted">
-            Đã góp bù <strong className="text-ink">{vnd(view.actuallyRefilledVnd)}</strong> · Còn cần bù{" "}
-            <strong className="text-ink">{vnd(Math.max(0, view.receipt.reserveUsedVnd - view.actuallyRefilledVnd))}</strong>.
+          )}
+          <p className="text-xs text-muted">
+            Quỹ còn {vnd(receipt.reserveAfterVnd)}. {receiptGap > 0 && `Thiếu ${vnd(receiptGap)} để đạt mục tiêu quỹ.`}
           </p>
-          <p className="break-all text-[11px] text-muted">Biên nhận: {view.receipt.expenseTxId}</p>
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void run(async () => {
-              const updated = await api.recovery(view.caseId);
+          {receipt.reserveUsedVnd > 0 && (
+            <p className="text-xs text-muted">Đã rút {vnd(receipt.reserveUsedVnd)} · Còn phải bù {vnd(Math.max(0, receipt.reserveUsedVnd - (view?.actuallyRefilledVnd ?? 0)))}.</p>
+          )}
+          {(r?.currentCommittedVnd ?? 0) > 0 && r && (
+            <>
+              <p className="text-xs text-muted">
+                Có thể góp tối đa {vnd(r.currentCapacityAfterVnd)} kỳ này.
+                {r.currentCommitmentGapVnd > 0 && ` Thiếu ${vnd(r.currentCommitmentGapVnd)} so với kế hoạch.`}
+              </p>
+              <Button variant="secondary" href="/app/debit">Xem kỳ góp sau khoản chi</Button>
+            </>
+          )}
+          <PlannerDetails title="Chi tiết biên nhận">
+            <p>Số dư ví sau chi: {vnd(receipt.walletAfterVnd)}</p>
+            <p className="break-all">Mã giao dịch: {receipt.expenseTxId}</p>
+          </PlannerDetails>
+          {recovery && (
+            <Button variant="secondary" disabled={busy} onClick={() => view && void run(async () => {
+              setLatestRecovery(await api.recovery(view.caseId));
               accept(await api.read(view.caseId));
-              setLatestRecovery(updated);
-            })}
-          >
-            Tính lại lịch bù theo số thực góp
-          </Button>
-          <Button onClick={restart}>Xem một khoản chi khác</Button>
+            })}>
+              Cập nhật lịch bù
+            </Button>
+          )}
+          <Button disabled={busy} onClick={restart}>Kiểm tra khoản chi khác</Button>
         </Card>
       ) : (
         <fieldset disabled={busy} className="space-y-3 text-sm">
-          <Card tone="pink" className="space-y-2.5 border border-pink-200">
-            <div className="flex items-center justify-between gap-2">
-              <strong className="text-sm text-ink">Kể Piggy AI nghe khoản sắp chi</strong>
-              <Tag tone="visor">Trợ lý AI</Tag>
+          <PlannerDetails title="Nhập bằng câu mô tả">
+            <div className="space-y-2.5">
+              <label className="block">
+                <span className="sr-only">Lời kể gửi cho AI</span>
+                <textarea
+                  rows={2}
+                  className={inputClass}
+                  maxLength={1000}
+                  value={story}
+                  onChange={(e) => setStory(e.target.value)}
+                  placeholder="VD: Mai cần 3 triệu sửa laptop, giữ tiền học phí, cho dùng quỹ nếu thiếu."
+                />
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {SAMPLE_STORIES.map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setStory(sample);
+                      void analyzeStory(sample);
+                    }}
+                    className="rounded-full border border-pink-200 bg-white px-2.5 py-1 text-left text-[11px] font-medium text-ink hover:bg-pink-50"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!story.trim()}
+                onClick={() => void analyzeStory(story)}
+              >
+                Đọc nội dung và tính thử
+              </Button>
             </div>
-            <label className="block">
-              <span className="sr-only">Lời kể gửi cho AI</span>
-              <textarea
-                rows={2}
-                className={inputClass}
-                maxLength={1000}
-                value={story}
-                onChange={(e) => setStory(e.target.value)}
-                placeholder="VD: Mai cần 3 triệu sửa laptop, giữ tiền học phí, cho dùng quỹ nếu thiếu."
-              />
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {SAMPLE_STORIES.map((sample) => (
-                <button
-                  key={sample}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setStory(sample);
-                    void analyzeStory(sample);
-                  }}
-                  className="rounded-full border border-pink-200 bg-white px-2.5 py-1 text-left text-[11px] font-medium text-ink hover:bg-pink-50"
-                >
-                  {sample}
-                </button>
-              ))}
-            </div>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!story.trim()}
-              onClick={() => void analyzeStory(story)}
-            >
-              Phân tích & tính phương án
-            </Button>
-          </Card>
+          </PlannerDetails>
 
           {hint && <AiBubble><p className="text-xs leading-relaxed">{hint}</p></AiBubble>}
           {ambiguousHint && <Notice tone="warn">{ambiguousHint}</Notice>}
 
           {paidStory ? (
-            <Button variant="secondary" onClick={restart}>Bắt đầu một khoản chưa trả</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" href="/app/cash-flow/detail">Xem giao dịch</Button>
+              <Button onClick={restart}>Kiểm tra khoản khác</Button>
+            </div>
           ) : (
             <Card className="space-y-3 border border-line">
               <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
@@ -452,26 +452,13 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
               </div>
 
               {availableBills.length > 0 && (
-                <div className="space-y-2 rounded-field bg-canvas p-3">
-                  <p className="text-xs font-semibold text-ink">Hóa đơn cần giữ đúng hạn trong kỳ</p>
-                  {availableBills.map((b) => (
-                    <Checkbox
-                      key={b.id}
-                      checked={terms.protectedBillIds.includes(b.id)}
-                      onChange={(checked) =>
-                        change({
-                          protectedBillIds: checked
-                            ? [...terms.protectedBillIds, b.id]
-                            : terms.protectedBillIds.filter((id) => id !== b.id),
-                        })
-                      }
-                      className="text-xs"
-                    >
-                      <span className="font-medium text-ink">{b.name}</span>{" "}
-                      <span className="tnum text-muted">· {vnd(b.amountVnd)} · {b.dueDate}</span>
-                    </Checkbox>
-                  ))}
-                </div>
+                <PlannerDetails title="Các hóa đơn đã chừa tiền">
+                  <ul className="space-y-1">
+                    {availableBills.map((bill) => (
+                      <li className="text-xs" key={bill.id}>{bill.name} · {vnd(bill.amountVnd)} · {displayDate(bill.dueDate)}</li>
+                    ))}
+                  </ul>
+                </PlannerDetails>
               )}
 
               <div className="space-y-2.5">
@@ -480,18 +467,18 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                   onChange={(checked) => change({ calendarReviewed: checked })}
                   className="text-xs"
                 >
-                  Tôi đã kiểm tra lịch hóa đơn, ngày lương và tiền sinh hoạt đến cuối kỳ.
+                  Tôi đã kiểm tra lịch thu chi.
                 </Checkbox>
                 <Checkbox
                   checked={terms.allowReserve}
                   onChange={(checked) => change({ allowReserve: checked })}
                   className="text-xs"
                 >
-                  Cho phép dùng quỹ dự phòng riêng cho lần này
+                  Cho dùng quỹ dự phòng nếu ví thiếu
                 </Checkbox>
               </div>
 
-              <PlannerDetails title="Tùy chỉnh nâng cao (sàn giữ & lịch bù)">
+              <PlannerDetails title="Tùy chỉnh khoản chừa và lịch bù">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-muted">Giữ thêm trong ví ngoài hóa đơn (đ)</span>
                   <input
@@ -565,7 +552,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                 disabled={!Number.isSafeInteger(terms.amountVnd) || terms.amountVnd <= 0 || !terms.dueDate}
                 onClick={() => void run(async () => accept(await api.preview(terms, view)))}
               >
-                Tính nguồn tiền và tác động
+                Kiểm tra nguồn tiền
               </Button>
             </Card>
           )}
@@ -592,10 +579,16 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
         <div className="space-y-3 text-sm" aria-live="polite">
           {!view?.receipt && (
             <>
-              {r.groundedSummary && (
-                <AiBubble>
-                  <p className="text-xs leading-relaxed">{r.groundedSummary}</p>
-                </AiBubble>
+              {r.funding.status === "NEEDS_INPUT" && (
+                <Notice tone="info">
+                  <strong>Cần xác nhận lịch hoặc điều kiện chi.</strong>{" "}
+                  <Link href="/app/cash-flow?view=schedule" className="font-semibold underline">Kiểm tra lịch thu chi</Link>
+                  <PlannerDetails title="Xem việc cần kiểm tra">
+                    <ul className="list-disc space-y-1 pl-4">
+                      {r.funding.questions.map((q, index) => <li key={index}>{q}</li>)}
+                    </ul>
+                  </PlannerDetails>
+                </Notice>
               )}
 
               {r.riskLockWarning && (
@@ -604,22 +597,22 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                 </Notice>
               )}
 
-              {r.alternatives && (
+              {r.funding.status !== "NEEDS_INPUT" && compareSources && alternatives && (
                 <section className="space-y-2">
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    So sánh 2 lựa chọn nguồn tiền
+                    So sánh nguồn tiền
                   </h2>
                   <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
                     <AlternativeCard
                       title="Giữ nguyên quỹ"
-                      option={r.alternatives.keepReserve}
+                      option={alternatives.keepReserve}
                       active={!terms.allowReserve}
                       disabled={busy}
                       onSelect={() => void applyReserveChoice(false)}
                     />
                     <AlternativeCard
-                      title="Dùng quỹ lần này"
-                      option={r.alternatives.useReserve}
+                      title="Cho dùng quỹ nếu thiếu"
+                      option={alternatives.useReserve}
                       active={terms.allowReserve}
                       disabled={busy}
                       onSelect={() => void applyReserveChoice(true)}
@@ -628,37 +621,21 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                 </section>
               )}
 
-              <Card className="space-y-2 border border-line text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-ink">
-                    {r.funding.status === "FEASIBLE"
-                      ? "Phương án chi · chưa chuyển tiền"
-                      : r.funding.status === "SHORTFALL"
-                        ? "Chưa đủ tiền theo điều kiện đã chọn"
-                        : "Cần xác nhận lại dữ liệu"}
-                  </h2>
-                  <Tag tone={r.funding.status === "FEASIBLE" ? "success" : r.funding.status === "SHORTFALL" ? "warn" : "info"}>
-                    Phiếu v{view?.revision}
-                  </Tag>
-                </div>
-                {r.funding.questions.map((q) => (
-                  <Notice key={q} tone="info">{q}</Notice>
-                ))}
+              {r.funding.status !== "NEEDS_INPUT" && <Card className="space-y-2 border border-line text-xs">
+                <h2 className="text-sm font-semibold text-ink">
+                  {r.funding.status === "FEASIBLE" ? "Đủ tiền · Chưa chi" : "Chưa đủ tiền"}
+                </h2>
                 <p className="tnum text-muted">
-                  Từ ví <strong className="text-ink">{vnd(r.funding.fromWalletVnd)}</strong> · Từ quỹ{" "}
-                  <strong className="text-ink">{vnd(r.funding.fromReserveVnd)}</strong> · Còn thiếu{" "}
-                  <strong className="text-ink">{vnd(r.funding.missingVnd)}</strong>.
+                  Từ ví {vnd(r.funding.fromWalletVnd)} · Từ quỹ {vnd(r.funding.fromReserveVnd)}
+                  {r.funding.missingVnd > 0 && ` · Thiếu ${vnd(r.funding.missingVnd)}`}
                 </p>
                 {r.funding.baselineShortfallVnd > 0 && (
-                  <Notice tone="warn">
-                    Lịch gốc đã thiếu <strong className="tnum">{vnd(r.funding.baselineShortfallVnd)}</strong> trước khi thêm khoản chi.
-                  </Notice>
+                  <Notice tone="warn">Lịch đã thiếu {vnd(r.funding.baselineShortfallVnd)} trước khoản chi này.</Notice>
                 )}
-                {r.funding.walletAfterPaymentVnd !== null && (
-                  <p className="tnum text-muted">
-                    Sau các hóa đơn cùng ngày và khoản chi dự kiến: ví còn{" "}
-                    <strong className="text-ink">{vnd(r.funding.walletAfterPaymentVnd)}</strong>, quỹ còn{" "}
-                    <strong className="text-ink">{vnd(r.funding.reserveAfterVnd)}</strong>.
+                {r.funding.availableAfterPaymentVnd != null && (
+                  <p className="tnum text-ink">
+                    Số tiền có thể dùng sau chi <strong>{vnd(r.funding.availableAfterPaymentVnd)}</strong>
+                    <span className="block text-muted">Đã chừa các khoản phải trả trong lịch.</span>
                   </p>
                 )}
                 {!!r.currentCommittedVnd && (
@@ -676,30 +653,31 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                     ))}
                   </div>
                 )}
-              </Card>
+              </Card>}
             </>
           )}
 
           {recovery && (
             <section className="space-y-2.5">
-              <h2 className="text-sm font-semibold text-ink">Tác động lên kế hoạch các kỳ sau</h2>
+              <h2 className="text-sm font-semibold text-ink">Lịch bù quỹ và mục tiêu</h2>
               {!latestRecovery && r.earlierRefillVnd > 0 && (
                 <Notice tone="info">
                   Lịch bù chung đã bao gồm <strong className="tnum">{vnd(r.earlierRefillVnd)}</strong> chưa bù từ các khoản chi trước.
                 </Notice>
               )}
               <p className="text-xs text-muted">
-                Ngân sách chung <strong className="tnum text-ink">{vnd(recovery.budgetVnd)}/kỳ</strong>. {recovery.note}
+                Ngân sách từ kỳ tới: <strong className="tnum text-ink">{vnd(recovery.budgetVnd)}/kỳ</strong>.
               </p>
               {recovery.commitmentGapVnd > 0 && (
                 <Notice tone="warn">
                   Mỗi kỳ thiếu <strong className="tnum">{vnd(recovery.commitmentGapVnd)}</strong> để giữ toàn bộ mức góp cũ.
                 </Notice>
               )}
+              <PlannerDetails title="Giả định tính lịch bù"><p>{recovery.note}</p></PlannerDetails>
               {recovery.keep && <ScenarioCard title="Giữ mức góp mục tiêu" value={recovery.keep} periods={recovery.periods} />}
               {recovery.refillFirst && (
                 <ScenarioCard
-                  title="Dành phần góp linh hoạt để bù quỹ trước"
+                  title="Ưu tiên bù quỹ"
                   value={recovery.refillFirst}
                   periods={recovery.periods}
                   accent
@@ -711,11 +689,11 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
           {!view?.receipt && view && r.funding.status === "FEASIBLE" && (
             r.today === terms.dueDate ? (
               <Button disabled={busy} onClick={() => void run(async () => accept(await api.confirm(view)))}>
-                Xác nhận chi {vnd(terms.amountVnd)} trong sandbox
+                Xác nhận chi {vnd(terms.amountVnd)} trên ví mô phỏng
               </Button>
             ) : (
               <Notice tone="info">
-                Đây là khoản chi dự kiến ngày {terms.dueDate}. Khi đến hạn, hãy mở lại và tính lại trước khi xác nhận.
+                Đến ngày {displayDate(terms.dueDate)}, mở lại phiếu để tính và xác nhận.
               </Notice>
             )
           )}

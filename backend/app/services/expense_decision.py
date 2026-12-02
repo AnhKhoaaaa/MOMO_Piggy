@@ -42,6 +42,7 @@ class ExpenseFunding(PlannerModel):
     baseline_shortfall_vnd: Vnd
     reserve_after_vnd: Vnd
     wallet_after_payment_vnd: Vnd | None
+    available_after_payment_vnd: Vnd | None = None
     limiting_date: date | None
 
 
@@ -102,5 +103,6 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         from_wallet_vnd=wallet_part, from_reserve_vnd=reserve_part, missing_vnd=missing,
         baseline_shortfall_vnd=prior_gap, reserve_after_vnd=reserve-reserve_part,
         wallet_after_payment_vnd=wallet_on_due-wallet_part if status == "FEASIBLE" else None,
+        available_after_payment_vnd=capacity - wallet_part if status == "FEASIBLE" else None,
         limiting_date=limiting_date,
     )

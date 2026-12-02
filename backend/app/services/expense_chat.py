@@ -49,21 +49,17 @@ def recent_confirmed_expense(db: Session, session_id: str) -> dict | None:
     return summary if isinstance(summary, dict) else None
 
 
-def _expense_explanation(view: ExpenseView, *, matched_names: list[str], ambiguous_names: list[str]) -> str:
+def _expense_explanation(
+    view: ExpenseView, *, matched_names: list[str], ambiguous_names: list[str], protected_quote: str | None,
+) -> str:
     parts = [view.review.grounded_summary] if view.review.grounded_summary else []
     if matched_names:
-        parts.append(f"Piggy đã gắn tự động hóa đơn cần giữ: {', '.join(matched_names)}.")
+        parts.append(f"Đã chừa tiền cho {', '.join(matched_names)}.")
     elif ambiguous_names:
-        parts.append(
-            f"Có nhiều hóa đơn khớp với lời dặn của bạn ({', '.join(ambiguous_names)}). "
-            "Hãy đánh dấu đúng khoản cần giữ trên thẻ bên dưới."
-        )
-    if view.review.risk_lock_warning:
-        parts.append(view.review.risk_lock_warning)
-    parts.append(
-        "Phiếu xem thử này chưa chuyển tiền hay thay đổi kế hoạch đã lưu. "
-        "Bạn có thể đổi nguồn tiền, xác nhận lịch và thực thi thử ngay trên thẻ bên dưới."
-    )
+        parts.append("Có nhiều hóa đơn khớp. Piggy chừa tiền cho mọi hóa đơn trong lịch.")
+    elif protected_quote:
+        parts.append(f"Chưa tìm thấy «{protected_quote}» trong lịch. Mở phiếu để nhập số tiền cần chừa.")
+    parts.append("Đây là bản xem thử, chưa chi tiền.")
     return "\n\n".join(part for part in parts if part)
 
 
@@ -79,7 +75,7 @@ async def handle_urgent_expense_chat(
         return (
             pending_response(
                 request,
-                "Bạn hãy cấu hình nguồn thu chi (hoặc cấp quyền đọc sao kê) để Piggy kiểm tra số dư ví và hóa đơn trước khi chi nhé.",
+                "Bạn hãy cấu hình nguồn thu chi (hoặc cấp quyền đọc sao kê) để Piggy tính số tiền có thể dùng trước khi chi.",
                 ["Chọn nguồn thu chi"],
             ),
             ["review_urgent_expense"],
@@ -196,6 +192,7 @@ async def handle_urgent_expense_chat(
             status="PRODUCT_QA",
             ai_explanation=_expense_explanation(
                 view, matched_names=matched_names, ambiguous_names=ambiguous_names,
+                protected_quote=suggestion.protected_quote,
             ),
             sources=[
                 AnswerSource(

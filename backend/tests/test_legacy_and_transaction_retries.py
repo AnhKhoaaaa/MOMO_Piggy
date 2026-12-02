@@ -217,8 +217,11 @@ def test_legacy_plan_state_chat_roundtrip_preserves_evidence_without_moving_mone
     for _ in range(2):
         state=api_client.get(base+"/state");assert state.status_code==200,state.text
         sim=state.json()["active_plan"]["simulation"]
-        for key in ("funded_principal_by_goal","funding_schedule","projection_series"):
-            assert sim[key]==raw[key]
+        for key in ("funded_principal_by_goal", "funding_schedule"):
+            assert sim[key] == raw[key]
+        # The wire schema fills goal_values for projection points from older snapshots.
+        expected_projection = [{"goal_values": [], **point} for point in raw["projection_series"]]
+        assert sim["projection_series"] == expected_projection
         assert api_client.get(base+"/chat").status_code==200
     assert api_client.post(base+f"/plan/{pid}/execution-draft").status_code==409
     assert snapshot(db_engine)==before

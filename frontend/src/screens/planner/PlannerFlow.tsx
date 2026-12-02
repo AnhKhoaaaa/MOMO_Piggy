@@ -54,7 +54,7 @@ export function PlannerFlow({ path }: { path: PlannerPath }) {
       session.setData(resetPlannerSession(id));
     }} />;
   }
-  if (path === "/app/consent") return <LiveConsentScreen key={session.data + path} sessionId={session.data} />;
+  if (path === "/app/consent") return <LiveConsentScreen />;
   if (path === "/app/cash-flow") return <LiveCashflowScreen key={session.data + path} sessionId={session.data} />;
   if (path === "/app/cash-flow/detail") return <LiveCashflowDetail key={session.data + path} sessionId={session.data} />;
   if (path === "/app/goal/chat") return <PlanningWorkspace key={session.data} sessionId={session.data} />;

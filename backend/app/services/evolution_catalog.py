@@ -74,7 +74,7 @@ CATALOG_SCENARIOS: tuple[CatalogScenarioDef, ...] = (
     CatalogScenarioDef(
         scenario_id="INC_GAP_SWITCH",
         group="INCOME",
-        title_vi="Gián đoạn thu nhập 1 tháng khi chuyển việc hoặc nghỉ phép",
+        title_vi="Thu nhập giảm trong 1 tháng",
         default_event_type="TEMP_INCOME_DROP",
         default_duration_months=1,
         default_magnitude_band="HIGH",
@@ -325,17 +325,17 @@ def format_event_summary_vi(snapshot: PlanningSnapshot, scenario: ScenarioSpec) 
     for ev in scenario.events:
         amt = map_event_magnitude_vnd(snapshot, ev)
         if ev.event_type == "UNEXPECTED_EXPENSE":
-            parts.append(f"Tháng {ev.start_month}: chi đột xuất {amt:,} đ".replace(",", "."))
+            parts.append(f"Tháng thứ {ev.start_month}: chi đột xuất {amt:,} đ".replace(",", "."))
         elif ev.event_type == "TEMP_INCOME_DROP":
             end_m = min(snapshot.horizon_months, ev.start_month + ev.duration_months - 1)
             pct_drop = round((amt / snapshot.income_stable_vnd) * 100) if snapshot.income_stable_vnd > 0 else 0
-            span = f"Tháng {ev.start_month}" if end_m == ev.start_month else f"Tháng {ev.start_month}–{end_m}"
+            span = f"Tháng thứ {ev.start_month}" if end_m == ev.start_month else f"Tháng thứ {ev.start_month}–{end_m}"
             parts.append(
                 f"{span}: thu nhập giảm ~{pct_drop}% (-{amt:,} đ/tháng)".replace(",", ".")
             )
         elif ev.event_type == "ESSENTIAL_EXPENSE_RISE":
             end_m = min(snapshot.horizon_months, ev.start_month + ev.duration_months - 1)
-            span = f"Tháng {ev.start_month}" if end_m == ev.start_month else f"Tháng {ev.start_month}–{end_m}"
+            span = f"Tháng thứ {ev.start_month}" if end_m == ev.start_month else f"Tháng thứ {ev.start_month}–{end_m}"
             parts.append(
                 f"{span}: chi thiết yếu tăng +{amt:,} đ/tháng".replace(",", ".")
             )

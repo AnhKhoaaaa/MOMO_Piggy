@@ -60,8 +60,15 @@ type PlanPreview = PlanEdit & {
 const previewLabels = {
   saved: "Chỉnh kế hoạch đã lưu",
   sample: "Kế hoạch mẫu",
-  chat: "Bản thử từ chat",
+  chat: "Bản thử mục tiêu",
   combined: "Ngân sách chung",
+};
+
+type PhasedUndo = {
+  origin: PlanEdit["origin"];
+  previous: PlanPreview | undefined;
+  source: keyof typeof previewLabels;
+  tab: WorkspaceTab;
 };
 
 interface PersistedWorkspacePreview {
@@ -70,6 +77,7 @@ interface PersistedWorkspacePreview {
   combinedPreview?: { request: CombinePlanInput; result: CombinedPlan };
   appliedPhasedPlan?: EvolutionRecalculateResult;
   appliedPhasedSource?: keyof typeof previewLabels;
+  phasedUndo?: PhasedUndo;
   previewSource?: keyof typeof previewLabels;
   tabOverride?: WorkspaceTab;
   cashflowSignature?: string;
@@ -223,7 +231,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     loadPersistedWorkspacePreview(sessionId),
   );
   const [tabOverride, setTabOverride] = useState<WorkspaceTab | undefined>(() => initialSavedPreview?.tabOverride);
-  const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab);
+  const active = state.data?.activePlan;
+  const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab === "saved" && state.data && !active ? "chat" : initialTab);
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
   const [localTurn, setLocalTurn] = useState<{
@@ -254,6 +263,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const [appliedPhasedSource, setAppliedPhasedSource] = useState<keyof typeof previewLabels | undefined>(
     () => initialSavedPreview?.appliedPhasedSource,
   );
+  const [phasedUndo, setPhasedUndo] = useState<PhasedUndo | undefined>(() => initialSavedPreview?.phasedUndo);
   const [combineSelection, setCombineSelection] = useState<{ includeActive: boolean; ids: string[] }>();
   const [editor, setEditor] = useState<PlanEdit>();
   const [selectedMonth, setSelectedMonth] = useState<number>();
@@ -266,7 +276,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const followTranscript = useRef(true);
 
-  const active = state.data?.activePlan;
   const riskLevel = riskPreference ?? active?.requestedRiskLevel ?? 3;
   const pending =
     chatResult?.status === "NEEDS_CLARIFICATION"
@@ -352,6 +361,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         combinedPreview,
         appliedPhasedPlan,
         appliedPhasedSource,
+        phasedUndo,
         previewSource,
         tabOverride,
         cashflowSignature: savedCashflowSignature ?? currentCashflowSignature,
@@ -360,7 +370,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     } catch {
       // Ignore quota/storage access errors.
     }
-  }, [sessionId, chatResult, structuredPreviews, combinedPreview, appliedPhasedPlan, appliedPhasedSource, previewSource, tabOverride, savedCashflowSignature, currentCashflowSignature]);
+  }, [sessionId, chatResult, structuredPreviews, combinedPreview, appliedPhasedPlan, appliedPhasedSource, phasedUndo, previewSource, tabOverride, savedCashflowSignature, currentCashflowSignature]);
 
   function selectTab(next: WorkspaceTab) {
     setTabOverride(next);
@@ -428,7 +438,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     || (sharedPreview && sharedPreview.request.expectedActivePlanId !== activePlanId),
   );
   const previewTitle = sharedPreview ? "Kế hoạch chung · chưa lưu" : localPreview?.origin === "saved" ? "Bản thử chỉnh kế hoạch đã lưu"
-    : localPreview?.origin === "sample" ? "Kế hoạch mẫu · chưa lưu" : "Bản xem thử từ chat";
+    : localPreview?.origin === "sample" ? "Kế hoạch mẫu · chưa lưu" : "Bản xem thử mục tiêu";
 
   function savedPlanEdit(): PlanEdit | undefined {
     if (!active) return;
@@ -442,6 +452,18 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         expectedActivePlanId: active.planId,
       },
     };
+  }
+
+  function openGoalForm() {
+    setEditor({
+      origin: "chat",
+      input: {
+        goals: [{ goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0, goalType: "GENERAL" }],
+        riskLevel,
+        skipEmergencyFund: false,
+        expectedActivePlanId: activePlanId,
+      },
+    });
   }
 
   function openSample() {
@@ -462,8 +484,25 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     setPreviewSource(edit.origin);
     setAppliedPhasedPlan(keepPhased);
     setAppliedPhasedSource(keepPhased ? edit.origin : undefined);
+    setPhasedUndo(keepPhased ? {
+      origin: edit.origin,
+      previous: structuredPreviews[edit.origin],
+      source: previewSource,
+      tab,
+    } : undefined);
     setSavedCashflowSignature(currentCashflowSignature);
     selectTab("preview");
+  }
+
+  function undoPhasedPreview() {
+    if (phasedUndo && phasedUndo.origin === appliedPhasedSource) {
+      setStructuredPreviews((current) => ({ ...current, [phasedUndo.origin]: phasedUndo.previous }));
+      setPreviewSource(phasedUndo.source);
+      selectTab(phasedUndo.tab);
+    }
+    setPhasedUndo(undefined);
+    setAppliedPhasedPlan(undefined);
+    setAppliedPhasedSource(undefined);
   }
 
   async function handleApplySafePlan(recalc: EvolutionRecalculateResult) {
@@ -489,8 +528,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           },
           recalc,
         );
-        return;
       }
+      return;
     }
     if (!isPreviewMode && baseEdit && displayPlan) {
       showStructuredPreview(
@@ -506,6 +545,10 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     setAppliedPhasedPlan(recalc);
     setAppliedPhasedSource(visibleSource);
   }
+
+  const showPhasedPreview = isPreviewMode && appliedPhasedPlan &&
+    (!appliedPhasedSource || !visibleSource || appliedPhasedSource === visibleSource)
+    ? appliedPhasedPlan : undefined;
 
   function displayedEdit(): PlanEdit | undefined {
     if (!isPreviewMode) return savedPlanEdit();
@@ -730,14 +773,15 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       fitContent={hasCashflow}
       footer={hasCashflow && tab !== "chat" && displayPlan && (
         <BottomBar>
+          {showPhasedPreview && <p className="text-center text-xs text-muted">Chỉ lưu kỳ hạn và mức góp hằng tháng.</p>}
           <Button
             disabled={busy || state.loading ||
               (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0)}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
-              ? sharedPreview ? "Lưu kế hoạch chung" : localPreview?.origin === "saved" ? "Lưu thay đổi vào kế hoạch"
-                : localPreview?.origin === "sample" ? "Dùng bản mẫu làm kế hoạch" : "Lưu bản xem thử"
+              ? showPhasedPreview ? "Lưu kế hoạch" : sharedPreview ? "Lưu kế hoạch chung" : localPreview?.origin === "saved" ? "Lưu thay đổi vào kế hoạch"
+                : "Lưu bản xem thử"
               : "Mô phỏng góp kỳ đầu"}
           </Button>
         </BottomBar>
@@ -766,6 +810,10 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="mb-2 flex shrink-0 flex-wrap gap-2">
+              {tab === "chat" && <Button size="sm" variant="secondary" fullWidth={false} disabled={busy || !state.data} onClick={openGoalForm}>Nhập mục tiêu</Button>}
+              <Button size="sm" variant="secondary" fullWidth={false} href="/app/expense">Kiểm tra khoản chi gấp</Button>
+            </div>
             <section
               id={`${tabsId}-panel-chat`}
               role="tabpanel"
@@ -808,7 +856,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 {!chat.loading && !chat.error && !chat.data?.messages.length && !echo && (
                   <AiBubble>
                     <div className="space-y-2 text-sm">
-                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản sắp chi gấp?</p>
+                      <p>Bạn muốn để dành bao nhiêu và cần vào lúc nào?</p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
@@ -816,7 +864,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           fullWidth={false}
                           className="px-3"
                           disabled={busy || !state.data}
-                          onClick={() => { selectTab("preview"); openSample(); }}
+                          onClick={openSample}
                         >
                           Thử mẫu đi Nhật & mua nhà
                         </Button>
@@ -987,7 +1035,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       }
                     }}
                     rows={1}
-                    placeholder="Nhập mục tiêu hoặc tên bản muốn tiếp tục…"
+                    placeholder="Ví dụ: Để dành 30 triệu mua laptop…"
                     className="col-start-1 row-start-1 min-h-11 max-h-28 w-full resize-none rounded-field bg-visor-50 px-3 py-2.5 text-base leading-6 focus:ring-2 focus:ring-visor-400"
                     />
                   </div>
@@ -1110,7 +1158,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   <PiggyReaction expression={busy ? "thinking" : "default"} size={84} />
                   <h2 className="text-base font-semibold">{isPreviewMode ? "Chưa có bản xem thử" : "Chưa có kế hoạch đã lưu"}</h2>
                   <p className="max-w-sm text-xs leading-relaxed text-muted">
-                    {isPreviewMode ? "Thử bằng kế hoạch mẫu hoặc nhập mục tiêu trong chat."
+                    {isPreviewMode ? "Nhập mục tiêu hoặc thử một kế hoạch mẫu."
                       : "Lập một bản xem thử, rồi kiểm tra mục tiêu và lưu khi bạn sẵn sàng."}
                   </p>
                   <Button
@@ -1119,9 +1167,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     fullWidth={false}
                     className="px-5"
                     disabled={sendChat.pending}
-                    onClick={() => selectTab(isPreviewMode ? "chat" : "preview")}
+                    onClick={() => { selectTab("chat"); openGoalForm(); }}
                   >
-                    {isPreviewMode ? "Nhập mục tiêu trong chat" : "Mở bản xem thử"}
+                    Nhập mục tiêu
                   </Button>
                 </Card>
               ) : (
@@ -1132,13 +1180,16 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       <Tag tone={isPreviewMode ? "white" : "success"}>{isPreviewMode ? "Mô phỏng" : `Đã lưu · v${active?.version}`}</Tag>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
+                      <div>
+                        <p className="text-xs font-medium text-muted">Dự kiến góp mỗi tháng</p>
+                        <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
+                      </div>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
                     <div className="rounded-field bg-white/75 px-3">
                       <Values rows={[
-                        ["Cần góp để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
-                        ["Ngân sách dùng để tính", vnd(displayPlan.budgetVnd)],
+                        ["Cần góp mỗi tháng để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
+                        ["Ngân sách góp mỗi tháng", vnd(displayPlan.budgetVnd)],
                       ]} />
                     </div>
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
@@ -1149,9 +1200,45 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     )}
                     <p className="text-xs text-muted">
                       Mức rủi ro áp dụng {displayPlan.effectiveRiskLevel}/5
-                      {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && " · Giới hạn vì quỹ khẩn cấp chưa đủ"}
+                      {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT"
+                        ? " · Quỹ khẩn cấp chưa đủ"
+                        : edit && displayPlan.effectiveRiskLevel < edit.input.riskLevel
+                          ? ` · Bạn chọn ${edit.input.riskLevel}/5. Mức áp dụng tùy kỳ hạn và hồ sơ rủi ro.`
+                          : null}
                     </p>
                   </section>
+
+                  {showPhasedPreview && (
+                    <Card className="space-y-2 border border-visor-200">
+                      <h3 className="text-sm font-semibold">Lịch góp theo giai đoạn · Xem thử</h3>
+                      <p className="text-xs text-muted">Lịch theo từng tháng chỉ để tham khảo.</p>
+                      <Button size="sm" variant="secondary" fullWidth={false} onClick={undoPhasedPreview}>
+                        {phasedUndo?.origin === appliedPhasedSource ? "Hoàn tác phương án" : "Ẩn lịch góp"}
+                      </Button>
+                      {showPhasedPreview.monthlySchedule.length > 0 && (
+                        <PlannerDetails title="Xem lịch góp từng tháng">
+                          <PhasedContributionChart points={showPhasedPreview.monthlySchedule} />
+                        </PlannerDetails>
+                      )}
+                    </Card>
+                  )}
+
+                  {displayGoals.length > 0 && (
+                    <PlanEvolutionPanel
+                      key={`${isPreviewMode ? visibleSource ?? "preview" : active?.planId ?? "saved"}-${displayPlan.plannedMonthlyVnd}-${displayPlan.effectiveRiskLevel}-${displayGoals.map((g) => `${g.goalId}:${g.targetAmountVnd}:${g.horizonMonths}:${g.existingSavingsVnd}`).join("|")}`}
+                      planId={!isPreviewMode && active ? active.planId : null}
+                      goals={displayGoals}
+                      riskLevel={sharedPreview ? displayPlan.effectiveRiskLevel : (edit?.input.riskLevel ?? riskLevel)}
+                      displayPlan={displayPlan}
+                      onRunEvolve={evolveAction.submit}
+                      onRunRecalculate={recalculateAction.submit}
+                      onApplySafePlan={handleApplySafePlan}
+                      pending={evolveAction.pending}
+                      recalcPending={recalculateAction.pending}
+                      error={evolveAction.error}
+                      recalcError={recalculateAction.error}
+                    />
+                  )}
 
                   {displayGoals.length > 0 && unusedSurplus >= 500_000 && (
                     <Card className="space-y-2.5 border border-visor-200 bg-visor-50/70">
@@ -1215,56 +1302,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           )}
                       </div>
                     </Card>
-                  )}
-
-                  {isPreviewMode &&
-                    appliedPhasedPlan &&
-                    (!appliedPhasedSource || !visibleSource || appliedPhasedSource === visibleSource) && (
-                    <Card className="space-y-3 border border-success-200 bg-success-50/50">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <Tag tone="success">Lộ trình ưu tiên quỹ dự phòng đang áp dụng</Tag>
-                          <p className="text-xs leading-relaxed text-ink pt-0.5">
-                            {appliedPhasedPlan.summaryVi}
-                          </p>
-                          <p className="text-[11px] leading-relaxed text-muted">
-                            Lộ trình góp theo giai đoạn đang hiển thị để bạn đối chiếu trên bản xem thử. Khi bấm Lưu kế hoạch, hệ thống sẽ lưu kỳ hạn mục tiêu mới (nếu có điều chỉnh) cùng mức góp nền hằng tháng.
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          fullWidth={false}
-                          onClick={() => {
-                            setAppliedPhasedPlan(undefined);
-                            setAppliedPhasedSource(undefined);
-                          }}
-                        >
-                          Bỏ lộ trình phân kỳ
-                        </Button>
-                      </div>
-                      {appliedPhasedPlan.monthlySchedule.length > 0 && (
-                        <PhasedContributionChart points={appliedPhasedPlan.monthlySchedule} />
-                      )}
-                    </Card>
-                  )}
-
-                  {displayGoals.length > 0 && (
-                    <PlanEvolutionPanel
-                      key={`${isPreviewMode ? visibleSource ?? "preview" : active?.planId ?? "saved"}-${displayPlan.plannedMonthlyVnd}-${displayPlan.effectiveRiskLevel}-${displayGoals.map((g) => `${g.goalId}:${g.targetAmountVnd}:${g.horizonMonths}:${g.existingSavingsVnd}`).join("|")}`}
-                      planId={!isPreviewMode && active ? active.planId : null}
-                      goals={displayGoals}
-                      riskLevel={sharedPreview ? displayPlan.effectiveRiskLevel : (edit?.input.riskLevel ?? riskLevel)}
-                      displayPlan={displayPlan}
-                      onRunEvolve={evolveAction.submit}
-                      onRunRecalculate={recalculateAction.submit}
-                      onApplySafePlan={handleApplySafePlan}
-                      pending={evolveAction.pending}
-                      recalcPending={recalculateAction.pending}
-                      error={evolveAction.error}
-                      recalcError={recalculateAction.error}
-                    />
                   )}
 
                   {displayGoals.length > 0 && (
@@ -1623,7 +1660,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
       {editor && (
         <Sheet open onClose={() => setEditor(undefined)}
-          label={editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : "Sửa kế hoạch mẫu"}>
+          label={editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : editor.origin === "sample" ? "Sửa kế hoạch mẫu" : "Nhập mục tiêu"}>
           <form className="space-y-3" onSubmit={async (event) => {
             event.preventDefault();
             const result = await prepareEdit.submit(editor, new FormData(event.currentTarget));
@@ -1631,11 +1668,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
             showStructuredPreview({ origin: editor.origin, input: result.input, plan: result.response });
             setEditor(undefined);
           }}>
-            <h2 className="font-semibold">{editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : "Sửa kế hoạch mẫu"}</h2>
+            <h2 className="font-semibold">{editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : editor.origin === "sample" ? "Sửa kế hoạch mẫu" : "Nhập mục tiêu"}</h2>
             <fieldset disabled={prepareEdit.pending} className="space-y-3">
               {editor.input.goals.map((goal) => (
                 <fieldset key={goal.goalId} className="grid grid-cols-2 gap-2 rounded-field border border-line p-3">
-                  <legend className="px-1 text-sm font-semibold">{goal.title}</legend>
+                  <legend className="px-1 text-sm font-semibold">{goal.title || "Mục tiêu của bạn"}</legend>
                   <label className="col-span-2 text-xs">Tên mục tiêu
                     <input className={inputClass} name={`title-${goal.goalId}`} defaultValue={goal.title} maxLength={100} required />
                   </label>

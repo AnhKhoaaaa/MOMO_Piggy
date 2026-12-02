@@ -257,12 +257,17 @@ class ExecutionService:
                 impact_note=note,
             ))
         shock_amt = max(int(inputs["shock_amount_vnd"]), int(scenario.one_off_expense_vnd))
-        prot_title = titles.get(inputs["protected_goal_id"] or "")
-        impact_summary = (
-            f"Giữ nguyên mức góp mục tiêu «{prot_title}» và điều chỉnh phần góp kỳ này của mục tiêu còn lại."
-            if prot_title
-            else "Điều chỉnh tạm mức góp trong kỳ hiện tại; kế hoạch nền các tháng sau giữ nguyên."
-        )
+        protected = next((change for change in changes if change.is_protected), None)
+        if revised.planned_monthly_vnd == 0:
+            impact_summary = "Kỳ này chưa còn tiền để góp."
+        elif protected:
+            impact_summary = (
+                f"Giữ mức góp cho «{protected.title}» trong kỳ này."
+                if protected.proposed_vnd >= protected.previous_vnd
+                else f"Ưu tiên «{protected.title}» với mức góp {format_vnd(protected.proposed_vnd)} kỳ này."
+            )
+        else:
+            impact_summary = "Giảm tổng mức góp trong kỳ này."
         proposal = InstallmentProposal(
             proposal_id=inputs["proposal_id"], plan_id=plan.id, plan_version=plan.version,
             month=active_period_month, protected_goal_id=inputs["protected_goal_id"],

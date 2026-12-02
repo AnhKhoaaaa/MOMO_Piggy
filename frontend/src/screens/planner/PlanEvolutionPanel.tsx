@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { PhasedContributionChart, StressTrajectoryChart } from "@/components/charts";
 import { Button } from "@/components/ui/Button";
@@ -53,13 +53,13 @@ export function PlanEvolutionPanel({
   error,
   recalcError,
 }: PlanEvolutionPanelProps) {
+  const recommendation = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<EvolutionResult>();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedChartId, setExpandedChartId] = useState<string>();
   const [recalcResult, setRecalcResult] = useState<EvolutionRecalculateResult>();
   const [compareScenarioId, setCompareScenarioId] = useState<string>();
   const [staleWarning, setStaleWarning] = useState<string>();
-  const [appliedNotice, setAppliedNotice] = useState(false);
 
   const basePayload: EvolutionPreviewInput = {
     planId,
@@ -72,14 +72,13 @@ export function PlanEvolutionPanel({
   async function handleRunCheck() {
     setStaleWarning(undefined);
     setRecalcResult(undefined);
-    setAppliedNotice(false);
     const res = await onRunEvolve(basePayload);
     if (res) {
       setResult(res);
       const scenarios = res.stressScenarios ?? [];
       const failedIds = scenarios.filter((s) => !s.passed).map((s) => s.scenarioId);
       setSelectedIds(failedIds);
-      setExpandedChartId(scenarios[0]?.scenarioId);
+      setExpandedChartId(undefined);
     } else if (error instanceof ApiError && error.status === 409) {
       setStaleWarning("Dữ liệu hoặc kế hoạch vừa thay đổi. Bạn hãy bấm kiểm tra lại nhé.");
     }
@@ -88,7 +87,6 @@ export function PlanEvolutionPanel({
   async function handleRecalculate() {
     if (!result || selectedIds.length === 0) return;
     setStaleWarning(undefined);
-    setAppliedNotice(false);
     const scenarios = result.stressScenarios ?? [];
     const picked = scenarios
       .filter((s) => selectedIds.includes(s.scenarioId))
@@ -106,6 +104,7 @@ export function PlanEvolutionPanel({
     if (rec) {
       setRecalcResult(rec);
       setCompareScenarioId(rec.scenarioComparisons[0]?.scenarioId);
+      requestAnimationFrame(() => recommendation.current?.focus());
     } else if (recalcError instanceof ApiError && recalcError.status === 409) {
       setStaleWarning("Dữ liệu vừa thay đổi. Hãy bấm kiểm tra lại để đồng bộ kịch bản.");
     }
@@ -114,7 +113,6 @@ export function PlanEvolutionPanel({
   function toggleSelected(id: string) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
     setRecalcResult(undefined);
-    setAppliedNotice(false);
   }
 
   const staleNotice =
@@ -124,6 +122,8 @@ export function PlanEvolutionPanel({
       : undefined);
 
   const scenarios = result?.stressScenarios ?? [];
+  const failedCount = scenarios.filter((scenario) => !scenario.passed).length;
+  const worstDeficit = Math.max(0, ...(recalcResult?.scenarioComparisons ?? []).map((scenario) => -scenario.safeMinEfVnd));
   const activeComparison =
     recalcResult?.scenarioComparisons.find((c) => c.scenarioId === compareScenarioId) ??
     recalcResult?.scenarioComparisons[0];
@@ -132,9 +132,9 @@ export function PlanEvolutionPanel({
     <Card className="space-y-3 border border-visor-200 bg-white">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
-          <h3 className="text-sm font-semibold text-ink">Kiểm tra độ bền kế hoạch</h3>
+          <h3 className="text-sm font-semibold text-ink">Thử kế hoạch với biến cố</h3>
           <p className="text-xs leading-relaxed text-muted">
-            Thử trước các tình huống biến cố sát với hồ sơ của bạn trên bản xem thử. Chọn tình huống bạn lo ngại để Piggy dựng lộ trình ưu tiên quỹ dự phòng trước khi vào mục tiêu.
+            Xem quỹ có đủ nếu thu nhập giảm hoặc chi phí tăng.
           </p>
         </div>
         <Button
@@ -145,7 +145,7 @@ export function PlanEvolutionPanel({
           disabled={pending || recalcPending || goals.length === 0}
           onClick={() => void handleRunCheck()}
         >
-          {pending ? "Đang thử tình huống…" : result ? "Kiểm tra lại" : "Kiểm tra độ bền"}
+          {pending ? "Đang thử…" : result ? "Thử lại" : "Thử các tình huống"}
         </Button>
       </div>
 
@@ -154,11 +154,20 @@ export function PlanEvolutionPanel({
       {result && (
         <div className="space-y-3 border-t border-line pt-3">
           {/* Bước 1: Tóm tắt kết quả trên P0 */}
-          <div className="space-y-1.5">
-            <Tag tone={result.status === "unchanged" ? "success" : "warn"}>
-              {result.status === "unchanged" ? "Kế hoạch hiện tại an toàn" : "Có kịch bản làm âm quỹ dự phòng"}
-            </Tag>
-            <p className="text-sm leading-relaxed text-ink">{result.summaryVi}</p>
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold">
+              {scenarios.length === 0 ? "Chưa có tình huống để thử" : failedCount > 0
+                ? `${failedCount}/${scenarios.length} tình huống thiếu tiền`
+                : `Vượt ${scenarios.length}/${scenarios.length} tình huống đã thử`}
+            </h4>
+            {scenarios.length > 0 && <>
+              <p className="text-xs text-muted">Chọn tình huống bạn muốn ưu tiên.</p>
+              <Button type="button" size="sm" fullWidth={false}
+                disabled={recalcPending || pending || selectedIds.length === 0}
+                onClick={() => void handleRecalculate()}>
+                {recalcPending ? "Đang tính…" : `Tính phương án (${selectedIds.length} tình huống)`}
+              </Button>
+            </>}
           </div>
 
           {/* Danh sách 3-4 kịch bản để user xem tác động & tự tick */}
@@ -196,19 +205,19 @@ export function PlanEvolutionPanel({
                           <div className="flex items-center gap-1.5">
                             <Tag tone="white">{GROUP_LABEL_VI[sc.group]}</Tag>
                             <Tag tone={sc.passed ? "success" : "warn"}>
-                              {sc.passed ? "Vẫn an toàn" : `Âm ${vnd(sc.efDeficitVnd)}`}
+                              {!sc.passed ? `Thiếu ${vnd(sc.efDeficitVnd)}`
+                              : sc.minEfBalanceVnd === 0 ? "Quỹ chạm 0 ₫" : "Đủ chi"}
                             </Tag>
                           </div>
                         </div>
-
-                        <p className="text-[11px] leading-relaxed text-visor-800">{sc.whyRelevantVi}</p>
 
                         <div className="space-y-1 rounded-lg bg-white px-2.5 py-2 border border-line">
                           <p className="text-ink">
                             <span className="font-semibold">Tình huống:</span> {sc.eventSummaryVi}
                           </p>
-                          <p className={sc.passed ? "text-success-700" : "font-medium text-danger-700"}>
-                            <span className="font-semibold text-ink">Tác động:</span> {sc.impactSummaryVi}
+                          <p className="text-muted">
+                            Quỹ còn thấp nhất {vnd(Math.max(0, sc.minEfBalanceVnd))}
+                            {sc.firstFailMonth != null && ` · Thiếu từ tháng thứ ${sc.firstFailMonth}`}
                           </p>
                         </div>
 
@@ -238,31 +247,15 @@ export function PlanEvolutionPanel({
                 );
               })}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-[11px] text-muted">
-                  Nếu không chọn tình huống nào, bạn vẫn giữ nguyên kế hoạch hiện tại.
-                </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  fullWidth={false}
-                  disabled={recalcPending || pending || selectedIds.length === 0}
-                  onClick={() => void handleRecalculate()}
-                >
-                  {recalcPending
-                    ? "Đang tính lộ trình an toàn…"
-                    : `Tính kế hoạch an toàn (${selectedIds.length} tình huống)`}
-                </Button>
-              </div>
             </div>
           )}
 
           {/* Bước 2: Lộ trình góp phân kỳ an toàn */}
           {recalcResult && (
-            <div className="space-y-3 rounded-field border border-success-200 bg-success-50/40 p-3">
+            <div ref={recommendation} tabIndex={-1} className="space-y-3 rounded-field border border-success-200 bg-success-50/40 p-3">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong className="text-sm font-semibold text-ink">Lộ trình góp an toàn đề xuất</strong>
+                  <strong className="text-sm font-semibold text-ink">Phương án góp đề xuất</strong>
                   <Tag
                     tone={
                       recalcResult.status === "partial_coverage"
@@ -271,28 +264,29 @@ export function PlanEvolutionPanel({
                     }
                   >
                     {recalcResult.status === "already_safe"
-                      ? "Giữ nguyên kế hoạch"
+                      ? "Đủ cho các tình huống đã chọn"
                       : recalcResult.status === "partial_coverage"
-                        ? "Giảm tối đa mức âm"
+                        ? worstDeficit > 0 ? `Còn thiếu ${vnd(worstDeficit)}` : "Chưa đủ cho mọi tình huống đã chọn"
                         : recalcResult.horizonDeltaMonths === 0
-                          ? "Đạt mục tiêu đúng hạn"
-                          : `Lùi thêm ${recalcResult.horizonDeltaMonths} tháng`}
+                          ? "Giữ kỳ hạn đã nhập"
+                          : `Lùi kỳ hạn ${recalcResult.horizonDeltaMonths} tháng`}
                   </Tag>
                 </div>
-                <p className="text-xs leading-relaxed text-ink">{recalcResult.summaryVi}</p>
-                {recalcResult.partialCoverageNoteVi && (
-                  <Notice tone="warn">{recalcResult.partialCoverageNoteVi}</Notice>
+                <p className="text-xs text-muted">
+                  Đủ chi trong {recalcResult.scenarioComparisons.filter((scenario) => scenario.safePassed).length}/{recalcResult.scenarioComparisons.length} tình huống đã chọn.
+                </p>
+                {recalcResult.status !== "already_safe" && onApplySafePlan && (
+                  <Button type="button" size="sm" fullWidth={false} onClick={() => void onApplySafePlan(recalcResult)}>
+                    Xem lịch góp trong bản thử
+                  </Button>
                 )}
               </div>
 
               {/* Biểu đồ góp phân kỳ (Góp quỹ trước -> Dừng -> Góp mục tiêu) */}
               {recalcResult.monthlySchedule.length > 0 && (
-                <div className="space-y-2 rounded-lg border border-line bg-white p-2.5">
-                  <strong className="block text-xs font-semibold text-ink">
-                    Quá trình góp quỹ dự phòng & mục tiêu theo từng tháng
-                  </strong>
+                <PlannerDetails title="Biểu đồ góp từng tháng">
                   <PhasedContributionChart points={recalcResult.monthlySchedule} />
-                </div>
+                </PlannerDetails>
               )}
 
               {/* Tóm tắt các giai đoạn */}
@@ -306,10 +300,9 @@ export function PlanEvolutionPanel({
                       <div className="flex items-center justify-between gap-2">
                         <strong className="text-ink">{phase.phaseLabelVi}</strong>
                         <span className="shrink-0 font-semibold text-visor-700">
-                          T{phase.startMonth}–T{phase.endMonth}
+                          Tháng {phase.startMonth}–{phase.endMonth}
                         </span>
                       </div>
-                      <p className="text-muted leading-relaxed">{phase.noteVi}</p>
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1 text-[11px] font-medium text-ink">
                         <span className="tnum">Quỹ dự phòng: {vnd(phase.efMonthlyVnd)}/tháng</span>
                         <span className="tnum">Mục tiêu: {vnd(phase.goalMonthlyVnd)}/tháng</span>
@@ -321,10 +314,7 @@ export function PlanEvolutionPanel({
 
               {/* So sánh trực tiếp trước & sau trên các kịch bản đã chọn */}
               {recalcResult.scenarioComparisons.length > 0 && activeComparison && (
-                <div className="space-y-2 rounded-lg border border-line bg-white p-2.5">
-                  <strong className="block text-xs font-semibold text-ink">
-                    So sánh quỹ dự phòng khi gặp biến cố
-                  </strong>
+                <PlannerDetails title="So sánh quỹ trước và sau">
                   <div className="flex gap-1.5 overflow-x-auto pb-1">
                     {recalcResult.scenarioComparisons.map((cmp) => (
                       <button
@@ -350,34 +340,9 @@ export function PlanEvolutionPanel({
                     safetyTargetVnd={0}
                     scenarioTitle={activeComparison.titleVi}
                   />
-                </div>
+                </PlannerDetails>
               )}
 
-              {/* Nút áp dụng P1 vào bản xem thử */}
-              {recalcResult.status !== "already_safe" && onApplySafePlan && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {appliedNotice ? (
-                    <span className="text-xs font-semibold text-success-700">
-                      Đã áp dụng lộ trình phân kỳ an toàn vào bản xem thử phía trên.
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-muted">
-                      Áp dụng thử để xem chi tiết lịch góp phân kỳ trong kế hoạch của bạn.
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    fullWidth={false}
-                    onClick={async () => {
-                      await onApplySafePlan(recalcResult);
-                      setAppliedNotice(true);
-                    }}
-                  >
-                    {appliedNotice ? "Đã áp dụng" : "Áp dụng kế hoạch an toàn vào bản xem thử"}
-                  </Button>
-                </div>
-              )}
             </div>
           )}
 
