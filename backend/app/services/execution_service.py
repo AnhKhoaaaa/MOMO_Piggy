@@ -27,6 +27,7 @@ from app.schemas.planner import (
     GoalBucketBalance,
     GoalProgressItem,
     InstallmentChange,
+    InstallmentBudgetContext,
     InstallmentProposal,
     PlanExecuteRequest,
     PlanExecuteResponse,
@@ -270,6 +271,12 @@ class ExecutionService:
             available_now_vnd=capacity.available_now_vnd,
             shock_amount_vnd=shock_amt,
             impact_summary=impact_summary,
+            budget_context=InstallmentBudgetContext(
+                regular_surplus_vnd=current.safe_surplus_vnd,
+                recorded_period_budget_vnd=current.period_budget_vnd if current.period_budget_vnd is not None else current.safe_surplus_vnd,
+                additional_planned_expense_vnd=unrecorded,
+                scenario_period_budget_vnd=scenario.period_budget_vnd if scenario.period_budget_vnd is not None else scenario.safe_surplus_vnd,
+            ),
             changes=changes,
         )
         return proposal, revised, contributions

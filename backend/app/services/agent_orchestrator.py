@@ -41,7 +41,7 @@ from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer
 from app.services.grounding_validator import (
     allowed_simulation_numbers, deterministic_tradeoff_explanations, explain_plan_basis,
-    format_tradeoff_summary, format_vnd, ground_explanation, solver_explanation,
+    format_tradeoff_summary, format_vnd, ground_explanation, solver_explanation, installment_budget_explanation,
     verify_numeric_tokens,
 )
 from app.services.llm_gateway import LLMGateway, LLMGatewayError, LLMSettings
@@ -716,6 +716,14 @@ class AgentOrchestrator:
                 if semantic is not None:
                     bound_expense_reference = semantic.expense_reference
                     scenario_adjustment = semantic.scenario_adjustment
+                    # A read-only shortcut cannot consume an unbound money input.
+                    # Let NLP determine its role instead of silently dropping it
+                    # because the routing model called this a recalculation.
+                    has_unbound_money = bool(re.search(r"\d+ VND\b", normalize_vi_financial_text(request.raw_text)))
+                    if (semantic.action == "delegate_planner" and has_unbound_money
+                            and scenario_adjustment is None
+                            and not (bound_expense_reference and bound_expense_reference._resolved)):
+                        semantic = semantic.model_copy(update={"preview_operation": "edit"})
                     recorded_recheck = bool(semantic.expense_reference and semantic.expense_reference.purpose == "period_capacity"
                         and semantic.expense_reference.mode != "ambiguous" and semantic.expense_reference._resolved)
                     # A recalculation of the saved plan must expose current-period
@@ -730,9 +738,10 @@ class AgentOrchestrator:
                         selected_receipts = (facts.recorded_expenses[-1:] if reference and reference.mode == 'latest' else
                             [r for r in facts.recorded_expenses if r.case_id == reference.case_id] if reference and reference.mode == 'specific' else
                             [r for r in facts.recorded_expenses if r.due_date.replace(day=1) == facts.effective_date.replace(day=1)])
-                        receipt_note = ('Đã đối chiếu biên nhận: ' + '; '.join(
+                        receipt_prefix = ('Đã đối chiếu biên nhận: ' + '; '.join(
                             f"{format_vnd(r.paid_vnd)} ngày {r.due_date:%d/%m/%Y}" for r in selected_receipts)
-                            + f". Đang xét ngân sách kỳ {facts.effective_date:%m/%Y}, gồm toàn bộ khoản thu/chi đã ghi nhận trong kỳ. Khoản đã trả không được trừ thêm lần nữa.")
+                            + '. ' if selected_receipts else '')
+                        receipt_note = receipt_prefix + f"Đang xét ngân sách kỳ {facts.effective_date:%m/%Y}, gồm toàn bộ khoản thu/chi đã ghi nhận trong kỳ. Khoản đã trả không được trừ thêm lần nữa."
                         state = self.execution.state(session_id)
                         if state.active_plan and state.active_plan.status == 'EXECUTED':
                             cash = self.cashflow.analyze(session_id)
@@ -1309,6 +1318,15 @@ class AgentOrchestrator:
                     )
                 )
         summary = ground_explanation(solver_explanation(simulation), simulation).text
+        period_summary = ""
+        if proposal is not None:
+            summary = (
+                f"Mức góp theo kế hoạch dài hạn vẫn là {format_vnd(proposal.previous_total_vnd)}/tháng. "
+                "Đề xuất ở trên chỉ áp dụng kỳ này; chưa cập nhật kế hoạch dài hạn."
+            )
+        elif cashflow.period_budget_vnd is not None:
+            label = "Ngân sách còn lại sau chi dự kiến" if cashflow._basis and cashflow._basis.hypothetical_expenses_vnd else "Ngân sách góp tháng này theo giao dịch đã ghi nhận"
+            period_summary = f"{label} là {format_vnd(cashflow.period_budget_vnd)}, trước khi trừ số đã góp."
         commitment_impact = None
         if shared_task:
             commitment_impact, commitment_note = describe_impact(cashflow_db,session_id,active,simulation,goals,cashflow)
@@ -1316,7 +1334,7 @@ class AgentOrchestrator:
         tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
         basis = explain_plan_basis(simulation, cashflow)
         explanation = "\n\n".join(
-            part for part in (recalculation_note, receipt_note, contribution_note, horizon_explanation, contribution_change, summary, tradeoff_summary, basis) if part
+            part for part in (recalculation_note, receipt_note, contribution_note, horizon_explanation, contribution_change, summary, period_summary, tradeoff_summary, basis) if part
         )
         if scope_separate:
             explanation="Đây là phương án thử riêng, chưa tính chung với cam kết đang dùng. Nếu xác nhận lưu bản riêng này, nó sẽ thay danh sách mục tiêu của kế hoạch đang dùng; hãy chọn thêm mục tiêu nếu muốn thực hiện cùng nhau.\n\n"+explanation
@@ -1332,7 +1350,8 @@ class AgentOrchestrator:
                 explanation = (
                     f"Đề xuất kỳ này: {format_vnd(proposal.previous_total_vnd)} → "
                     f"{format_vnd(proposal.proposed_total_vnd)}. Kế hoạch dài hạn vẫn giữ nguyên.\n{lines}\n"
-                    + ("Bạn có thể tạo phiếu theo đề xuất và xác nhận trên màn Phiếu góp."
+                    + "\n\n" + installment_budget_explanation(proposal) + " "
+                    + ("Bạn có thể chọn mức góp đề xuất trên màn Góp tiền, rồi xem phiếu và xác nhận."
                        if proposal.proposed_total_vnd else "Hiện chưa có khoản có thể trích theo đề xuất.")
                     + "\n\n" + explanation
                 )

@@ -469,6 +469,13 @@ export interface InstallmentChange {
   impactNote?: string;
 }
 
+export interface InstallmentBudgetContext {
+  regularSurplusVnd: number;
+  recordedPeriodBudgetVnd: number;
+  additionalPlannedExpenseVnd: number;
+  scenarioPeriodBudgetVnd: number;
+}
+
 export interface InstallmentProposal {
   proposalId: string;
   planId: string;
@@ -480,6 +487,7 @@ export interface InstallmentProposal {
   availableNowVnd: number;
   shockAmountVnd?: number;
   impactSummary?: string;
+  budgetContext?: InstallmentBudgetContext | null;
   changes: InstallmentChange[];
 }
 

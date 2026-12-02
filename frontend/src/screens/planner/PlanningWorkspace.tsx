@@ -29,6 +29,7 @@ import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { InlineExpenseCard } from "./InlineExpenseCard";
+import { ContributionBudget } from "./ContributionBudget";
 import {
   compactProductName,
   ErrorNotice,
@@ -341,6 +342,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     : active?.goals ?? [];
   const effectiveReviewedId = localPreview || sharedPreview ? undefined : chatPreview?.previewId;
   const activePlanId = active?.planId ?? null;
+  const periodProposal = isPreviewMode
+    ? (!localPreview && !sharedPreview ? chatPreview?.installmentProposal : undefined)
+    : state.data?.installmentProposal;
+  const displayPeriodProposal = periodProposal?.planId === active?.planId && periodProposal?.planVersion === active?.version
+    ? periodProposal : undefined;
   const staleLocalPreview = Boolean(
     (localPreview && localPreview.input.expectedActivePlanId !== activePlanId)
     || (sharedPreview && sharedPreview.request.expectedActivePlanId !== activePlanId),
@@ -935,15 +941,21 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       <Tag tone={isPreviewMode ? "white" : "success"}>{isPreviewMode ? "Mô phỏng" : `Đã lưu · v${active?.version}`}</Tag>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="w-full text-xs text-muted">Mức góp dài hạn mỗi tháng</p>
                       <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
                     <div className="rounded-field bg-white/75 px-3">
                       <Values rows={[
-                        ["Cần góp để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
-                        ["Ngân sách dùng để tính", vnd(displayPlan.budgetVnd)],
+                        ["Cần góp dài hạn để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
+                        ["Ngân sách dài hạn dùng để tính", vnd(displayPlan.budgetVnd)],
                       ]} />
                     </div>
+                    <p className="text-xs text-muted">Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh.</p>
+                    <ContributionBudget periodBudgetVnd={state.data?.periodBudgetVnd ?? cash.data?.periodBudgetVnd}
+                      availableNowVnd={state.data?.withdrawalCapacity?.availableNowVnd}
+                      contributedVnd={state.data?.currentPeriodContributedVnd}
+                      proposal={displayPeriodProposal} />
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
                       <Notice tone="warn"><strong>Còn thiếu {vnd(displayPlan.feasibility.gapVnd)} mỗi tháng.</strong> Bạn có thể thử một cách điều chỉnh bên dưới.</Notice>
                     )}
@@ -972,7 +984,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           </div>
                           <dl className="grid grid-cols-2 items-start gap-2 border-t border-line pt-2.5 text-xs">
                             <div><dt className="text-muted">Kỳ hạn</dt><dd className="mt-0.5 font-semibold">{goal.horizonMonths} tháng</dd></div>
-                            {allocation && <div><dt className="text-muted">Dự kiến góp mỗi tháng</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(allocation.plannedMonthlyVnd)}</dd></div>}
+                            {allocation && <div><dt className="text-muted">Góp dài hạn mỗi tháng</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(allocation.plannedMonthlyVnd)}</dd></div>}
                             {completion != null && <div><dt className="text-muted">Dự kiến đạt</dt><dd className="mt-0.5 font-semibold">Tháng {completion}</dd></div>}
                             {goal.existingSavingsVnd > 0 && <div><dt className="text-muted">Vốn ban đầu</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(goal.existingSavingsVnd)}</dd></div>}
                           </dl>

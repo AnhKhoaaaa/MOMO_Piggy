@@ -432,6 +432,7 @@ class CashflowService:
                 additional_expenses_vnd=one_off,
                 rounding_unit_vnd=unit,
                 shock_note=shock_note,
+                hypothetical_expenses_vnd=extra,
             )
             return result
         if not consent.granted:
@@ -626,6 +627,7 @@ class CashflowService:
             additional_expenses_vnd=one_off, rounding_unit_vnd=unit,
             history_months=len(observed_months) or cfg.window_months,
             shock_note=shock_note,
+            hypothetical_expenses_vnd=extra,
         )
         return result
 

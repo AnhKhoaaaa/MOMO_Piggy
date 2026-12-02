@@ -255,6 +255,7 @@ class CashflowBasis:
     rounding_unit_vnd: int
     history_months: int | None = None
     shock_note: str = ""
+    hypothetical_expenses_vnd: int = 0
 
 
 class CashflowAnalyzeResponse(PlannerModel):
@@ -607,6 +608,13 @@ class InstallmentChange(PlannerModel):
     impact_note: str = ""
 
 
+class InstallmentBudgetContext(PlannerModel):
+    regular_surplus_vnd: Vnd
+    recorded_period_budget_vnd: Vnd
+    additional_planned_expense_vnd: Vnd
+    scenario_period_budget_vnd: Vnd
+
+
 class InstallmentProposal(PlannerModel):
     proposal_id: Identifier
     plan_id: Identifier
@@ -618,6 +626,7 @@ class InstallmentProposal(PlannerModel):
     available_now_vnd: Vnd
     shock_amount_vnd: Vnd = 0
     impact_summary: str = ""
+    budget_context: InstallmentBudgetContext | None = None
     changes: list[InstallmentChange]
 
 
