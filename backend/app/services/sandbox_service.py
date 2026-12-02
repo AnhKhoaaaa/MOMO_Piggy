@@ -1,15 +1,19 @@
 """Record a real Sandbox transaction and return fresh cashflow in the same DB unit."""
 
+import hashlib
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AuditEvent, ConsentRecord
+from app.models import AuditEvent, ConsentRecord, SandboxTransactionReceipt, Transaction
 from app.schemas.planner import SimulatedTxResult, SimulateTransactionRequest
 from app.services.cashflow_service import BatchCategorizer, CashflowService
+from app.services.cashflow_compat import one_off_flags
 from app.services.errors import DomainValidationError
 from app.services.execution_service import ExecutionService
 from app.services.ledger_service import lock_session
 from app.services.one_off_expense import is_one_off_memo
+from app.services.planner_contracts import PlanVersionConflictError
 from app.services.sandbox_adapter import SandboxAdapter, month_start
 
 
@@ -17,18 +21,36 @@ class SandboxService:
     def __init__(self, db: Session, *, categorizer: BatchCategorizer | None = None):
         self.db, self.categorizer = db, categorizer
 
+    def receipt(self, session_id: str, request: SimulateTransactionRequest) -> SandboxTransactionReceipt | None:
+        lock_session(self.db, session_id)
+        if request.request_id is None:
+            return None
+        receipt = self.db.scalar(select(SandboxTransactionReceipt).where(
+            SandboxTransactionReceipt.demo_session_id == session_id,
+            SandboxTransactionReceipt.request_id == request.request_id).execution_options(populate_existing=True))
+        if receipt and receipt.payload_json != request.model_dump(mode="json", exclude={"request_id"}):
+            raise PlanVersionConflictError("Mã yêu cầu đã dùng cho giao dịch khác. Hãy dùng mã mới cho thao tác mới.")
+        return receipt
+
     def simulate_transaction(
         self, session_id: str, request: SimulateTransactionRequest
     ) -> SimulatedTxResult:
         if request.direction != "OUTFLOW" and request.one_off is not None:
             raise DomainValidationError("Chỉ khoản chi mới có thể được đánh dấu chi một lần.")
         lock_session(self.db, session_id)
+        receipt = self.receipt(session_id, request)
+        if receipt:
+            return SimulatedTxResult.model_validate(receipt.result_json)
         cashflow = CashflowService(self.db)
         cashflow.analyze(
             session_id
         )  # reject unconfigured/revoked sources before writing
         adapter = SandboxAdapter(self.db)
-        tx = adapter.record_transaction(session_id, request)
+        key = "sandbox-tx:" + hashlib.sha256(request.request_id.encode()).hexdigest() if request.request_id else None
+        if key and self.db.scalar(select(Transaction.id).where(
+                Transaction.demo_session_id == session_id, Transaction.idempotency_key == key)):
+            raise PlanVersionConflictError("Giao dịch đã có nhưng thiếu biên nhận. Cần đối chiếu trước khi gửi lại.")
+        tx = adapter.record_transaction(session_id, request, key=key)
         consent = self.db.scalar(
             select(ConsentRecord).where(
                 ConsentRecord.demo_session_id == session_id,
@@ -68,7 +90,7 @@ class SandboxService:
         else:
             if request.direction == "OUTFLOW" and (manual or request.one_off is not None or auto_one_off):
                 one_off = request.one_off if request.one_off is not None else (True if auto_one_off else manual)
-                flags = dict(config.get("cashflow_one_off", {}))
+                flags = one_off_flags(config)
                 flags[tx.id] = one_off
                 config["cashflow_one_off"] = flags
             if manual and request.direction == "OUTFLOW":
@@ -105,8 +127,14 @@ class SandboxService:
             )
         )
         self.db.flush()
-        return SimulatedTxResult(
+        result = SimulatedTxResult(
             transaction_id=tx.id,
             new_wallet_balance_vnd=adapter.wallet_balance(session_id),
             updated_cashflow=updated,
         )
+        if request.request_id:
+            self.db.add(SandboxTransactionReceipt(demo_session_id=session_id, request_id=request.request_id,
+                transaction_id=tx.id, payload_json=request.model_dump(mode="json", exclude={"request_id"}),
+                result_json=result.model_dump(mode="json")))
+            self.db.flush()
+        return result

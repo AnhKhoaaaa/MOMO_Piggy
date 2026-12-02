@@ -14,6 +14,7 @@ from app.models.planner import (
 from app.models.session import DemoSession
 from app.models.transaction import LedgerEntry, Transaction
 from app.models.user import User
+from app.models.sandbox_receipt import SandboxTransactionReceipt
 
 __all__ = [
     "Account",
@@ -29,4 +30,5 @@ __all__ = [
     "User",
     "UserCategoryRule",
     "UserMemoryFact",
+    "SandboxTransactionReceipt",
 ]

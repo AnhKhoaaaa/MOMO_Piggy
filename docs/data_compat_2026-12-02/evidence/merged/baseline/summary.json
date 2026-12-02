@@ -1,0 +1,32 @@
+{
+  "cases": 46,
+  "turns": 84,
+  "outcomes": {
+    "PASS": 83,
+    "FAIL": 1
+  },
+  "http_outcomes": {
+    "200": 83,
+    "409": 1
+  },
+  "all_shards_same_application_sources": true,
+  "matches_current_application_sources": true,
+  "checks_total": 429,
+  "checks_failed": [
+    {
+      "case": "saved-sequence",
+      "turn_index": 2,
+      "failed": [
+        "expected_goal_amount_horizon"
+      ]
+    }
+  ],
+  "latency_median_seconds": 4.917,
+  "latency_max_seconds": 24.718,
+  "wallet_or_ledger_write_violations": 0,
+  "preview_plan_write_violations": 0,
+  "model": "gpt-5.4-mini",
+  "graph_enabled": true,
+  "multi_task_enabled": true,
+  "scope": "Asserted context, checked knowledge, consent and financial nonmutation. Not a whole-MVP accuracy or human-comprehension score."
+}

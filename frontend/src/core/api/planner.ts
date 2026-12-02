@@ -1,4 +1,5 @@
 import { ApiError, request } from "./client";
+import { simulateWithReceipt } from "./sandbox-retry";
 
 export const plannerMode = true;
 export const defaultUnassessedRiskCap = 5;
@@ -630,9 +631,8 @@ export function plannerApi(sessionId: string) {
         body: { goal, ...options, includeGlidePath: true },
       }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
-      request<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>("POST", base + "/sandbox/transactions/simulate", {
-        body: { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined },
-      }),
+      simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",
+        { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined }),
     draft: (planId: string, proposalId?: string) =>
       request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId } }),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {

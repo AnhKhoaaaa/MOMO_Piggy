@@ -379,10 +379,13 @@ def simulate_sandbox_transaction(
     session_id: str, payload: SimulateTransactionRequest, db: DatabaseSession
 ) -> SimulatedTxResponse:
     """2-Layer Sandbox: Simulate new transaction in real time during demo."""
-    result = SandboxService(db, categorizer=categorize_transactions).simulate_transaction(session_id, payload)
+    service = SandboxService(db, categorizer=categorize_transactions)
+    receipt = service.receipt(session_id, payload)
+    if receipt and receipt.response_json is not None:
+        return SimulatedTxResponse.model_validate(receipt.response_json)
+    result = service.simulate_transaction(session_id, payload)
     proposal = ExecutionService(db).propose_installment(session_id) if payload.direction == "OUTFLOW" else None
-    db.commit()
-    return SimulatedTxResponse(
+    response = SimulatedTxResponse(
         **result.model_dump(),
         installment_proposal=proposal,
         trace=PlannerTrace(
@@ -394,6 +397,11 @@ def simulate_sandbox_transaction(
             f"Khoản dư dự kiến dài hạn là {result.updated_cashflow.safe_surplus_vnd:,} VND/tháng."
         ),
     )
+    receipt = service.receipt(session_id, payload)
+    if receipt:
+        receipt.response_json = response.model_dump(mode="json")
+    db.commit()
+    return response
 
 
 def _finalize_structured_plan(

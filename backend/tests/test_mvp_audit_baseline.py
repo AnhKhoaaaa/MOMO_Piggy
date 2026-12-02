@@ -1,7 +1,6 @@
-"""Known failures remain explicit strict xfails until root fixes land; never count as passes."""
+"""Original audit regressions: legacy reads, one-off labels and expense retries."""
 import json
 from pathlib import Path
-import pytest
 from app.schemas.planner import SimulationResult
 from app.services.sandbox_adapter import update_planning_config
 from app.services.vi_financial_itn import normalize_vi_financial_text
@@ -22,21 +21,19 @@ def test_slang_must_not_partially_consume_numeric_tail():
     normalized=normalize_vi_financial_text('3 củ 5')
     assert normalized in ('3 củ 5','3500000 VND')
 
-@pytest.mark.xfail(strict=True,reason='AUD-MIGRATION: new schema rejects old funded principal and schedule fields')
 def test_old_saved_plan_remains_readable():
     SimulationResult.model_validate(json.loads((FIXTURES/'legacy_a1a4202_plan.json').read_text()))
 
-@pytest.mark.xfail(strict=True,reason='AUD-MIGRATION: migrate confirmed one-off IDs before using new labels')
 def test_old_confirmed_expense_is_not_put_back_in_recurring_average(api_client,db):
     sid='audit-legacy';base='/api/v1/planner/sessions/'+sid
-    api_client.post(base+'/cashflow/analyze',json={'persona_id':'tuan_kiet','consent_granted':True}).raise_for_status()
+    baseline=api_client.post(base+'/cashflow/analyze',json={'persona_id':'tuan_kiet','consent_granted':True}).raise_for_status().json()
     tx=api_client.post(base+'/sandbox/transactions/simulate',json={'direction':'OUTFLOW','amount_vnd':3_000_000,'memo':'Khoản riêng đã xác nhận','one_off':False}).raise_for_status().json()
     update_planning_config(db,sid,cashflow_one_off={},one_off_transaction_ids=[tx['transaction_id']]);db.commit()
     cash=api_client.post(base+'/cashflow/refresh').raise_for_status().json()
     assert cash['one_off_expense_vnd']==3_000_000
-    assert cash['period_budget_vnd']==7_000_000
+    assert cash['period_budget_vnd']==max(0,baseline['period_budget_vnd']-3_000_000)
+    assert cash['safe_surplus_vnd']==baseline['safe_surplus_vnd']
 
-@pytest.mark.xfail(strict=True,reason='AUD-IDEMPOTENCY: restore a stable identifier for retries of expense writes')
 def test_same_request_can_retry_without_second_debit(api_client):
     base='/api/v1/planner/sessions/audit-retry'
     api_client.post(base+'/cashflow/analyze',json={'persona_id':'tuan_kiet','consent_granted':True}).raise_for_status()

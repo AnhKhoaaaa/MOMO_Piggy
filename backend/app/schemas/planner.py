@@ -80,6 +80,14 @@ class CashflowTransactionInput(PlannerModel):
 
 class SimulateTransactionRequest(CashflowTransactionInput):
     one_off: StrictBool | None = None
+    request_id: Annotated[str, Field(strict=True, min_length=1, max_length=128)] | None = None
+
+    @field_validator("request_id")
+    @classmethod
+    def nonblank_request_id(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("request_id must not be blank")
+        return value
 
 
 class CashflowTransactionOverride(CashflowTransactionInput):
@@ -502,6 +510,23 @@ class CashflowCalculationContext(PlannerModel):
     one_off_transaction_ids: list[Identifier] = Field(default_factory=list)
 
 
+class LegacyGoalFundingSchedule(PlannerModel):
+    goal_id: Identifier
+    current_vnd: Vnd
+    subsequent_monthly_vnd: Vnd
+    horizon_months: PositiveMonths
+    target_vnd: PositiveVnd
+    expected_at_deadline_vnd: Vnd
+
+
+class LegacyFundingSchedule(PlannerModel):
+    current_month: date
+    subsequent_budget_vnd: Vnd
+    subsequent_planned_vnd: Vnd
+    goals: list[LegacyGoalFundingSchedule]
+    assumption: str
+
+
 class SimulationResult(PlannerModel):
     _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
@@ -521,6 +546,14 @@ class SimulationResult(PlannerModel):
     calculation_context: CashflowCalculationContext | None = None
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
+    # Preserve old snapshots as evidence, never convert these sums to new ledger
+    # entries or mistake the old schedule for a newly reviewed execution plan.
+    funded_principal_by_goal: dict[Identifier, Vnd] | None = None
+    funding_schedule: LegacyFundingSchedule | None = None
+
+    @property
+    def requires_legacy_recalculation(self) -> bool:
+        return self.funding_schedule is not None or self.funded_principal_by_goal is not None
 
     @model_validator(mode="after")
     def validate_monthly_amounts(self) -> Self:

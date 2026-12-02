@@ -94,6 +94,11 @@ class ExecutionService:
     def __init__(self, db: Session):
         self.db, self.adapter, self.policy = db, SandboxAdapter(db), load_policy()
 
+    @staticmethod
+    def _require_current_simulation(simulation: SimulationResult) -> None:
+        if simulation.requires_legacy_recalculation:
+            raise PlanVersionConflictError("Kế hoạch dùng lịch góp phiên bản cũ. Hãy tính lại và xem bản mới trước khi thực thi.")
+
     def validate_explanation(self, candidate: str, simulation: SimulationResult) -> str:
         return ground_explanation(candidate, simulation, self.policy).text
 
@@ -119,6 +124,7 @@ class ExecutionService:
     ) -> SimulationResult:
         if simulation is None:
             simulation = SimulationResult.model_validate(plan.simulation_json)
+        self._require_current_simulation(simulation)
         if plan.policy_version != self.policy.version:
             raise PlanVersionConflictError("Policy changed; regenerate the plan")
         suitability_cap = get_session_suitability_cap(self.db, session_id)
@@ -200,6 +206,8 @@ class ExecutionService:
         today = planning_date(now)
         _, _, active_period_month = self._period_context(session_id, today)
         before = SimulationResult.model_validate(plan.simulation_json)
+        if before.requires_legacy_recalculation:
+            return None
         old = plan.goal_contributions_json or self._recover_goal_contributions(plan, before)
         if old is None or plan.policy_version != self.policy.version:
             return None
@@ -555,6 +563,7 @@ class ExecutionService:
 
         cashflow = CashflowService(self.db, today=today).analyze(session_id)
         simulation = SimulationResult.model_validate(active.simulation_json)
+        self._require_current_simulation(simulation)
         credit_vnd = max(cashflow.safe_surplus_vnd, simulation.planned_monthly_vnd)
         wallet = self.adapter.account(session_id)
         if credit_vnd > 0:
@@ -980,7 +989,7 @@ class ExecutionService:
     def _recover_goal_contributions(
         self, plan: FinancialPlan, simulation: SimulationResult
     ) -> dict[str, int] | None:
-        if plan.policy_version != self.policy.version:
+        if simulation.requires_legacy_recalculation or plan.policy_version != self.policy.version:
             return None
         goals = [SolverGoal.model_validate(goal) for goal in plan.goals_json]
         return PortfolioSolver(self.policy).recover_goal_contributions(
