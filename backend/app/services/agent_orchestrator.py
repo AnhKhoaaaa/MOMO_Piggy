@@ -739,8 +739,7 @@ class AgentOrchestrator:
                     if semantic.action == "preview_period_surplus" and record:
                         plan_sim = SimulationResult.model_validate(record.simulation_json)
                         has_period_shortfall = bool(
-                            facts and facts.period_spending_vnd > 0
-                            and facts.period_budget_vnd is not None
+                            facts and facts.period_budget_vnd is not None
                             and facts.period_budget_vnd < plan_sim.planned_monthly_vnd
                         )
                         if has_period_shortfall:
