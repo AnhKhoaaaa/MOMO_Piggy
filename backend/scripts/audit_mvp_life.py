@@ -260,6 +260,21 @@ def execute(output, dataset, settings):
                             solver = next((e for e in traces if e.get("core") == "solver"), None)
                             actual = sorted([g["target_amount_vnd"], g["horizon_months"]] for g in solver["goals"]) if solver else []
                             checks["expected_goal_amount_horizon"] = actual == sorted(step["expected_goals"])
+                        if "expected_commitment_impact" in step:
+                            impact=body.get("commitment_impact")
+                            checks["commitment_impact_present"] = bool(impact)==step["expected_commitment_impact"]
+                            if impact:
+                                checks["shared_budget_bounded"] = body["planned_monthly_vnd"]<=body["budget_vnd"]<=body["safe_surplus_vnd"]
+                                checks["impact_matches_solver"] = impact["proposed_total_vnd"]==body["planned_monthly_vnd"] and impact["shared_budget_vnd"]==body["budget_vnd"]
+                                old_ids={g["goal_id"] for g in (before["state"].get("active_plan")or{}).get("goals",[])}
+                                checks["committed_goal_ids_preserved"] = old_ids <= {g["goal_id"] for g in body.get("reviewed_goals",[])}
+                        if step.get("must_keep_active"):
+                            checks["active_plan_must_not_change"] = before["state"]["active_plan"]==after["state"]["active_plan"]
+                        if "expected_budget" in step:
+                            checks["explicit_shared_budget"] = body.get("budget_vnd")==step["expected_budget"]
+                        if step.get("expected_active_goals"):
+                            gs=(after["state"].get("active_plan")or{}).get("goals",[])
+                            checks["confirmed_goal_amount_horizon"] = sorted([[g["target_amount_vnd"],g["horizon_months"]]for g in gs])==sorted(step["expected_active_goals"])
                         if step.get("answer_contains"):
                             checks["meaningful_answer"] = all(phrase.casefold() in str(content(body)).casefold() for phrase in step["answer_contains"])
                         if step.get("source_contains"):

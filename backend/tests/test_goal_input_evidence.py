@@ -48,6 +48,60 @@ async def test_missing_deadline_does_not_derive_21_months_or_lose_stated_target(
     assert 'bao nhiêu tháng' in response.clarification_question
 
 
+@pytest.mark.asyncio
+async def test_explicitly_chosen_duration_is_not_overwritten_by_other_calendar_mention():
+    gateway=Mock(generate_structured=AsyncMock(return_value=GoalExtractionResult(intent='CREATE_PLAN',goals=[{
+        'title':'Đám cưới','target_amount_vnd':180_000_000,'horizon_months':24}],goal_input_evidence=[{
+            'goal_index':0,'target_quote':'180 triệu','horizon_kind':'DURATION','horizon_quote':'24 tháng'}])))
+    result=await GoalNLPService(gateway).analyze(PlanGenerateRequest(raw_text=
+        'Cuối năm sau tớ còn cần khoản 180 triệu làm đám cưới, cứ tính mốc 24 tháng từ bây giờ nhé.'),
+        context={'semantic_scope_verified':True},reference_date=date(2026,12,2))
+    gateway.generate_structured.assert_awaited_once()
+    assert result.goals[0].horizon_months==24
+
+
+@pytest.mark.parametrize('quote,expected',[('12 tháng',12),('một năm rưỡi',18),('12/3/2027',None),('mỗi 12 tháng',None),('12 tháng hoặc 18 tháng',None)])
+def test_mislabeled_calendar_kind_only_recovers_exact_quoted_duration(quote,expected):
+    extraction=GoalExtractionResult(intent='CREATE_PLAN',goals=[{'title':'Laptop','target_amount_vnd':25_000_000,'horizon_months':99}],
+        goal_input_evidence=[{'goal_index':0,'horizon_kind':'EXPLICIT_DATE','horizon_quote':quote}])
+    bind_goal_inputs(extraction,'Đổi hạn laptop thành '+quote,{},date(2026,12,2))
+    assert extraction.goals[0].horizon_months==expected
+
+
+def test_evidence_goal_identity_survives_changed_output_order():
+    from app.schemas.planner import ContextualGoalExtraction
+    context={'active_goals':[{'goal_id':'car','title':'Xe','target_amount_vnd':45_000_000,'horizon_months':12},
+        {'goal_id':'laptop','title':'Laptop','target_amount_vnd':25_000_000,'horizon_months':6}]}
+    extraction=ContextualGoalExtraction(intent='ADJUST_PLAN',goals=[
+        {'goal_id':'laptop','title':'Laptop','horizon_months':12,'changed_fields':['horizon_months']},
+        {'goal_id':'car','title':'Xe','changed_fields':[]}],goal_input_evidence=[
+        {'goal_index':1,'goal_id':'laptop','target_kind':'INHERITED','horizon_kind':'DURATION','horizon_quote':'12 tháng'},
+        {'goal_index':0,'goal_id':'car','target_kind':'INHERITED','horizon_kind':'INHERITED'}])
+    bind_goal_inputs(extraction,'Đổi hạn laptop thành 12 tháng, giữ xe',context,date(2026,12,2))
+    assert [g.horizon_months for g in extraction.goals]==[12,12]
+    assert [g.target_amount_vnd for g in extraction.goals]==[25_000_000,45_000_000]
+
+
+def test_explicit_horizon_edit_cannot_silently_inherit_old_deadline():
+    from app.schemas.planner import ContextualGoalExtraction
+    extraction=ContextualGoalExtraction(intent='ADJUST_PLAN',goals=[
+        {'goal_id':'laptop','title':'Laptop','horizon_months':12,'changed_fields':['horizon_months']}],
+        goal_input_evidence=[{'goal_index':0,'horizon_kind':'INHERITED'}])
+    bind_goal_inputs(extraction,'Đổi hạn laptop thành 12 tháng',{'active_goals':[
+        {'goal_id':'laptop','title':'Laptop','target_amount_vnd':25_000_000,'horizon_months':6}]},date(2026,12,2))
+    assert extraction.goals[0].horizon_months is None
+
+
+def test_explicit_target_edit_cannot_silently_restore_old_amount():
+    from app.schemas.planner import ContextualGoalExtraction
+    extraction=ContextualGoalExtraction(intent='ADJUST_PLAN',goals=[
+        {'goal_id':'laptop','title':'Laptop','target_amount_vnd':25_000_000,'changed_fields':['target_amount_vnd']}],
+        goal_input_evidence=[{'goal_index':0,'target_kind':'INHERITED','horizon_kind':'INHERITED'}])
+    bind_goal_inputs(extraction,'Đổi giá laptop thành 30 triệu',{'active_goals':[
+        {'goal_id':'laptop','title':'Laptop','target_amount_vnd':25_000_000,'horizon_months':6}]},date(2026,12,2))
+    assert extraction.goals[0].target_amount_vnd is None
+
+
 def test_fabricated_duration_quote_cannot_override_user_source():
     extraction=GoalExtractionResult(intent='CREATE_PLAN',goals=[{'title':'Máy ảnh','target_amount_vnd':27_000_000,'horizon_months':21}],goal_input_evidence=[{'goal_index':0,'horizon_kind':'DURATION','horizon_quote':'21 tháng'}])
     bind_goal_inputs(extraction,'Máy ảnh 27 triệu, góp 1,3 triệu/tháng',{},date(2026,12,1))

@@ -327,6 +327,7 @@ class RecurringContribution(PlannerModel):
 
 class GoalInputEvidence(PlannerModel):
     goal_index: Annotated[StrictInt, Field(ge=0, lt=20)]
+    goal_id: str | None = Field(default=None, description="ID từ context của goal đang chỉnh; không tạo ID mới. Backend ưu tiên ID hơn thứ tự danh sách.")
     target_quote: str | None = None
     target_kind: Literal["EXPLICIT", "INHERITED", "UNSPECIFIED"] = "UNSPECIFIED"
     horizon_kind: Literal["DURATION", "END_OF_CURRENT_YEAR", "END_OF_NEXT_YEAR", "EXPLICIT_DATE", "INHERITED", "UNSPECIFIED"]
@@ -612,11 +613,29 @@ class InstallmentProposal(PlannerModel):
     changes: list[InstallmentChange]
 
 
+class CommitmentGoalChange(PlannerModel):
+    goal_id: Identifier
+    title: str
+    previous_monthly_vnd: Vnd
+    proposed_monthly_vnd: Vnd
+    is_new: StrictBool
+
+
+class CommitmentImpact(PlannerModel):
+    base_plan_id: Identifier
+    previous_total_vnd: Vnd
+    proposed_total_vnd: Vnd
+    shared_budget_vnd: Vnd
+    remaining_this_period_vnd: Vnd
+    changes: list[CommitmentGoalChange]
+
+
 class PlanPreviewResponse(SimulationResult):
     status: Literal["PREVIEW"]
     ai_explanation: str = ""
     installment_proposal: InstallmentProposal | None = None
     preview_id: Identifier | None = None
+    commitment_impact: CommitmentImpact | None = None
     reviewed_goals: list[SolverGoal] | None = None
     reviewed_active_plan_id: Identifier | None = None
     reviewed_risk_level: RiskLevel | None = None

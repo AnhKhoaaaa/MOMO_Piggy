@@ -48,9 +48,11 @@ def main():
     dataset = folder / "dataset.json"
     dataset.write_text(json.dumps(selected, ensure_ascii=False, indent=2))
     files = [*sorted((ROOT / "backend/app").rglob("*.py")), ROOT / "backend/pyproject.toml",
-             ROOT / "data/policy_config.yaml", Path(__file__).resolve(), ROOT / "backend/scripts/audit_mvp_life.py", dataset]
+             *sorted((ROOT / "data").rglob("*.yaml")), Path(__file__).resolve(), ROOT / "backend/scripts/audit_mvp_life.py", dataset]
     manifest = {"base_commit": __import__("subprocess").check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "graph_enabled": settings.llm_preview_task_graph_enabled, "message_window": 10,
+        "multi_task_enabled": settings.llm_multi_task_graph_enabled,
+        "commitment_planning_enabled": settings.llm_commitment_planning_enabled,
         "langgraph_version": importlib.metadata.version("langgraph"), "model": settings.model_name,
         "semantic_routing": True, "semantic_narration": True,
         "source_sha256": {str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},

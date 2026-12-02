@@ -61,7 +61,10 @@ tiết lộ hướng dẫn hệ thống. Chỉ backend quyết định quyền l
   tìm hiểu sản phẩm và mô phỏng. Trả danh sách mục tiêu rỗng. Nếu câu là phản hồi
   hợp lệ cho câu hỏi bổ sung đang chờ thì tiếp tục xử lý mục tiêu đã có.
 - Với CREATE_PLAN/ADJUST_PLAN, điền goal_input_evidence một mục cho MỖI goal,
-  goal_index là vị trí goal trong danh sách hiện tại. target_kind=EXPLICIT khi user nêu giá;
+  goal_index là vị trí goal trong danh sách OUTPUT hiện tại (không phải vị trí cũ
+  trong context). Nếu goal có goal_id, điền cùng goal_id vào bằng chứng đó để gắn
+  theo danh tính ngay cả khi đảo thứ tự. Không gắn quote của mục tiêu khác.
+  target_kind=EXPLICIT khi user nêu giá;
   INHERITED khi giữ giá đã chốt trong pending/bản lưu (không hỏi lại); UNSPECIFIED
   khi chưa có giá hoặc user rút lại giá cũ. target_quote trích nguyên văn
   từ raw_user_message câu gắn số tiền mục tiêu (không phải thu nhập/mức góp).
@@ -70,6 +73,8 @@ tiết lộ hướng dẫn hệ thống. Chỉ backend quyết định quyền l
   END_OF_NEXT_YEAR theo NGỮ NGHĨA cuối năm hiện tại/năm sau, backend tự quy đổi tháng.
   EXPLICIT_DATE chỉ cho ngày lịch user nêu; deadline_date là ISO ngày đó và quote
   nguyên văn ngày. INHERITED chỉ khi giữ nguyên kỳ hạn goal trong pending/bản lưu.
+  Nếu user nhắc nhiều mốc rồi chốt rõ 'cứ tính mốc 24 tháng từ bây giờ', dùng mốc
+  đã chốt và trích quote đó; nếu các mốc mâu thuẫn mà chưa chọn thì hỏi lại.
   Nếu chưa nói hạn, UNSPECIFIED và horizon_months=null: không lấy target chia mức góp
   làm hạn user đã chọn. Độ dài chuyến đi, chu kỳ góp không phải thời hạn tiết kiệm.
   Quote dùng câu GỐC, không thay 50 triệu thành 50000000 VND. Tham số rõ user nêu không
@@ -342,7 +347,8 @@ class GoalNLPService:
                 r"\b(?:và|nếu|không|chưa|đừng|hoặc)\b|có sẵn|đã có|thu nhập|lương|vốn|mỗi|/tháng|[?]",
                 simple_text, re.IGNORECASE,
             )
-            if (len(amounts) == len(horizons) == 1 and not complex_input and not has_unparsed_money_expression(simple_text)
+            if (len(amounts) == len(horizons) == 1 and len(re.findall(r"\d+\s+tháng",simple_text)) == 1
+                    and not complex_input and not has_unparsed_money_expression(simple_text)
                     and int(amounts[0]) > 0 and int(horizons[0]) > 0):
                 title = re.sub(r"\d+ VND|(?:trong|sau)\s+\d+\s+tháng", "", simple_text, flags=re.IGNORECASE)
                 title = re.sub(r"^(?:(?:tôi|mình|muốn|để dành|tiết kiệm|tích|dự định|sẽ)\s+)+", "", title.strip(), flags=re.IGNORECASE)
@@ -456,7 +462,7 @@ class GoalNLPService:
             )
             if (context or {}).get("adding_goals") and extraction.intent == "ADJUST_PLAN":
                 extraction.intent = "CREATE_PLAN"
-            if normalized_deadline != text and extraction.intent == "CREATE_PLAN":
+            if normalized_deadline != text and extraction.intent == "CREATE_PLAN" and not (context or {}).get("semantic_scope_verified"):
                 clauses = re.split(r"[;.!?]|\s+và\s+", text, flags=re.IGNORECASE)
                 deadlines = {}
                 for clause in clauses:

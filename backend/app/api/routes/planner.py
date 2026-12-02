@@ -230,6 +230,7 @@ def get_agent(db: DatabaseSession) -> AgentOrchestrator:
         semantic_narration=settings.llm_semantic_narration_enabled,
         preview_task_graph=settings.llm_preview_task_graph_enabled,
         multi_task_graph=settings.llm_multi_task_graph_enabled,
+        commitment_planning=settings.llm_commitment_planning_enabled,
     )
 
 
