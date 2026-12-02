@@ -19,7 +19,12 @@ from app.schemas.planner import (
 from app.services.goal_nlp_service import GoalNLPService, _keyword_refusal, _refusal_text
 from app.services.execution_service import ExecutionService as SandboxExecutionService
 from app.services.core_chat_service import CONFIRM_ASSESSMENT, pending_response, run_core_chat, starts_new_core_chat_turn
-from app.services.expense_chat import ACTIVE_EXPENSE_KEY, active_expense_summary, handle_urgent_expense_chat
+from app.services.expense_chat import (
+    ACTIVE_EXPENSE_KEY,
+    active_expense_summary,
+    handle_urgent_expense_chat,
+    recent_confirmed_expense,
+)
 from app.services.grounded_composer import compose_grounded_answer
 from app.services.ledger_service import lock_session
 from app.services.planning_options import resolve_planning_options, StoredPlanningOptionsUnavailable
@@ -683,6 +688,7 @@ class AgentOrchestrator:
                             plan_state, validate_contract=self.semantic_contract_checks,
                             preview_task=task_turn.task.packet() if task_turn and task_turn.task else None,
                             active_expense_case=active_expense_summary(cashflow_db, session_id),
+                            recent_confirmed_expense=recent_confirmed_expense(cashflow_db, session_id),
                         ))
                     except LLMGatewayError:
                         semantic = None

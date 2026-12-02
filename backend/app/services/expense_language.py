@@ -99,6 +99,12 @@ def _match_bills(
 
 def _quoted_day(quote: str, today: date) -> date | None:
     text = quote.strip().casefold()
+    explicit = re.search(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?", text)
+    if explicit:
+        try:
+            return date(int(explicit[3] or today.year), int(explicit[2]), int(explicit[1]))
+        except ValueError:
+            return None
     if text in {"hôm nay", "nay"}:
         return today
     if text in {"mai", "ngày mai"}:
@@ -109,12 +115,6 @@ def _quoted_day(quote: str, today: date) -> date | None:
     if rel:
         delta = int(rel[1] or rel[2])
         return today + timedelta(days=delta) if 1 <= delta <= 31 else None
-    match = re.fullmatch(r"(?:ngày\s+)?(\d{1,2})/(\d{1,2})(?:/(\d{4}))?", text)
-    if match:
-        try:
-            return date(int(match[3] or today.year), int(match[2]), int(match[1]))
-        except ValueError:
-            return None
     return None
 
 

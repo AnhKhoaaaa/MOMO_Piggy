@@ -432,7 +432,7 @@ def _compact_message_for_routing(message) -> dict:
     return record
 
 
-async def choose_semantic_action(gateway, request, memory, saved, semantic_pending=None, active_plan_state=None, *, validate_contract=False, preview_task=None, active_expense_case=None):
+async def choose_semantic_action(gateway, request, memory, saved, semantic_pending=None, active_plan_state=None, *, validate_contract=False, preview_task=None, active_expense_case=None, recent_confirmed_expense=None):
     matching = bool(saved and request.clarification_id == saved.get("clarification_id"))
     field = saved.get("field") if matching else None
     collected = saved.get("input", {}) if matching else {}
@@ -465,6 +465,8 @@ async def choose_semantic_action(gateway, request, memory, saved, semantic_pendi
     }
     if active_expense_case is not None:
         packet["context"]["active_expense_case"] = active_expense_case
+    if recent_confirmed_expense is not None:
+        packet["context"]["recent_confirmed_expense"] = recent_confirmed_expense
     invalid_fields = []
     system = SEMANTIC_SYSTEM
     system += """
@@ -472,6 +474,16 @@ suspended_core_question là bảng hỏi đang tạm gác sau trao đổi xen k�
 phải làm tiếp. Khi user quay lại đúng bảng hỏi đó, chọn action cùng input.tool và
 conversation_mode=continue; dùng câu trả lời mới cho trường đang hỏi, giữ dữ liệu đã chốt.
 Nếu user bắt đầu lại hay chuyển nhiệm vụ thì new/switch, không kế thừa các câu trả lời cũ.
+"""
+    if active_plan_state is not None:
+        system += """
+Nếu user nói bỏ / không muốn tiếp tục một mục tiêu đang nằm trong active_goals (kế hoạch đã lưu):
+- Nếu active_goals chỉ có 1 mục tiêu duy nhất: dùng action="clarify" giải thích đây là mục tiêu duy nhất trong kế hoạch đang lưu và hỏi user muốn lập mục tiêu mới thay thế hay giữ nguyên kế hoạch hiện tại (không tự xóa hoặc báo tạm gác).
+- Nếu active_goals có từ 2 mục tiêu trở lên: dùng action="delegate_planner" để lập bản xem thử mới với các mục tiêu còn lại.
+"""
+    if recent_confirmed_expense is not None:
+        system += """
+recent_confirmed_expense là khoản chi gấp vừa thực thi xong trong sandbox (đã trừ ví/quỹ và đã ghi vào dòng tiền kỳ này với số tiền paid_vnd). Khi user hỏi sau khoản chi vừa rồi thì mục tiêu/kế hoạch còn góp được bao nhiêu, TUYỆT ĐỐI KHÔNG dùng action="clarify" để hỏi lại số tiền đã chi; hãy chọn action="delegate_planner" để đối chiếu kỳ góp hiện tại trên dữ liệu thu chi đã cập nhật.
 """
     if preview_task is not None:
         packet["context"]["preview_task"] = preview_task

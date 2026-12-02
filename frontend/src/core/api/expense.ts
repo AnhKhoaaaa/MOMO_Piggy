@@ -46,6 +46,9 @@ export interface ExpenseAlternative {
   walletAfterPaymentVnd: number | null;
   reserveAfterVnd: number;
   triggersRiskLock: boolean;
+  planGapVnd?: number;
+  goalDelayPeriods?: number | null;
+  refillPeriods?: number | null;
 }
 
 export interface ExpenseContextView {

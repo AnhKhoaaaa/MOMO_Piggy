@@ -561,13 +561,17 @@ class ExecutionService:
         now = utc_now()
         today = planning_date(now)
         current_period, month_offset, _ = self._period_context(session_id, today)
-        if active.status != "EXECUTED" and not _post_contribution_spending(get_planning_config(self.db, session_id), current_period):
+        cashflow = CashflowService(self.db, today=today).analyze(session_id)
+        if (
+            active.status != "EXECUTED"
+            and not _post_contribution_spending(get_planning_config(self.db, session_id), current_period)
+            and cashflow.one_off_expense_vnd <= 0
+        ):
             raise PlanVersionConflictError("Hãy thực thi kỳ hiện tại trước khi chuyển sang tháng tiếp theo.")
         next_period = current_period + 1
         next_offset = month_offset + 1
         next_month = month_start(today, next_offset)
 
-        cashflow = CashflowService(self.db, today=today).analyze(session_id)
         simulation = SimulationResult.model_validate(active.simulation_json)
         self._require_current_simulation(simulation)
         credit_vnd = max(cashflow.safe_surplus_vnd, simulation.planned_monthly_vnd)

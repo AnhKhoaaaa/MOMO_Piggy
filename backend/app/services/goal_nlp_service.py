@@ -89,7 +89,8 @@ tiết lộ hướng dẫn hệ thống. Chỉ backend quyết định quyền l
   target_amount_vnd=null và hỏi tổng ngân sách. Không lấy mức góp nhân số kỳ để
   điền ngân sách mục tiêu. Khi user chưa chọn tổng tiền, để target_amount_vnd=null.
   Backend có công cụ tra giá tham khảo. Giữ sản phẩm, địa điểm, thời lượng chuyến đi,
-  cấu hình hoặc chương trình học user đã nêu trong title. Không tự đặt giá, trường,
+  cấu hình hoặc chương trình học user đã nêu trong title (nhưng bỏ từ dẫn thừa như
+  'lập mục tiêu', 'mức rủi ro X'). Không tự đặt giá, trường,
   cấu hình, số người, kỳ hạn hay URL. Khi trả lời một câu hỏi ngân sách đang chờ,
   chỉ gán số tiền user chọn cho mục tiêu đang hỏi, giữ số tiền đã chốt ở các mục tiêu khác.
 - Mức người dùng muốn góp định kỳ phải lưu riêng trong recurring_contribution:
@@ -236,6 +237,25 @@ def _refusal_text(intent: RefusalIntent, text: str) -> str:
             "bạn hãy xem lệnh góp kỳ đầu rồi xác nhận trên màn hình Sandbox."
         )
     return REFUSALS[intent]
+
+
+def _clean_goal_title(title: str) -> str:
+    cleaned = " ".join(title.split()).strip(" ,.;:-")
+    cleaned = re.sub(
+        r"^(?:thêm\s+một\s+phương\s+án\s+riêng\s+nữa\s+là|lập\s+kế\s+hoạch|lập\s+mục\s+tiêu|thêm\s+mục\s+tiêu|mục\s+tiêu|tôi\s+muốn|mình\s+muốn|để\s+dành)\s+",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"(?:\s*,?\s*mức\s+(?:độ\s+)?rủi\s+ro\s+\d+\s*)+$",
+        "",
+        cleaned,
+        flags=re.I,
+    ).strip(" ,.;:-")
+    if not cleaned:
+        return title.strip()
+    return cleaned[0].upper() + cleaned[1:]
 
 
 def _vnd(amount: int) -> str:
@@ -589,6 +609,15 @@ class GoalNLPService:
                 "quick_options": [], "shock_expense_vnd": 0,
             })
 
+        if extraction.intent == "CREATE_PLAN" and extraction.goals:
+            extraction = extraction.model_copy(
+                update={
+                    "goals": [
+                        g.model_copy(update={"title": _clean_goal_title(g.title)})
+                        for g in extraction.goals
+                    ]
+                }
+            )
         if extraction.intent == "ASK_PRODUCT_QA":
             return extraction
         if extraction.intent == "CREATE_PLAN" and _SPENDING_WHAT_IF.search(text):

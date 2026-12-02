@@ -39,6 +39,9 @@ class ExpenseAlternative(PlannerModel):
     wallet_after_payment_vnd: Vnd | None
     reserve_after_vnd: Vnd
     triggers_risk_lock: bool = False
+    plan_gap_vnd: Vnd = 0
+    goal_delay_periods: int | None = None
+    refill_periods: int | None = None
 
 
 class ExpenseAlternatives(PlannerModel):
@@ -272,23 +275,34 @@ def _grounded_expense_summary(
         )
         if alternatives:
             keep, use = alternatives.keep_reserve, alternatives.use_reserve
+            plan_impact_text = (
+                f" (kế hoạch mục tiêu kỳ này hụt {format_vnd(keep.plan_gap_vnd)}, "
+                f"ước tính chậm ~{keep.goal_delay_periods} kỳ góp)"
+                if keep.plan_gap_vnd > 0 and keep.goal_delay_periods
+                else (
+                    f" (kế hoạch mục tiêu kỳ này hụt {format_vnd(keep.plan_gap_vnd)})"
+                    if keep.plan_gap_vnd > 0
+                    else ""
+                )
+            )
             if keep.missing_vnd == 0:
                 parts.append(
                     f"Ước tính cho khoản chi {format_vnd(terms.amount_vnd)} ngày {due_label}: "
-                    f"ví tự do dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text}, đủ trả mà không cần dùng quỹ dự phòng."
+                    f"nếu giữ nguyên quỹ khẩn cấp, ví dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text}, đủ trả{plan_impact_text}."
                 )
             elif use.missing_vnd == 0:
                 parts.append(
                     f"Ước tính cho khoản chi {format_vnd(terms.amount_vnd)} ngày {due_label}: "
-                    f"ví tự do dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text} (giữ quỹ sẽ thiếu {format_vnd(keep.missing_vnd)}). "
-                    f"Nếu cho dùng quỹ dự phòng lần này, lấy {format_vnd(use.from_wallet_vnd)} từ ví và {format_vnd(use.from_reserve_vnd)} từ quỹ "
+                    f"nếu giữ nguyên quỹ khẩn cấp, ví chỉ dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text} "
+                    f"(thiếu {format_vnd(keep.missing_vnd)}{plan_impact_text}). "
+                    f"Nếu chọn dùng quỹ khẩn cấp, lấy {format_vnd(use.from_wallet_vnd)} từ ví và trừ {format_vnd(use.from_reserve_vnd)} từ quỹ "
                     f"(quỹ còn {format_vnd(use.reserve_after_vnd)})."
                 )
             else:
                 parts.append(
                     f"Ước tính cho khoản chi {format_vnd(terms.amount_vnd)} ngày {due_label}: "
-                    f"ví tự do dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text}; "
-                    f"kể cả dùng thêm {format_vnd(use.from_reserve_vnd)} từ quỹ dự phòng vẫn còn thiếu {format_vnd(use.missing_vnd)}."
+                    f"ví dùng được {format_vnd(funding.wallet_capacity_vnd)}{bill_text}{plan_impact_text}; "
+                    f"kể cả trừ thêm {format_vnd(use.from_reserve_vnd)} từ quỹ khẩn cấp vẫn còn thiếu {format_vnd(use.missing_vnd)}."
                 )
         else:
             parts.append(
@@ -399,6 +413,29 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
     use_triggers_lock, _ = _risk_lock_status(
         plan, use_alt_funding.from_reserve_vnd, use_alt_funding.reserve_after_vnd, ef_target,
     )
+    cap_budget = min(cash.safe_surplus_vnd, plan.simulation.budget_vnd) if plan else cash.safe_surplus_vnd
+    keep_capacity = min(
+        max(0, after_period_budget - state.current_period_contributed_vnd),
+        max(0, keep_alt_funding.wallet_capacity_vnd - keep_alt_funding.from_wallet_vnd + (committed if terms.keep_current_contributions else 0)),
+        cap_budget,
+    )
+    keep_plan_gap = max(0, committed - keep_capacity) if (plan and committed > 0) else 0
+    keep_delay = (
+        ((keep_plan_gap + committed - 1) // committed)
+        if (plan and committed > 0 and keep_plan_gap > 0)
+        else (0 if (plan and committed > 0) else None)
+    )
+    use_recovery = recovery
+    if use_recovery is None and use_alt_funding.status == "FEASIBLE" and use_alt_funding.from_reserve_vnd > 0:
+        _, use_recovery = recovery_for(
+            db, sid, terms.model_copy(update={"allow_reserve": True}), basis, use_alt_funding.from_reserve_vnd,
+        )
+    use_refill_periods = (
+        (use_recovery.refill_first.refill_completion_period if use_recovery.refill_first else None)
+        or (use_recovery.keep.refill_completion_period if use_recovery.keep else None)
+        if use_recovery and use_alt_funding.from_reserve_vnd > 0
+        else None
+    )
     alternatives = ExpenseAlternatives(
         keep_reserve=ExpenseAlternative(
             allow_reserve=False,
@@ -409,6 +446,8 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
             wallet_after_payment_vnd=keep_alt_funding.wallet_after_payment_vnd,
             reserve_after_vnd=keep_alt_funding.reserve_after_vnd,
             triggers_risk_lock=False,
+            plan_gap_vnd=keep_plan_gap,
+            goal_delay_periods=keep_delay,
         ),
         use_reserve=ExpenseAlternative(
             allow_reserve=True,
@@ -419,6 +458,7 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
             wallet_after_payment_vnd=use_alt_funding.wallet_after_payment_vnd,
             reserve_after_vnd=use_alt_funding.reserve_after_vnd,
             triggers_risk_lock=use_triggers_lock,
+            refill_periods=use_refill_periods,
         ),
     )
     summary = _grounded_expense_summary(terms, funding, alternatives, recovery, triggers_risk_lock)
@@ -482,12 +522,24 @@ def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> Expen
     paid = SandboxService(db).simulate_transaction(sid, SimulateTransactionRequest(
         direction="OUTFLOW", amount_vnd=terms.amount_vnd, one_off=True, memo="Khoản chi gấp đã duyệt",
         request_id=f"expense:{case.id}:payment"))
-    case.receipt = ExpenseReceipt(
+    receipt_data = ExpenseReceipt(
         recorded_at=utc_now(), expense_tx_id=paid.transaction_id, reserve_tx_id=reserve_tx.id if reserve_tx else None,
         paid_vnd=terms.amount_vnd, reserve_used_vnd=draw, wallet_after_vnd=paid.new_wallet_balance_vnd,
         reserve_after_vnd=fresh.reserve_vnd-draw,
     ).model_dump(mode="json")
+    case.receipt = receipt_data
+    cfg_updates: dict = {
+        "last_confirmed_expense": {
+            "case_id": case.id,
+            "paid_vnd": terms.amount_vnd,
+            "reserve_used_vnd": draw,
+            "wallet_after_vnd": paid.new_wallet_balance_vnd,
+            "reserve_after_vnd": fresh.reserve_vnd - draw,
+            "due_date": terms.due_date.isoformat(),
+        }
+    }
     if get_planning_config(db, sid).get("active_expense_case_id") == case.id:
-        update_planning_config(db, sid, active_expense_case_id=None)
+        cfg_updates["active_expense_case_id"] = None
+    update_planning_config(db, sid, **cfg_updates)
     db.flush()
     return expense_view(case)

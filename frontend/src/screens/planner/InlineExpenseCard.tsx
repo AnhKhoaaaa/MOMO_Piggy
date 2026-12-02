@@ -45,9 +45,25 @@ function OptionTile({
       <span className="tnum text-[11px] text-muted">
         Ví {vnd(option.fromWalletVnd)} · Quỹ {vnd(option.fromReserveVnd)}
       </span>
-      <span className="tnum text-[11px] text-muted">
-        Quỹ còn: <strong className="text-ink">{vnd(option.reserveAfterVnd)}</strong>
-      </span>
+      {!option.allowReserve ? (
+        option.planGapVnd && option.planGapVnd > 0 ? (
+          <span className="tnum text-[11px] font-medium text-warn-700">
+            Kế hoạch hụt {vnd(option.planGapVnd)}
+            {option.goalDelayPeriods ? ` · chậm ~${option.goalDelayPeriods} kỳ` : ""}
+          </span>
+        ) : (
+          <span className="tnum text-[11px] text-muted">
+            {option.goalDelayPeriods === 0
+              ? "Không làm chậm kế hoạch"
+              : `Quỹ còn: ${vnd(option.reserveAfterVnd)}`}
+          </span>
+        )
+      ) : (
+        <span className="tnum text-[11px] text-muted">
+          Quỹ còn: <strong className="text-ink">{vnd(option.reserveAfterVnd)}</strong>
+          {option.refillPeriods ? ` · bù ~${option.refillPeriods} kỳ` : ""}
+        </span>
+      )}
       {option.triggersRiskLock && (
         <span className="text-[11px] font-medium text-danger-700">Khóa rủi ro quỹ đầu tư</span>
       )}
@@ -77,8 +93,29 @@ export function InlineExpenseCard({
     let active = true;
     expenseApi(sessionId)
       .read(caseId)
-      .then((saved) => {
+      .then(async (saved) => {
         if (!active) return;
+        const needsScheduleSync =
+          saved.receipt === null &&
+          saved.review.funding.questions.some(
+            (q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"),
+          );
+        if (needsScheduleSync) {
+          try {
+            const ctx = await expenseApi(sessionId).context();
+            if (active && ctx.scheduleReady) {
+              const refreshed = await expenseApi(sessionId).preview(saved.terms, saved);
+              if (active) {
+                setView(refreshed);
+                setError("");
+                setLoadedKey(requestKey);
+                return;
+              }
+            }
+          } catch {
+            // Fall back to saved view if background refresh fails
+          }
+        }
         setView(saved);
         setError("");
         setLoadedKey(requestKey);
@@ -178,14 +215,14 @@ export function InlineExpenseCard({
       {r.alternatives && (
         <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
           <OptionTile
-            title="Giữ nguyên quỹ"
+            title="Giữ quỹ · Trừ kế hoạch"
             option={r.alternatives.keepReserve}
             selected={!view.terms.allowReserve}
             disabled={busy}
             onSelect={() => void updateTerms({ allowReserve: false })}
           />
           <OptionTile
-            title="Dùng quỹ lần này"
+            title="Dùng quỹ khẩn cấp"
             option={r.alternatives.useReserve}
             selected={view.terms.allowReserve}
             disabled={busy}
@@ -234,7 +271,8 @@ export function InlineExpenseCard({
       {f.questions.length > 0 && (
         <Notice tone="info" className="text-xs">
           <span>{f.questions[0]}</span>
-          {view.terms.calendarReviewed && (
+          {(view.terms.calendarReviewed ||
+            f.questions.some((q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"))) && (
             <Link
               href="/app/cash-flow"
               className="mt-1.5 inline-block font-semibold text-visor-700 underline"

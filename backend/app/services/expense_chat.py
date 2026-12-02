@@ -43,6 +43,12 @@ def active_expense_summary(db: Session, session_id: str) -> dict | None:
     }
 
 
+def recent_confirmed_expense(db: Session, session_id: str) -> dict | None:
+    """Return compact summary of the most recently confirmed sandbox expense, if any."""
+    summary = get_planning_config(db, session_id).get("last_confirmed_expense")
+    return summary if isinstance(summary, dict) else None
+
+
 def _expense_explanation(view: ExpenseView, *, matched_names: list[str], ambiguous_names: list[str]) -> str:
     parts = [view.review.grounded_summary] if view.review.grounded_summary else []
     if matched_names:
@@ -165,13 +171,18 @@ async def handle_urgent_expense_chat(
                 ),
                 ["review_urgent_expense"],
             )
+        default_flexible_goal = (
+            suggestion.matched_flexible_goal_id
+            if suggestion.matched_flexible_goal_id is not None
+            else (ctx.goals[-1].goal_id if ctx.goals else None)
+        )
         terms = ExpenseTerms(
             amount_vnd=suggestion.amount_vnd,
             due_date=suggestion.due_date or ctx.today,
             allow_reserve=bool(suggestion.allow_reserve) if suggestion.allow_reserve is not None else False,
             calendar_reviewed=False,
             protected_bill_ids=suggestion.matched_bill_ids,
-            flexible_goal_id=suggestion.matched_flexible_goal_id,
+            flexible_goal_id=default_flexible_goal,
         )
         view = save_review(db, session_id, terms)
 

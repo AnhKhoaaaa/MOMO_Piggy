@@ -306,7 +306,16 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               {executeAction.pending ? "Đang kiểm tra kết quả…" : "Kiểm tra kết quả góp"}
             </Button>
           ) : isDraft ? (
-            hasShortage || plannedTotalVnd === 0 ? <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button> : (
+            hasShortage || plannedTotalVnd === 0 ? (
+              <div className="flex flex-wrap gap-2">
+                <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
+                {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
+                  <Button disabled={busy} onClick={() => void advanceAction.submit()}>
+                    {advanceAction.pending ? "Đang chuyển kỳ…" : `Sang kỳ ${currentPeriod + 1}`}
+                  </Button>
+                )}
+              </div>
+            ) : (
               <Button disabled={busy} onClick={() => void prepareAction.submit(active.planId, isProposalSelected ? activeProposal?.proposalId : undefined)}>
                 {prepareAction.pending ? "Đang tạo phiếu…" : "Xem phiếu góp"}
               </Button>

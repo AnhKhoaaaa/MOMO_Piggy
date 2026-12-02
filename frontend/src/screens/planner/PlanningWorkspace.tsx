@@ -196,7 +196,12 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab);
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
-  const [localTurn, setLocalTurn] = useState<{ text: string; start: number; failed?: boolean; response?: PlanningResult }>();
+  const [localTurn, setLocalTurn] = useState<{
+    text: string;
+    snapshot: typeof chat.data;
+    failed?: boolean;
+    response?: PlanningResult;
+  }>();
   const text = entry ?? (fromSpending
     ? "Mình đã ghi khoản chi phát sinh vào ví mô phỏng. Piggy xem lại mức góp và đề xuất cách điều chỉnh kế hoạch cho các kỳ sau nhé."
     : topic ? `Mình muốn lập mục tiêu ${topic}. Piggy giúp mình ước tính nhé.` : "");
@@ -291,7 +296,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     const trimmed = message.trim();
     if (!trimmed || sendChat.pending || solveAction.pending || allocateEfAction.pending || combineAction.pending) return;
     followTranscript.current = true;
-    const turn = { text: trimmed, start: chat.data?.messages.length ?? 0 };
+    const turn = { text: trimmed, snapshot: chat.data };
     setLocalTurn(turn);
     if (text.trim() === trimmed) setEntry("");
     const confirmation = opts?.clarify !== false && pending?.quickOptions.includes(ASSESSMENT_CONFIRMATION)
@@ -535,7 +540,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const hasCashflow = !!cash.data && !cash.error;
   const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
-  const echo = localTurn && !chat.data?.messages.slice(localTurn.start).some((message) => message.role === "USER" && message.content === localTurn.text) ? localTurn : undefined;
+  const echo = localTurn && (localTurn.failed || chat.data === localTurn.snapshot) ? localTurn : undefined;
   const adjustableGoal = displayGoals.find((goal) => goal.goalType !== "EMERGENCY");
   const adjustmentOptions = [
     { label: "Giảm chi hằng tháng", prompt: "Nếu mình giảm chi mua sắm 1 triệu mỗi tháng thì sao?" },

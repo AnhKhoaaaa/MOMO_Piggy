@@ -365,3 +365,12 @@ def test_urgent_expense_chat_stays_in_sync_with_ui_edits(
     assert second["expense_case"]["terms"]["calendar_reviewed"] is True
     assert second["expense_case"]["terms"]["protected_bill_ids"] == [configured_session["bill_id"]]
     assert second["expense_case"]["review"]["funding"]["status"] == "FEASIBLE"
+
+
+def test_parenthetical_explicit_date_quote_parses_accurately():
+    from datetime import date
+    from app.services.expense_language import _quoted_day
+
+    today = date(2026, 12, 2)
+    assert _quoted_day("Ngày mai (03/12)", today) == date(2026, 12, 3)
+    assert _quoted_day("hôm nay (02/12/2026)", today) == date(2026, 12, 2)

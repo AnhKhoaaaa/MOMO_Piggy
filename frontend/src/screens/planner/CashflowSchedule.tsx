@@ -13,20 +13,28 @@ interface ScheduleProps {
   onSaved: (cashflow: Cashflow) => void;
 }
 
+function defaultScheduleDate(item: CashflowScheduleItem | undefined, monthStart: string, endOfMonth: string): string {
+  if (item?.dueDate) return item.dueDate;
+  if (!item?.lastObservedDate) return "";
+  const day = item.lastObservedDate.slice(8, 10);
+  const candidate = `${monthStart.slice(0, 8)}${day}`;
+  return candidate >= monthStart && candidate <= endOfMonth ? candidate : endOfMonth;
+}
+
 function ScheduleEditor({ sessionId, schedule, onSaved, item, onCancel }: ScheduleProps & {
   item?: CashflowScheduleItem;
   onCancel?: () => void;
 }) {
+  const lastDay = new Date(Number(schedule.month.slice(0, 4)), Number(schedule.month.slice(5, 7)), 0).getDate();
+  const endOfMonth = `${schedule.month.slice(0, 8)}${String(lastDay).padStart(2, "0")}`;
   const [newItemId] = useState(() => item ? undefined : `manual-${newIdentifier()}`);
   const [kind, setKind] = useState<"" | CashflowScheduleItem["kind"]>(item?.uncertain && item.settled == null ? "" : item?.kind ?? "BILL");
-  const [editingDetails, setEditingDetails] = useState(!item);
+  const [editingDetails, setEditingDetails] = useState(!item || !item.name?.trim() || !item.amountVnd);
   const [name, setName] = useState(item?.name ?? "");
   const [amount, setAmount] = useState(item ? String(item.amountVnd) : "");
-  const [date, setDate] = useState(item?.dueDate ?? "");
+  const [date, setDate] = useState(() => defaultScheduleDate(item, schedule.month, endOfMonth));
   const [settled, setSettled] = useState(item?.settled == null ? "" : String(item.settled));
   const payday = kind === "PAYDAY";
-  const lastDay = new Date(Number(schedule.month.slice(0, 4)), Number(schedule.month.slice(5, 7)), 0).getDate();
-  const endOfMonth = schedule.month.slice(0, 8) + lastDay;
   const save = usePlannerAction((remove = false) => plannerApi(sessionId).updateSchedule({
     month: schedule.month,
     itemId: item?.id,
