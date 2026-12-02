@@ -337,7 +337,12 @@ class CashflowService:
         meta.needs_review = False
 
     def analyze(
-        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
+        self,
+        session_id: str,
+        shock_amount_vnd: int = 0,
+        *,
+        shock_text: str = "",
+        read_only: bool = False,
     ) -> CashflowAnalyzeResponse:
         require_vnd(shock_amount_vnd)
         consent = self.db.scalar(
@@ -434,8 +439,14 @@ class CashflowService:
             raise CashflowNotConfiguredError("Read consent has been revoked")
         rows = self._statement_rows(session_id, config)
         model_names = dict(config.get("cashflow_model_names", {}))
-        categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")))
-        if self.categorizer is not None:
+        categories = self._classify(
+            session_id,
+            rows,
+            model_names,
+            persist=not read_only,
+            allow_ai=bool(config.get("cashflow_ai_consent")) and not read_only,
+        )
+        if not read_only and self.categorizer is not None:
             model_names = {row.tx_id: model_names[row.tx_id] for row in rows if row.tx_id in model_names}
             if model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names
@@ -553,14 +564,15 @@ class CashflowService:
         }
         leaks = self._leaks(stable, averages)
         leaking = {leak.category for leak in leaks}
-        for meta in self.db.scalars(
-            select(CashflowTransactionMeta).where(
-                CashflowTransactionMeta.demo_session_id == session_id,
-                CashflowTransactionMeta.transaction_id.in_([row.tx_id for row in rows]),
-            )
-        ):
-            meta.is_overspending = CashflowCategory(meta.category) in leaking
-        self.db.flush()
+        if not read_only:
+            for meta in self.db.scalars(
+                select(CashflowTransactionMeta).where(
+                    CashflowTransactionMeta.demo_session_id == session_id,
+                    CashflowTransactionMeta.transaction_id.in_([row.tx_id for row in rows]),
+                )
+            ):
+                meta.is_overspending = CashflowCategory(meta.category) in leaking
+            self.db.flush()
         if month_offset > 0:
             for item in period_items:
                 expense_items.append(OneOffExpenseItem(

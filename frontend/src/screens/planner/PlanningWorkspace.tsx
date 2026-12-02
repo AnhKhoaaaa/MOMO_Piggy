@@ -35,6 +35,7 @@ import {
   usePlannerAction,
   Values,
 } from "./shared";
+import { PlanEvolutionPanel } from "./PlanEvolutionPanel";
 
 const HERO_PROMPT =
   "Mình muốn có 50 triệu đi Nhật vào cuối năm sau và tích lũy 400 triệu trong 5 năm để mua nhà.";
@@ -190,6 +191,8 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
   const allocateEfAction = usePlannerAction((input: AllocateEfSurplusInput) =>
     api.allocateEfSurplus(input),
   );
+
+  const evolveAction = usePlannerAction(api.evolvePreview);
 
   useEffect(() => {
     const el = transcriptRef.current;
@@ -654,6 +657,19 @@ export function PlanningWorkspace({ sessionId }: SessionProps) {
                       {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && " · Giới hạn vì quỹ khẩn cấp chưa đủ"}
                     </p>
                   </section>
+
+                  {displayGoals.length > 0 && (
+                    <PlanEvolutionPanel
+                      key={`${active?.planId ?? "preview"}-${displayPlan.plannedMonthlyVnd}-${riskLevel}-${displayGoals.map((g) => `${g.goalId}:${g.targetAmountVnd}:${g.horizonMonths}:${g.existingSavingsVnd}`).join("|")}`}
+                      planId={!localPreview && !chatSim && active ? active.planId : null}
+                      goals={displayGoals}
+                      riskLevel={riskLevel}
+                      displayPlan={displayPlan}
+                      onRunEvolve={evolveAction.submit}
+                      pending={evolveAction.pending}
+                      error={evolveAction.error}
+                    />
+                  )}
 
                   {displayGoals.length > 0 && (
                     <section className="space-y-2">

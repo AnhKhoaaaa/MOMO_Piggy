@@ -5,11 +5,13 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.models import DemoSession
 from app.schemas.core import (
     AllocateEfSurplusRequest,
     AllocateEfSurplusResponse,
     CorePlanSolveRequest,
 )
+from app.schemas.evolution import EvolutionPreviewRequest, EvolutionResult
 from app.schemas.planner import (
     AdvancePeriodResponse,
     ApplyShockV2Request,
@@ -54,6 +56,8 @@ from app.services.emergency_fund_service import (
     save_session_ef_assessment,
 )
 from app.services.errors import DomainValidationError
+from app.services.evolution_engine import PlanEvolutionEngine
+from app.services.evolution_snapshot import build_planning_snapshot
 from app.services.execution_service import ExecutionService
 from app.services.grounding_validator import (
     deterministic_tradeoff_explanations,
@@ -579,3 +583,24 @@ def optimize_session_plan(
     cashflow = CashflowService(db).analyze(session_id)
     suitability_cap = get_session_suitability_cap(db, session_id)
     return optimize_goal_plan(cashflow, payload, suitability_cap=suitability_cap)
+
+
+@router.post("/sessions/{session_id}/plan/evolve-preview", response_model=EvolutionResult)
+async def evolve_plan_preview(
+    session_id: str,
+    db: DatabaseSession,
+    payload: EvolutionPreviewRequest = Body(default_factory=EvolutionPreviewRequest),
+) -> EvolutionResult:
+    """Idea #15: Read-only stress testing & iterative plan evolution preview."""
+    settings = LLMSettings()
+    if not settings.plan_evolution_enabled:
+        raise HTTPException(status_code=404, detail="Plan evolution preview is disabled")
+    if db.get(DemoSession, session_id) is None:
+        raise HTTPException(status_code=404, detail="Sandbox session not found")
+    try:
+        policy = load_policy()
+        snapshot = build_planning_snapshot(db, session_id, payload, policy=policy)
+    finally:
+        db.rollback()
+    engine = PlanEvolutionEngine(policy=policy, settings=settings)
+    return await engine.evolve(snapshot)
