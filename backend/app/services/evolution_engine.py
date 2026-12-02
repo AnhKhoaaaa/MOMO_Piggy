@@ -595,6 +595,8 @@ class PlanEvolutionEngine:
                     impact_summary = (
                         f"Quỹ dự phòng thấp nhất còn {_fmt_vnd(ev.min_ef_balance_vnd)} đ — kế hoạch vẫn an toàn, không bị âm tiền mặt."
                     )
+                if ev.min_ef_balance_vnd < snapshot.ef_soft_target_vnd and snapshot.risk_level > 2:
+                    impact_summary += " (Lưu ý: quỹ dự phòng dưới mức khuyến nghị có thể tạm khóa rủi ro các quỹ đầu tư về mức ≤ 2.)"
             else:
                 fail_m = ev.first_affected_month or 1
                 impact_summary = (
@@ -680,6 +682,14 @@ class PlanEvolutionEngine:
                 "Hãy chọn các tình huống bạn thấy dễ xảy ra để Piggy tính lại lộ trình ưu tiên quỹ dự phòng trước."
             )
 
+        disclaimers = self._disclaimers(snapshot.horizon_months)
+        if snapshot.period_budget_vnd is not None and snapshot.period_budget_vnd < snapshot.safe_surplus_vnd:
+            disclaimers.insert(
+                0,
+                f"Kỳ hiện tại đang có khoản chi phát sinh làm ngân sách kỳ còn {_fmt_vnd(snapshot.period_budget_vnd)} đ; "
+                "mô phỏng độ bền đang tính trên khoản dư dài hạn hằng tháng.",
+            )
+
         return EvolutionResult(
             status=status,
             snapshot_version=snapshot.snapshot_version,
@@ -698,7 +708,7 @@ class PlanEvolutionEngine:
             ef_soft_target_vnd=snapshot.ef_soft_target_vnd,
             what_changed_vi=[],
             benefit_vi=None,
-            disclaimers_vi=self._disclaimers(snapshot.horizon_months),
+            disclaimers_vi=disclaimers,
             stress_scenarios=stress_results,
             baseline_schedule=p0_schedule,
             recommended_schedule=None,
