@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import date, datetime, timezone
 
 from sqlalchemy import select
@@ -9,18 +10,152 @@ from sqlalchemy.orm import Session
 
 from app.database.base import utc_now
 from app.models import Account, ConsentRecord, FinancialPlan
-from app.schemas.evolution import AggregatedSignal, EvolutionPreviewRequest, PlanningSnapshot
+from app.schemas.evolution import (
+    AggregatedSignal,
+    EvolutionPreviewRequest,
+    NotableTransaction,
+    PlanningSnapshot,
+    StressProfileContext,
+)
 from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, SolverGoal
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import ServiceNotFoundError
 from app.services.planner_contracts import CashflowNotConfiguredError, PlanVersionConflictError
 from app.services.policy_loader import PlannerPolicy, load_policy
-from app.services.portfolio_solver import PortfolioSolver
+from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
 from app.services.sandbox_adapter import SandboxAdapter, month_start, planning_date
 from app.services.suitability_service import get_session_suitability_cap
 
-EVOLUTION_CONFIG_VERSION = "2026.12.e1"
+EVOLUTION_CONFIG_VERSION = "2026.12.e2"
+
+_CATEGORY_LABELS_VI: dict[CashflowCategory, str] = {
+    CashflowCategory.EXPENSE_FIXED: "Chi cố định",
+    CashflowCategory.EXPENSE_DINING: "Ăn uống",
+    CashflowCategory.EXPENSE_SHOPPING: "Mua sắm",
+    CashflowCategory.EXPENSE_OTHER: "Chi phát sinh khác",
+    CashflowCategory.UNCATEGORIZED: "Chưa phân loại",
+    CashflowCategory.INCOME_STABLE: "Thu nhập ổn định",
+    CashflowCategory.INCOME_ONEOFF: "Thu nhập một lần",
+    CashflowCategory.INTERNAL_TRANSFER: "Chuyển khoản nội bộ",
+}
+
+
+def _sanitize_memo(memo: str) -> str:
+    cleaned = re.sub(r"\d{6,}", "[***]", (memo or "").strip())
+    cleaned = " ".join(cleaned.split())
+    if not cleaned:
+        return "Giao dịch chi tiêu"
+    return cleaned[:40]
+
+
+def _upcoming_season_vi(today: date) -> str:
+    upcoming = [((today.month - 1 + offset) % 12) + 1 for offset in range(1, 4)]
+    if any(m in (1, 2) for m in upcoming):
+        return "Sắp tới dịp Tết Nguyên đán và cao điểm chi tiêu đầu năm"
+    if any(m == 12 for m in upcoming):
+        return "Sắp bước vào cao điểm cuối năm, lễ hội và tổng kết"
+    if any(m in (4, 5) for m in upcoming):
+        return "Sắp tới kỳ nghỉ lễ 30/4–1/5 và mùa du lịch đầu hè"
+    if any(m in (8, 9) for m in upcoming):
+        return "Sắp bước vào mùa tựu trường và dịp lễ 2/9"
+    return "Giai đoạn sinh hoạt bình thường, chưa có mùa cao điểm lớn"
+
+
+def _extract_notable_transactions(
+    db: Session,
+    session_id: str,
+    policy: PlannerPolicy,
+    today: date,
+) -> list[NotableTransaction]:
+    """Extract top 3–5 largest non-internal outflow items without PII for compact stress context."""
+    consent = db.scalar(
+        select(ConsentRecord).where(
+            ConsentRecord.demo_session_id == session_id,
+            ConsentRecord.purpose == "PLANNING",
+        )
+    )
+    if consent is None or not consent.granted or consent.configuration_json.get("manual") is not None:
+        return []
+
+    config = consent.configuration_json or {}
+    service = CashflowService(db, policy=policy, today=today)
+    rows = service._statement_rows(session_id, config)
+    if not rows:
+        return []
+    categories = service._classify(session_id, rows, {}, persist=False, allow_ai=False)
+    outflows = [
+        row
+        for row in rows
+        if row.direction == "OUTFLOW"
+        and not row.internal
+        and row.amount_vnd > 0
+        and categories.get(row.tx_id) != CashflowCategory.INTERNAL_TRANSFER
+    ]
+    if not outflows:
+        return []
+
+    # Sort descending by amount, deduplicating identical month+memo+amount triples.
+    ranked = sorted(outflows, key=lambda r: (r.amount_vnd, r.date), reverse=True)
+    result: list[NotableTransaction] = []
+    seen_keys: set[tuple[str, int, str]] = set()
+    for row in ranked:
+        cat = categories.get(row.tx_id, CashflowCategory.EXPENSE_OTHER)
+        memo_short = _sanitize_memo(row.memo)
+        month_label = f"T{row.date.month}/{row.date.year}"
+        key = (month_label, row.amount_vnd, memo_short)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        result.append(
+            NotableTransaction(
+                month_label=month_label,
+                category_label_vi=_CATEGORY_LABELS_VI.get(cat, "Chi tiêu"),
+                amount_vnd=row.amount_vnd,
+                memo_short=memo_short,
+            )
+        )
+        if len(result) >= 4:
+            break
+    return result
+
+
+def build_stress_profile(
+    *,
+    income_stable_vnd: int,
+    expense_fixed_vnd: int,
+    initial_ef_vnd: int,
+    safe_surplus_vnd: int,
+    horizon_months: int,
+    goals: list[SolverGoal],
+    baseline_goal_contributions: dict[str, int],
+    today: date,
+    notable_transactions: list[NotableTransaction] | None = None,
+) -> StressProfileContext:
+    """Summarize cashflow fragility, horizon, season, and notable items into compact context."""
+    fixed_ratio = round(expense_fixed_vnd / income_stable_vnd, 2) if income_stable_vnd > 0 else 1.0
+    ef_months = round(initial_ef_vnd / expense_fixed_vnd, 2) if expense_fixed_vnd > 0 else (3.0 if initial_ef_vnd > 0 else 0.0)
+    goal_total = sum(
+        amt for gid, amt in baseline_goal_contributions.items() if gid != EMERGENCY_GOAL_ID
+    )
+    tightness = round(goal_total / safe_surplus_vnd, 2) if safe_surplus_vnd > 0 else (1.0 if goal_total > 0 else 0.0)
+    max_goal_h = max((g.horizon_months for g in goals), default=horizon_months)
+    horizon_bucket: str
+    if max_goal_h <= 6:
+        horizon_bucket = "SHORT"
+    elif max_goal_h <= 18:
+        horizon_bucket = "MEDIUM"
+    else:
+        horizon_bucket = "LONG"
+
+    return StressProfileContext(
+        fixed_expense_ratio=max(0.0, fixed_ratio),
+        ef_months_covered=max(0.0, ef_months),
+        plan_tightness_ratio=max(0.0, tightness),
+        horizon_bucket=horizon_bucket,  # type: ignore[arg-type]
+        upcoming_season_vi=_upcoming_season_vi(today),
+        notable_transactions=list(notable_transactions or [])[:5],
+    )
 
 
 def _round_band_vnd(amount_vnd: int, step: int = 500_000) -> int:
@@ -226,6 +361,18 @@ def build_planning_snapshot(
         locked_goal_ids = sorted(g.goal_id for g in goals if g.priority == "HIGH")
 
     signals = _extract_signals(db, session_id, cashflow, active_policy, effective_today)
+    notable_txs = _extract_notable_transactions(db, session_id, active_policy, effective_today)
+    stress_profile = build_stress_profile(
+        income_stable_vnd=cashflow.income_stable_vnd,
+        expense_fixed_vnd=cashflow.expense_fixed_vnd,
+        initial_ef_vnd=initial_ef_vnd,
+        safe_surplus_vnd=cashflow.safe_surplus_vnd,
+        horizon_months=horizon_months,
+        goals=goals,
+        baseline_goal_contributions=baseline_contributions,
+        today=effective_today,
+        notable_transactions=notable_txs,
+    )
 
     fingerprint_payload = {
         "session_id": session_id,
@@ -288,4 +435,5 @@ def build_planning_snapshot(
         baseline_simulation=baseline_sim,
         baseline_goal_contributions=baseline_contributions,
         signals=signals,
+        stress_profile=stress_profile,
     )

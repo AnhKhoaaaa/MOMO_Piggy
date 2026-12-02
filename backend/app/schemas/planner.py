@@ -427,11 +427,20 @@ class ProductAllocation(PlannerModel):
     liquidity_days: MonthIndex
 
 
+class GoalProjectionSlice(PlannerModel):
+    goal_id: Identifier
+    title: str
+    accumulated_vnd: Vnd
+    target_amount_vnd: PositiveVnd
+    progress_ratio: Ratio
+
+
 class ProjectionPoint(PlannerModel):
     month: MonthIndex
     principal_vnd: Vnd
     expected_vnd: Vnd
     pessimistic_vnd: Vnd
+    goal_values: list[GoalProjectionSlice] = Field(default_factory=list)
 
 
 class GoalProjection(PlannerModel):

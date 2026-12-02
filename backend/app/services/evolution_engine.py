@@ -7,9 +7,11 @@ from time import monotonic
 from app.schemas.evolution import (
     BoostEfReserveOp,
     CandidateSchedule,
+    EvolutionRecalculateResult,
     EvolutionResult,
     LLMPatchBatch,
     LLMScenarioBatch,
+    LLMScenarioSelectionBatch,
     OptimizeYieldAllocationOp,
     OpportunityResult,
     PhasedContributionOp,
@@ -20,21 +22,33 @@ from app.schemas.evolution import (
     ScenarioEvaluation,
     ScenarioEventSpec,
     ScenarioSpec,
+    SelectedScenarioInput,
     ShiftFlexibleGoalOp,
     StopCode,
+    StressScenarioResult,
     TrimVariableSpendingOp,
 )
 from app.schemas.planner import PlannerTrace
 from app.services.errors import DomainValidationError
+from app.services.evolution_catalog import (
+    CATALOG_BY_ID,
+    CatalogScenarioDef,
+    compile_catalog_scenario,
+    filter_catalog_for_snapshot,
+    format_event_summary_vi,
+)
 from app.services.evolution_evaluator import (
     _patch_canonical_key,
     build_baseline_schedule,
     build_candidate_schedule,
     build_comparison_deltas,
     build_phased_summary,
+    build_safe_phased_plan,
     compile_scenario,
+    describe_patch_changes_vi,
     evaluate_opportunity,
     evaluate_schedule_on_scenario,
+    evaluate_stress_schedule_on_scenario,
     ranking_key,
     strictly_better_than_baseline,
 )
@@ -275,7 +289,64 @@ def _rule_based_patch_candidates(snapshot: PlanningSnapshot) -> list[PlanPatchPr
     return proposals
 
 
-def _build_scenario_prompt(snapshot: PlanningSnapshot) -> tuple[str, str]:
+def _fmt_vnd(amount: int) -> str:
+    return f"{amount:,}".replace(",", ".")
+
+
+def _sanitize_second_person_vi(text: str) -> str:
+    cleaned = text.strip()
+    cleaned = cleaned.replace("Người dùng", "Bạn").replace("người dùng", "bạn")
+    cleaned = cleaned.replace("Khách hàng", "Bạn").replace("khách hàng", "bạn")
+    return cleaned
+
+
+def _build_catalog_selection_prompt(
+    snapshot: PlanningSnapshot,
+    filtered_catalog: list[CatalogScenarioDef],
+) -> tuple[str, str]:
+    """Build compact prompt for selecting 3–4 diverse scenarios from the pre-filtered 15-item catalog."""
+    system = (
+        "Bạn là chuyên gia tài chính cá nhân cho ứng dụng góp quỹ Piggy tại Việt Nam. "
+        "Nhiệm vụ: từ danh sách kịch bản đã lọc sẵn, hãy chọn 3 đến 4 kịch bản thực tế và sát với hoàn cảnh người dùng nhất. "
+        "Quy tắc bắt buộc:\n"
+        "- Chỉ chọn scenario_id có trong danh sách cung cấp.\n"
+        "- Tối đa 2 kịch bản thuộc cùng một group (INCOME, UNEXPECTED, FIXED_COST, SEASONAL) để tránh trùng lặp.\n"
+        "- Chọn start_month phù hợp (>= min_start_month nếu horizon cho phép) và magnitude_band (LOW/MEDIUM/HIGH).\n"
+        "- Viết why_relevant_vi đúng 1 câu ngắn tiếng Việt tự nhiên giải thích vì sao tình huống này đáng kiểm tra với bạn (KHÔNG bịa số VND mới).\n"
+        "- Luôn xưng hô trực tiếp là 'bạn' hoặc 'Bạn', TUYỆT ĐỐI không dùng 'người dùng' hay 'khách hàng'."
+    )
+    profile = snapshot.stress_profile
+    profile_dict = (
+        profile.model_dump(mode="json")
+        if profile is not None
+        else {
+            "fixed_expense_ratio": round(snapshot.expense_fixed_vnd / snapshot.income_stable_vnd, 2)
+            if snapshot.income_stable_vnd > 0
+            else 1.0,
+            "ef_months_covered": round(snapshot.initial_ef_vnd / snapshot.expense_fixed_vnd, 2)
+            if snapshot.expense_fixed_vnd > 0
+            else 0.0,
+            "horizon_months": snapshot.horizon_months,
+        }
+    )
+    catalog_summary = [
+        {
+            "scenario_id": item.scenario_id,
+            "group": item.group,
+            "title_vi": item.title_vi,
+            "default_magnitude": item.default_magnitude_band,
+            "min_start_month": min(snapshot.horizon_months, item.min_start_month),
+            "tags": item.tags,
+        }
+        for item in filtered_catalog
+    ]
+    payload = {
+        "horizon_months": snapshot.horizon_months,
+        "volatility_flag": snapshot.volatility_flag,
+        "stress_profile": profile_dict,
+        "catalog": catalog_summary,
+    }
+    return system, f"Hồ sơ tóm tắt và kho kịch bản hợp lệ:\n{payload}"
     """Build strictly privacy-sanitized scenario generation prompt (zero raw memos or PII)."""
     system = (
         "Bạn là chuyên gia kiểm thử sức chống chịu tài chính cá nhân tại Việt Nam. "
@@ -368,17 +439,19 @@ class PlanEvolutionEngine:
         self.gateway = gateway or LLMGateway(self.settings)
         self.clock = clock
 
-    async def _generate_scenarios(
+    async def _select_stress_scenarios(
         self,
         snapshot: PlanningSnapshot,
         *,
         deadline_ts: float,
         llm_calls_used: int,
-    ) -> tuple[ScenarioSpec, list[ScenarioSpec], list[ScenarioSpec], int, bool]:
-        base, mandatory_adverse = _mandatory_scenarios(snapshot)
-        adverse: list[ScenarioSpec] = list(mandatory_adverse)
-        opportunities: list[ScenarioSpec] = []
-        seen_fps = {base.fingerprint, *(s.fingerprint for s in adverse)}
+    ) -> tuple[list[tuple[CatalogScenarioDef, ScenarioSpec, str]], int, bool]:
+        """Select 3–4 diverse scenarios (max 2 per group) from the pre-filtered 15-item catalog."""
+        filtered = filter_catalog_for_snapshot(snapshot)
+        filtered_map = {item.scenario_id: item for item in filtered}
+        chosen: list[tuple[CatalogScenarioDef, ScenarioSpec, str]] = []
+        used_ids: set[str] = set()
+        group_counts: dict[str, int] = {}
         fallback_used = False
         ai_enabled = self.settings.plan_evolution_ai_enabled
 
@@ -390,414 +463,222 @@ class PlanEvolutionEngine:
             llm_calls_used += 1
             remaining = max(0.01, deadline_ts - self.clock())
             call_timeout = min(self.settings.plan_evolution_llm_call_timeout_seconds, remaining)
-            sys_prompt, user_prompt = _build_scenario_prompt(snapshot)
+            sys_prompt, user_prompt = _build_catalog_selection_prompt(snapshot, filtered)
             try:
                 batch = await self.gateway.generate_structured(
                     system=sys_prompt,
                     prompt=user_prompt,
-                    response_model=LLMScenarioBatch,
+                    response_model=LLMScenarioSelectionBatch,
                     allow_fallback=False,
                     timeout_seconds=call_timeout,
                     max_retries=0,
                 )
-                extra_adv = 0
-                for idx, item in enumerate(batch.scenarios, start=1):
-                    if item.category == "ADVERSE" and extra_adv >= MAX_EXTRA_ADVERSE:
-                        continue
-                    if item.category == "OPPORTUNITY" and len(opportunities) >= MAX_OPPORTUNITIES:
-                        continue
-                    try:
-                        compiled = compile_scenario(
-                            snapshot,
-                            scenario_id=f"AI_{item.category}_{idx}",
-                            category=item.category,
-                            source="AI",
-                            title_vi=item.title_vi,
-                            events=item.events,
-                        )
-                    except DomainValidationError:
+                for sel in batch.selections:
+                    if len(chosen) >= 4:
+                        break
+                    cat_item = filtered_map.get(sel.scenario_id)
+                    if cat_item is None or cat_item.scenario_id in used_ids:
                         fallback_used = True
                         continue
-                    if compiled.fingerprint in seen_fps:
+                    if group_counts.get(cat_item.group, 0) >= 2:
+                        fallback_used = True
                         continue
-                    seen_fps.add(compiled.fingerprint)
-                    if compiled.category == "ADVERSE":
-                        adverse.append(compiled)
-                        extra_adv += 1
-                    else:
-                        opportunities.append(compiled)
+                    compiled = compile_catalog_scenario(
+                        snapshot,
+                        cat_item,
+                        start_month=sel.start_month,
+                        magnitude_band=sel.magnitude_band,
+                        source="AI",
+                    )
+                    used_ids.add(cat_item.scenario_id)
+                    group_counts[cat_item.group] = group_counts.get(cat_item.group, 0) + 1
+                    chosen.append((cat_item, compiled, _sanitize_second_person_vi(sel.why_relevant_vi)))
             except (LLMGatewayError, TimeoutError, Exception) as exc:
-                logger.info("Scenario generator LLM fallback reason=%s", type(exc).__name__)
+                logger.info("Catalog scenario selector LLM fallback reason=%s", type(exc).__name__)
                 fallback_used = True
 
-        # Fill remaining adverse (up to 4 extra) and opportunity (up to 2) deterministically.
-        extra_adv_count = len(adverse) - len(mandatory_adverse)
-        if extra_adv_count < MAX_EXTRA_ADVERSE or len(opportunities) < MAX_OPPORTUNITIES:
+        target_count = 4 if len(filtered) >= 4 else len(filtered)
+        if len(chosen) < target_count:
             if ai_enabled and not fallback_used and self.settings.plan_evolution_max_llm_calls > 0:
                 fallback_used = True
-            for idx, (cat, title_vi, events) in enumerate(_rule_based_extra_scenarios(snapshot), start=1):
-                if cat == "ADVERSE" and extra_adv_count >= MAX_EXTRA_ADVERSE:
-                    continue
-                if cat == "OPPORTUNITY" and len(opportunities) >= MAX_OPPORTUNITIES:
-                    continue
-                try:
-                    compiled = compile_scenario(
+            profile = snapshot.stress_profile
+            group_order = ["UNEXPECTED", "INCOME", "FIXED_COST", "SEASONAL"]
+            if profile and profile.fixed_expense_ratio >= 0.55:
+                group_order = ["FIXED_COST", "UNEXPECTED", "INCOME", "SEASONAL"]
+            if snapshot.volatility_flag:
+                group_order = ["INCOME", "UNEXPECTED", "FIXED_COST", "SEASONAL"]
+
+            ordered_pool: list[CatalogScenarioDef] = []
+            for grp in group_order:
+                ordered_pool.extend([c for c in filtered if c.group == grp])
+            for c in filtered:
+                if c not in ordered_pool:
+                    ordered_pool.append(c)
+
+            for max_per_group in (1, 2):
+                for cat_item in ordered_pool:
+                    if len(chosen) >= target_count:
+                        break
+                    if cat_item.scenario_id in used_ids:
+                        continue
+                    if group_counts.get(cat_item.group, 0) >= max_per_group:
+                        continue
+                    compiled = compile_catalog_scenario(
                         snapshot,
-                        scenario_id=f"RULE_{cat}_{idx}",
-                        category=cat,  # type: ignore[arg-type]
+                        cat_item,
                         source="RULE_FALLBACK",
-                        title_vi=title_vi,
-                        events=events,
                     )
-                except DomainValidationError:
-                    continue
-                if compiled.fingerprint in seen_fps:
-                    continue
-                seen_fps.add(compiled.fingerprint)
-                if cat == "ADVERSE":
-                    adverse.append(compiled)
-                    extra_adv_count += 1
-                else:
-                    opportunities.append(compiled)
+                    used_ids.add(cat_item.scenario_id)
+                    group_counts[cat_item.group] = group_counts.get(cat_item.group, 0) + 1
+                    chosen.append((cat_item, compiled, cat_item.default_reason_vi))
 
-        return base, adverse, opportunities, llm_calls_used, fallback_used
-
-    def _evaluate_matrix_guarded(
-        self,
-        snapshot: PlanningSnapshot,
-        schedule: CandidateSchedule,
-        base_scenario: ScenarioSpec,
-        adverse_scenarios: list[ScenarioSpec],
-        *,
-        baseline_evaluation: PlanEvaluation | None,
-        deadline_ts: float,
-        simulations_run: int,
-        max_simulations: int,
-    ) -> tuple[PlanEvaluation | None, int, bool]:
-        """Evaluate complete Base + Adverse matrix only if deadline and budget allow."""
-        matrix_size = 1 + len(adverse_scenarios)
-        if simulations_run + matrix_size > max_simulations:
-            return None, simulations_run, False
-
-        locked_ref = snapshot.baseline_goal_contributions if not schedule.is_baseline else None
-        if self.clock() >= deadline_ts:
-            return None, simulations_run, True
-
-        base_eval = evaluate_schedule_on_scenario(
-            snapshot,
-            schedule,
-            base_scenario,
-            self.policy,
-            baseline_locked_contributions=locked_ref,
-        )
-        simulations_run += 1
-
-        adverse_evals: list[ScenarioEvaluation] = []
-        for adv in adverse_scenarios:
-            if self.clock() >= deadline_ts:
-                # Discard incomplete candidate mid-matrix per Section 3.4.
-                return None, simulations_run, True
-            adverse_evals.append(
-                evaluate_schedule_on_scenario(
-                    snapshot,
-                    schedule,
-                    adv,
-                    self.policy,
-                    baseline_locked_contributions=locked_ref,
-                )
-            )
-            simulations_run += 1
-
-        # Aggregate directly without double-counting simulations.
-        preserves_base = True
-        if baseline_evaluation is not None:
-            base_p0_map = {o.goal_id: o for o in baseline_evaluation.base_evaluation.goal_outcomes}
-            for outcome in base_eval.goal_outcomes:
-                p0_out = base_p0_map.get(outcome.goal_id)
-                if p0_out is not None and outcome.completion_ratio + 1e-9 < p0_out.completion_ratio:
-                    preserves_base = False
-                    break
-
-        passed_all = base_eval.all_hard_gates_passed and all(e.all_hard_gates_passed for e in adverse_evals)
-        is_eligible = passed_all and preserves_base
-
-        if adverse_evals:
-            worst_eval = max(
-                adverse_evals,
-                key=lambda e: (e.worst_ef_shortfall_vnd, e.total_ef_shortfall_vnd, e.total_goal_shortfall_vnd),
-            )
-            worst_ef = worst_eval.worst_ef_shortfall_vnd
-            total_ef = sum(e.total_ef_shortfall_vnd for e in adverse_evals)
-            worst_scenario_id = worst_eval.scenario_id
-            first_affected = min(
-                (e.first_affected_month for e in adverse_evals if e.first_affected_month is not None),
-                default=None,
-            )
-            priority_rank = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
-            ordered_goal_ids = [
-                g.goal_id
-                for g in sorted(snapshot.goals, key=lambda item: (priority_rank[item.priority], item.goal_id))
-            ]
-            shortfall_by_goal = [
-                sum(next((o.shortfall_vnd for o in e.goal_outcomes if o.goal_id == gid), 0) for e in adverse_evals)
-                for gid in ordered_goal_ids
-            ]
-            total_adv_goal = sum(shortfall_by_goal)
-        else:
-            worst_ef = total_ef = total_adv_goal = 0
-            worst_scenario_id = first_affected = None
-            shortfall_by_goal = [0] * len(snapshot.goals)
-
-        p0_total_by_m = {
-            m: sum(
-                snapshot.baseline_goal_contributions.get(g.goal_id, 0)
-                for g in snapshot.goals
-                if m <= g.horizon_months
-            )
-            for m in range(1, snapshot.horizon_months + 1)
-        }
-        l1_change = sum(
-            abs(sum(entry.goal_contributions.values()) - p0_total_by_m[entry.month_index])
-            + entry.variable_spending_trim_vnd
-            for entry in schedule.monthly_entries
-        )
-
-        return (
-            PlanEvaluation(
-                schedule_id=schedule.schedule_id,
-                label_vi=schedule.label_vi,
-                is_baseline=schedule.is_baseline,
-                patch=schedule.patch,
-                passed_all_hard_gates=passed_all,
-                preserves_base_goals=preserves_base,
-                is_eligible=is_eligible,
-                worst_adverse_ef_shortfall_vnd=worst_ef,
-                total_adverse_ef_shortfall_vnd=total_ef,
-                adverse_goal_shortfall_by_priority=shortfall_by_goal,
-                total_adverse_goal_shortfall_vnd=total_adv_goal,
-                schedule_change_l1_vnd=l1_change,
-                first_affected_month=first_affected,
-                worst_adverse_scenario_id=worst_scenario_id,
-                base_evaluation=base_eval,
-                adverse_evaluations=adverse_evals,
-            ),
-            simulations_run,
-            False,
-        )
+        return chosen, llm_calls_used, fallback_used
 
     async def evolve(self, snapshot: PlanningSnapshot) -> EvolutionResult:
+        """Step 1: Select 3–4 diverse scenarios, simulate P0 strictly (<0 = FAIL), and return actionable cards."""
         started_ts = self.clock()
         deadline_ts = started_ts + self.settings.plan_evolution_deadline_seconds
-        max_rounds = self.settings.plan_evolution_max_rounds
-        max_candidates = self.settings.plan_evolution_max_candidates
-        max_llm_calls = self.settings.plan_evolution_max_llm_calls
-        max_simulations = self.settings.plan_evolution_max_simulations
-
         llm_calls_used = 0
-        simulations_run = 0
-        candidates_evaluated = 0
-        rounds_completed = 0
 
-        base_scenario, adverse_scenarios, opportunities, llm_calls_used, fallback_used = (
-            await self._generate_scenarios(snapshot, deadline_ts=deadline_ts, llm_calls_used=llm_calls_used)
+        base_scenario = compile_scenario(
+            snapshot,
+            scenario_id="BASE",
+            category="BASE",
+            source="BASE",
+            title_vi="Kịch bản cơ sở",
+            events=[],
         )
-        scenarios_locked = [base_scenario, *adverse_scenarios, *opportunities]
+        selected_triples, llm_calls_used, fallback_used = await self._select_stress_scenarios(
+            snapshot,
+            deadline_ts=deadline_ts,
+            llm_calls_used=llm_calls_used,
+        )
 
         p0_schedule = build_baseline_schedule(snapshot, self.policy)
-        p0_eval, simulations_run, hit_deadline = self._evaluate_matrix_guarded(
-            snapshot,
-            p0_schedule,
-            base_scenario,
-            adverse_scenarios,
-            baseline_evaluation=None,
-            deadline_ts=deadline_ts,
-            simulations_run=simulations_run,
-            max_simulations=max_simulations,
-        )
-        if p0_eval is None:
-            return EvolutionResult(
-                status="unavailable",
-                snapshot_version=snapshot.snapshot_version,
-                config_version=snapshot.config_version,
-                policy_version=snapshot.policy_version,
-                horizon_months=snapshot.horizon_months,
-                stop_code="DEADLINE_REACHED" if hit_deadline else "BASELINE_UNAVAILABLE",
-                rounds_completed=0,
-                llm_calls_used=llm_calls_used,
-                candidates_evaluated=0,
-                simulations_run=simulations_run,
-                fallback_used=fallback_used,
-                ai_enabled=self.settings.plan_evolution_ai_enabled,
-                reason_code="BASELINE_EVALUATION_INCOMPLETE",
-                summary_vi="Không thể hoàn tất mô phỏng kế hoạch gốc P0 trong ngân sách thời gian hiện tại.",
-                disclaimers_vi=self._disclaimers(snapshot.horizon_months),
-                scenarios_locked=scenarios_locked,
-                trace=PlannerTrace(
-                    tools_used=["evolution_snapshot", "evolution_evaluator"],
-                    policy_version=snapshot.policy_version,
-                ),
+        base_eval = evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, base_scenario, self.policy)
+        simulations_run = 1
+
+        stress_results: list[StressScenarioResult] = []
+        adverse_evals: list[ScenarioEvaluation] = []
+        adverse_specs: list[ScenarioSpec] = []
+
+        for cat_item, sc_spec, why_vi in selected_triples:
+            ev = evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, sc_spec, self.policy)
+            simulations_run += 1
+            adverse_evals.append(ev)
+            adverse_specs.append(sc_spec)
+            passed = ev.min_ef_balance_vnd >= 0
+            deficit = max(0, -ev.min_ef_balance_vnd)
+            start_m = sc_spec.events[0].start_month if sc_spec.events else 1
+            band = sc_spec.events[0].magnitude_band if sc_spec.events else cat_item.default_magnitude_band
+            event_summary = format_event_summary_vi(snapshot, sc_spec)
+            p0_month_contrib = (
+                p0_schedule.monthly_entries[start_m - 1].total_contribution_vnd
+                if start_m <= len(p0_schedule.monthly_entries)
+                else 0
+            )
+            unused_surplus_m = max(0, snapshot.safe_surplus_vnd - p0_month_contrib)
+
+            if passed:
+                if ev.min_ef_balance_vnd >= snapshot.initial_ef_vnd and unused_surplus_m > 0:
+                    impact_summary = (
+                        f"Khoản dư chưa phân bổ trong ví tháng {start_m} (~{_fmt_vnd(unused_surplus_m)} đ) đủ chi trả biến cố này, "
+                        f"nên chưa cần rút vào quỹ dự phòng (vẫn giữ nguyên {_fmt_vnd(snapshot.initial_ef_vnd)} đ)."
+                    )
+                elif ev.min_ef_balance_vnd < snapshot.initial_ef_vnd:
+                    drawn = snapshot.initial_ef_vnd - ev.min_ef_balance_vnd
+                    impact_summary = (
+                        f"Cần rút thêm {_fmt_vnd(drawn)} đ từ quỹ dự phòng — quỹ giảm từ {_fmt_vnd(snapshot.initial_ef_vnd)} đ "
+                        f"xuống còn {_fmt_vnd(ev.min_ef_balance_vnd)} đ (vẫn an toàn, không bị âm tiền mặt)."
+                    )
+                else:
+                    impact_summary = (
+                        f"Quỹ dự phòng thấp nhất còn {_fmt_vnd(ev.min_ef_balance_vnd)} đ — kế hoạch vẫn an toàn, không bị âm tiền mặt."
+                    )
+            else:
+                fail_m = ev.first_affected_month or 1
+                impact_summary = (
+                    f"Tháng {fail_m}: quỹ dự phòng bị âm {_fmt_vnd(deficit)} đ nếu giữ nguyên mức góp mục tiêu hiện tại."
+                )
+            stress_results.append(
+                StressScenarioResult(
+                    scenario_id=sc_spec.scenario_id,
+                    group=cat_item.group,
+                    title_vi=sc_spec.title_vi,
+                    source=sc_spec.source,
+                    start_month=start_m,
+                    magnitude_band=band,
+                    why_relevant_vi=why_vi,
+                    event_summary_vi=event_summary,
+                    impact_summary_vi=impact_summary,
+                    passed=passed,
+                    min_ef_balance_vnd=ev.min_ef_balance_vnd,
+                    ef_deficit_vnd=deficit,
+                    first_fail_month=ev.first_affected_month,
+                    monthly_trace=ev.monthly_trace,
+                )
             )
 
-        best_eval = p0_eval
-        best_schedule = p0_schedule
-        seen_patch_keys: set[str] = set()
-        rule_queue = _rule_based_patch_candidates(snapshot)
-        rule_cursor = 0
-        non_improving_rounds = 0
-        stop_code: StopCode = "NO_MORE_PATCHES"
+        stress_results.sort(key=lambda r: (1 if r.passed else 0, r.min_ef_balance_vnd))
 
-        def _next_rule_patches(need: int) -> list[PlanPatch]:
-            nonlocal rule_cursor
-            picked: list[PlanPatch] = []
-            while rule_cursor < len(rule_queue) and len(picked) < need:
-                prop = rule_queue[rule_cursor]
-                rule_cursor += 1
-                temp = PlanPatch(patch_id="TMP", source="RULE_FALLBACK", **prop.model_dump())
-                key = _patch_canonical_key(temp)
-                if key in seen_patch_keys:
-                    continue
-                seen_patch_keys.add(key)
-                patch = PlanPatch(patch_id=f"R_{key}", source="RULE_FALLBACK", **prop.model_dump())
-                if build_candidate_schedule(snapshot, patch, self.policy) is None:
-                    continue
-                picked.append(patch)
-            return picked
+        fail_count = sum(1 for r in stress_results if not r.passed)
+        min_ef_overall = min((r.min_ef_balance_vnd for r in stress_results), default=snapshot.initial_ef_vnd)
+        worst_ev = min(adverse_evals, key=lambda e: e.min_ef_balance_vnd, default=None)
 
-        for round_idx in range(1, max_rounds + 1):
-            if non_improving_rounds >= 2:
-                stop_code = "CONVERGED_PLATEAU"
-                break
-            if candidates_evaluated >= max_candidates or simulations_run + (1 + len(adverse_scenarios)) > max_simulations:
-                stop_code = "BUDGET_EXHAUSTED"
-                break
-            if self.clock() >= deadline_ts:
-                stop_code = "DEADLINE_REACHED"
-                break
+        p0_eval = PlanEvaluation(
+            schedule_id=p0_schedule.schedule_id,
+            label_vi=p0_schedule.label_vi,
+            is_baseline=True,
+            patch=None,
+            passed_all_hard_gates=(fail_count == 0),
+            preserves_base_goals=True,
+            is_eligible=(fail_count == 0),
+            worst_adverse_ef_shortfall_vnd=max(0, -min_ef_overall),
+            total_adverse_ef_shortfall_vnd=sum(r.ef_deficit_vnd for r in stress_results),
+            adverse_goal_shortfall_by_priority=[0] * len(snapshot.goals),
+            total_adverse_goal_shortfall_vnd=0,
+            schedule_change_l1_vnd=0,
+            first_affected_month=worst_ev.first_affected_month if worst_ev else None,
+            worst_adverse_scenario_id=worst_ev.scenario_id if worst_ev else None,
+            base_evaluation=base_eval,
+            adverse_evaluations=adverse_evals,
+        )
 
-            round_patches: list[PlanPatch] = []
-            if (
-                self.settings.plan_evolution_ai_enabled
-                and llm_calls_used < max_llm_calls
-                and self.clock() < deadline_ts
-            ):
-                llm_calls_used += 1
-                remaining = max(0.01, deadline_ts - self.clock())
-                call_timeout = min(self.settings.plan_evolution_llm_call_timeout_seconds, remaining)
-                sys_p, usr_p = _build_optimizer_prompt(snapshot, best_eval, round_idx, seen_patch_keys)
-                try:
-                    batch = await self.gateway.generate_structured(
-                        system=sys_p,
-                        prompt=usr_p,
-                        response_model=LLMPatchBatch,
-                        allow_fallback=False,
-                        timeout_seconds=call_timeout,
-                        max_retries=0,
+        opportunities_eval: list[OpportunityResult] = []
+        bonus_ids = [s.signal_id for s in snapshot.signals if s.signal_type == "HISTORICAL_BONUS"][:1]
+        if bonus_ids:
+            m_opp = min(4, snapshot.horizon_months)
+            opp_spec = compile_scenario(
+                snapshot,
+                scenario_id="OPP_BONUS_1",
+                category="OPPORTUNITY",
+                source="RULE_FALLBACK",
+                title_vi="Thưởng hoặc thu nhập bổ sung một lần",
+                events=[
+                    ScenarioEventSpec(
+                        event_type="ONE_OFF_BONUS",
+                        start_month=m_opp,
+                        duration_months=1,
+                        magnitude_band="MEDIUM",
+                        evidence_ids=bonus_ids,
                     )
-                    for prop in batch.patches:
-                        if len(round_patches) >= 2:
-                            break
-                        temp = PlanPatch(patch_id="TMP", source="AI", **prop.model_dump())
-                        key = _patch_canonical_key(temp)
-                        if key in seen_patch_keys:
-                            continue
-                        seen_patch_keys.add(key)
-                        round_patches.append(PlanPatch(patch_id=f"AI_{key}", source="AI", **prop.model_dump()))
-                except (LLMGatewayError, TimeoutError, Exception) as exc:
-                    logger.info("Optimizer LLM fallback round=%d reason=%s", round_idx, type(exc).__name__)
-                    fallback_used = True
+                ],
+            )
+            opportunities_eval.append(evaluate_opportunity(snapshot, p0_schedule, opp_spec, self.policy))
 
-            if len(round_patches) < 2:
-                if self.settings.plan_evolution_ai_enabled and llm_calls_used > 0 and not round_patches:
-                    fallback_used = True
-                round_patches.extend(_next_rule_patches(2 - len(round_patches)))
-
-            if not round_patches:
-                stop_code = "NO_MORE_PATCHES"
-                break
-
-            round_improved = False
-            aborted_mid_round = False
-            for patch in round_patches:
-                if candidates_evaluated >= max_candidates or simulations_run + (1 + len(adverse_scenarios)) > max_simulations:
-                    stop_code = "BUDGET_EXHAUSTED"
-                    aborted_mid_round = True
-                    break
-                if self.clock() >= deadline_ts:
-                    stop_code = "DEADLINE_REACHED"
-                    aborted_mid_round = True
-                    break
-
-                schedule = build_candidate_schedule(snapshot, patch, self.policy)
-                if schedule is None:
-                    continue
-                candidates_evaluated += 1
-                cand_eval, simulations_run, hit_dl = self._evaluate_matrix_guarded(
-                    snapshot,
-                    schedule,
-                    base_scenario,
-                    adverse_scenarios,
-                    baseline_evaluation=p0_eval,
-                    deadline_ts=deadline_ts,
-                    simulations_run=simulations_run,
-                    max_simulations=max_simulations,
-                )
-                if hit_dl:
-                    stop_code = "DEADLINE_REACHED"
-                    aborted_mid_round = True
-                    break
-                if cand_eval is None:
-                    stop_code = "BUDGET_EXHAUSTED"
-                    aborted_mid_round = True
-                    break
-
-                if strictly_better_than_baseline(cand_eval, p0_eval):
-                    if best_eval.is_baseline or ranking_key(cand_eval) < ranking_key(best_eval):
-                        best_eval = cand_eval
-                        best_schedule = schedule
-                        round_improved = True
-
-            if aborted_mid_round:
-                break
-
-            rounds_completed += 1
-            if round_improved:
-                non_improving_rounds = 0
-            else:
-                non_improving_rounds += 1
-            if non_improving_rounds >= 2:
-                stop_code = "CONVERGED_PLATEAU"
-                break
-        else:
-            stop_code = "BUDGET_EXHAUSTED" if rounds_completed >= max_rounds else stop_code
-
-        is_recommended = not best_eval.is_baseline and strictly_better_than_baseline(best_eval, p0_eval)
-        if is_recommended:
-            status = "recommended"
-            reason_code = "STRICTER_RESILIENCE_FOUND"
-        elif p0_eval.is_eligible:
+        if fail_count == 0:
             status = "unchanged"
-            reason_code = "BASELINE_ALREADY_OPTIMAL"
+            reason_code = "BASELINE_PASSED_ALL_SELECTED_STRESS"
+            summary_vi = (
+                f"Kế hoạch hiện tại vẫn giữ được quỹ dự phòng từ {_fmt_vnd(min_ef_overall)} đ trở lên trong cả {len(stress_results)} tình huống đã thử (không bị âm tiền mặt)."
+            )
         else:
             status = "review_required"
-            reason_code = (
-                p0_eval.adverse_evaluations[0].gate_violations[0].gate_code
-                if p0_eval.adverse_evaluations and p0_eval.adverse_evaluations[0].gate_violations
-                else "BASELINE_GATE_FAILED_NO_RESCUE"
+            reason_code = "STRESS_DEFICIT_DETECTED"
+            summary_vi = (
+                f"Có {fail_count}/{len(stress_results)} tình huống làm quỹ dự phòng bị âm nếu giữ nguyên mức góp mục tiêu hiện tại. "
+                "Hãy chọn các tình huống bạn thấy dễ xảy ra để Piggy tính lại lộ trình ưu tiên quỹ dự phòng trước."
             )
-
-        rec_schedule = best_schedule if is_recommended else None
-        rec_eval = best_eval if is_recommended else None
-        target_schedule = rec_schedule or p0_schedule
-        opp_results: list[OpportunityResult] = [
-            evaluate_opportunity(snapshot, target_schedule, opp, self.policy)
-            for opp in opportunities
-        ]
-
-        deltas = build_comparison_deltas(
-            p0_eval, rec_eval, p0_schedule, rec_schedule, snapshot.horizon_months
-        )
-        phased_summary = build_phased_summary(rec_schedule)
-        summary_vi = self._summary_vi(status, p0_eval, rec_eval, phased_summary, deltas)
 
         return EvolutionResult(
             status=status,
@@ -805,29 +686,85 @@ class PlanEvolutionEngine:
             config_version=snapshot.config_version,
             policy_version=snapshot.policy_version,
             horizon_months=snapshot.horizon_months,
-            stop_code=stop_code,
-            rounds_completed=rounds_completed,
+            stop_code="CONVERGED_PLATEAU",
+            rounds_completed=1,
             llm_calls_used=llm_calls_used,
-            candidates_evaluated=candidates_evaluated,
+            candidates_evaluated=1,
             simulations_run=simulations_run,
             fallback_used=fallback_used,
             ai_enabled=self.settings.plan_evolution_ai_enabled,
             reason_code=reason_code,
             summary_vi=summary_vi,
+            ef_soft_target_vnd=snapshot.ef_soft_target_vnd,
+            what_changed_vi=[],
+            benefit_vi=None,
             disclaimers_vi=self._disclaimers(snapshot.horizon_months),
+            stress_scenarios=stress_results,
             baseline_schedule=p0_schedule,
-            recommended_schedule=rec_schedule,
-            recommended_phased_summary=phased_summary,
+            recommended_schedule=None,
+            recommended_phased_summary=None,
             baseline_evaluation=p0_eval,
-            recommended_evaluation=rec_eval,
-            comparison_deltas=deltas,
-            scenarios_locked=scenarios_locked,
-            opportunities=opp_results,
+            recommended_evaluation=None,
+            comparison_deltas=None,
+            scenarios_locked=[base_scenario, *adverse_specs],
+            opportunities=opportunities_eval,
             trace=PlannerTrace(
-                tools_used=["evolution_snapshot", "evolution_evaluator", "evolution_engine"],
+                tools_used=["evolution_snapshot", "evolution_catalog", "evolution_evaluator"],
                 policy_version=snapshot.policy_version,
             ),
         )
+
+    def recalculate_for_selected(
+        self,
+        snapshot: PlanningSnapshot,
+        selected_inputs: list[SelectedScenarioInput],
+    ) -> EvolutionRecalculateResult:
+        """Step 2 (Pure Python, 0 LLM calls): Build non-linear phased plan P1 safe against worst selected scenario."""
+        compiled_pairs: list[tuple[ScenarioSpec, str]] = []
+        seen_ids: set[str] = set()
+        for sel in selected_inputs:
+            if sel.scenario_id in seen_ids:
+                continue
+            seen_ids.add(sel.scenario_id)
+            cat_item = CATALOG_BY_ID.get(sel.scenario_id)
+            if cat_item is None:
+                raise DomainValidationError(f"Unknown stress scenario id: {sel.scenario_id}")
+            spec = compile_catalog_scenario(
+                snapshot,
+                cat_item,
+                start_month=sel.start_month,
+                magnitude_band=sel.magnitude_band,
+                source="RULE_FALLBACK",
+                title_vi=sel.title_vi or cat_item.title_vi,
+            )
+            compiled_pairs.append((spec, format_event_summary_vi(snapshot, spec)))
+
+        if not compiled_pairs:
+            raise DomainValidationError("Cần chọn ít nhất 1 kịch bản để tính lại lộ trình an toàn.")
+
+        return build_safe_phased_plan(snapshot, compiled_pairs, self.policy)
+
+    @staticmethod
+    def _benefit_vi(
+        status: str,
+        p0_eval: PlanEvaluation,
+        rec_eval: PlanEvaluation | None,
+        deltas,
+    ) -> str | None:
+        if status != "recommended" or rec_eval is None:
+            return None
+        p0_min_ef = min((e.min_ef_balance_vnd for e in p0_eval.adverse_evaluations), default=0)
+        rec_min_ef = min((e.min_ef_balance_vnd for e in rec_eval.adverse_evaluations), default=0)
+        if not p0_eval.passed_all_hard_gates and rec_eval.passed_all_hard_gates:
+            return (
+                f"Tránh được tình huống hụt tiền khi gặp biến cố: quỹ dự phòng thấp nhất tăng từ "
+                f"{p0_min_ef:,} đ lên {rec_min_ef:,} đ mà vẫn giữ đúng tiến độ mục tiêu."
+            ).replace(",", ".")
+        return (
+            f"Giảm mức hụt quỹ dự phòng từ {p0_eval.worst_adverse_ef_shortfall_vnd:,} đ xuống "
+            f"{rec_eval.worst_adverse_ef_shortfall_vnd:,} đ "
+            f"(dự phòng thấp nhất từ {p0_min_ef:,} đ lên {rec_min_ef:,} đ) mà không làm chậm mục tiêu."
+        ).replace(",", ".")
 
     @staticmethod
     def _summary_vi(
@@ -836,29 +773,32 @@ class PlanEvolutionEngine:
         rec_eval: PlanEvaluation | None,
         phased_summary,
         deltas,
+        what_changed_vi: list[str],
     ) -> str:
+        p0_min_ef = min((e.min_ef_balance_vnd for e in p0_eval.adverse_evaluations), default=0)
         if status == "recommended" and rec_eval is not None:
-            parts = [
-                f"Đề xuất điều chỉnh giúp giảm thiếu hụt dự phòng tệ nhất {deltas.worst_ef_shortfall_reduction_vnd:,} đ "
-                f"(từ {p0_eval.worst_adverse_ef_shortfall_vnd:,} đ xuống {rec_eval.worst_adverse_ef_shortfall_vnd:,} đ) "
-                "mà vẫn giữ nguyên tiến độ các mục tiêu ở kịch bản cơ sở."
-            ]
+            rec_min_ef = min((e.min_ef_balance_vnd for e in rec_eval.adverse_evaluations), default=0)
+            lead = (
+                f"Nên điều chỉnh nhẹ để quỹ dự phòng an toàn hơn: khi gặp biến cố xấu nhất, "
+                f"số dư dự phòng giữ được ở mức {rec_min_ef:,} đ thay vì {p0_min_ef:,} đ, "
+                f"trong khi tiến độ mục tiêu gốc vẫn giữ nguyên."
+            ).replace(",", ".")
             if phased_summary is not None:
-                parts.append(phased_summary.description_vi)
-            elif rec_eval.patch is not None:
-                parts.append(rec_eval.patch.rationale_vi)
-            return " ".join(parts).replace(",", ".")
+                return f"{lead} {phased_summary.description_vi}"
+            if what_changed_vi:
+                return f"{lead} {what_changed_vi[0]}"
+            return lead
         if status == "unchanged":
             return (
-                f"Kế hoạch gốc P0 đã vượt qua tất cả gate an toàn trên ma trận kiểm thử "
-                f"(thiếu hụt dự phòng tệ nhất {p0_eval.worst_adverse_ef_shortfall_vnd:,} đ); nên giữ nguyên kế hoạch hiện tại."
+                f"Kế hoạch hiện tại đã đủ an toàn: trong mọi kịch bản rủi ro đã thử, "
+                f"quỹ dự phòng vẫn giữ được ít nhất {p0_min_ef:,} đ và không bị hụt chi tiêu thiết yếu."
             ).replace(",", ".")
         first_fail = next(
             (v for e in p0_eval.adverse_evaluations for v in e.gate_violations),
             None,
         )
-        detail = first_fail.message_vi if first_fail else "Kế hoạch vượt ngưỡng an toàn trong kịch bản stress."
-        return f"Chưa tìm được phương án sửa đạt toàn bộ gate cứng. Cần rà soát lại dữ liệu hoặc mục tiêu: {detail}"
+        detail = first_fail.message_vi if first_fail else "Quỹ dự phòng có thể bị hụt sâu nếu biến cố xảy ra."
+        return f"Kế hoạch hiện tại dễ bị thiếu tiền nếu gặp rủi ro ({detail}). Bạn nên giảm bớt mức góp mục tiêu hoặc bổ sung quỹ dự phòng trước."
 
     @staticmethod
     def _disclaimers(horizon_months: int) -> list[str]:

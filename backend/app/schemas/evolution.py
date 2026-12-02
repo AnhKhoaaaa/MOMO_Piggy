@@ -30,6 +30,7 @@ ExtraHorizonMonths = Annotated[StrictInt, Field(ge=1, le=24)]
 MagnitudeBand = Literal["LOW", "MEDIUM", "HIGH"]
 EarlyRatioBand = Literal["PAUSE", "QUARTER", "HALF"]
 ScenarioCategory = Literal["BASE", "ADVERSE", "OPPORTUNITY"]
+ScenarioGroup = Literal["INCOME", "UNEXPECTED", "FIXED_COST", "SEASONAL"]
 EventType = Literal[
     "UNEXPECTED_EXPENSE",
     "TEMP_INCOME_DROP",
@@ -86,6 +87,37 @@ class AggregatedSignal(PlannerModel):
     label_vi: str = Field(min_length=1, max_length=160)
 
 
+class NotableTransaction(PlannerModel):
+    """Sanitized top notable outflow transaction for compact stress-scenario context."""
+
+    month_label: str = Field(min_length=1, max_length=32)
+    category_label_vi: str = Field(min_length=1, max_length=64)
+    amount_vnd: PositiveVnd
+    memo_short: str = Field(min_length=1, max_length=48)
+
+
+class StressProfileContext(PlannerModel):
+    """Compact 4-part context for selecting relevant stress scenarios from the 15-item catalog."""
+
+    fixed_expense_ratio: float = Field(ge=0.0)
+    ef_months_covered: float = Field(ge=0.0)
+    plan_tightness_ratio: float = Field(ge=0.0)
+    horizon_bucket: Literal["SHORT", "MEDIUM", "LONG"]
+    upcoming_season_vi: str = Field(min_length=1, max_length=80)
+    notable_transactions: list[NotableTransaction] = Field(default_factory=list, max_length=5)
+
+
+class LLMScenarioSelectionItem(PlannerModel):
+    scenario_id: Identifier
+    start_month: EventMonth
+    magnitude_band: MagnitudeBand = "MEDIUM"
+    why_relevant_vi: str = Field(min_length=1, max_length=160)
+
+
+class LLMScenarioSelectionBatch(PlannerModel):
+    selections: list[LLMScenarioSelectionItem] = Field(default_factory=list, max_length=4)
+
+
 class PlanningSnapshot(PlannerModel):
     """Immutable read-only financial snapshot pinned to version & policy."""
 
@@ -115,6 +147,7 @@ class PlanningSnapshot(PlannerModel):
     baseline_simulation: SimulationResult
     baseline_goal_contributions: dict[Identifier, Vnd]
     signals: list[AggregatedSignal] = Field(default_factory=list)
+    stress_profile: StressProfileContext | None = None
 
 
 class ScenarioEventSpec(PlannerModel):
@@ -334,6 +367,12 @@ class OpportunityResult(PlannerModel):
     confirmation_prompt_vi: str | None = None
     extra_safe_contribution_vnd: Vnd
     months_saved: StrictInt = Field(ge=0)
+    target_goal_title: str | None = None
+    event_amount_vnd: Vnd = 0
+    event_start_month: EventMonth = 1
+    original_completion_month: PositiveMonths | None = None
+    accelerated_completion_month: PositiveMonths | None = None
+    actionable_summary_vi: str = ""
     evaluation: ScenarioEvaluation
 
 
@@ -364,6 +403,85 @@ class EvolutionPreviewRequest(PlannerModel):
     ef_soft_target_override_vnd: Vnd | None = None
 
 
+class StressScenarioResult(PlannerModel):
+    """Step 1 stress-test scenario card evaluated against baseline P0."""
+
+    scenario_id: Identifier
+    group: ScenarioGroup
+    title_vi: str
+    source: ScenarioSource
+    start_month: EventMonth
+    magnitude_band: MagnitudeBand
+    why_relevant_vi: str
+    event_summary_vi: str
+    impact_summary_vi: str
+    passed: StrictBool
+    min_ef_balance_vnd: StrictInt
+    ef_deficit_vnd: Vnd
+    first_fail_month: EventMonth | None = None
+    monthly_trace: list[MonthlyTracePoint] = Field(default_factory=list)
+
+
+class SelectedScenarioInput(PlannerModel):
+    scenario_id: Identifier
+    start_month: EventMonth
+    magnitude_band: MagnitudeBand = "MEDIUM"
+    title_vi: str | None = None
+
+
+class EvolutionRecalculateRequest(EvolutionPreviewRequest):
+    selected_scenarios: list[SelectedScenarioInput] = Field(min_length=1, max_length=6)
+
+
+class PhasedSchedulePhase(PlannerModel):
+    phase_label_vi: str
+    start_month: PositiveMonths
+    end_month: PositiveMonths
+    ef_monthly_vnd: Vnd
+    goal_monthly_vnd: Vnd
+    total_monthly_vnd: Vnd
+    note_vi: str
+
+
+class MonthlySchedulePoint(PlannerModel):
+    month_index: PositiveMonths
+    ef_contribution_vnd: Vnd
+    goal_contribution_vnd: Vnd
+    total_contribution_vnd: Vnd
+    ef_balance_base_vnd: Vnd
+    goal_balance_base_vnd: Vnd
+
+
+class ScenarioComparisonItem(PlannerModel):
+    scenario_id: Identifier
+    title_vi: str
+    event_summary_vi: str
+    baseline_min_ef_vnd: StrictInt
+    safe_min_ef_vnd: StrictInt
+    baseline_passed: StrictBool
+    safe_passed: StrictBool
+    baseline_trace: list[MonthlyTracePoint] = Field(default_factory=list)
+    safe_trace: list[MonthlyTracePoint] = Field(default_factory=list)
+
+
+class EvolutionRecalculateResult(PlannerModel):
+    """Step 2 response for POST /sessions/{session_id}/plan/evolve-recalculate."""
+
+    status: Literal["adjusted", "already_safe", "partial_coverage"]
+    preview_only: Literal[True] = True
+    snapshot_version: Identifier
+    summary_vi: str
+    ef_needed_vnd: Vnd
+    ef_target_after_build_vnd: Vnd
+    ef_build_months: Vnd
+    horizon_delta_months: Vnd
+    adjusted_goals: list[SolverGoal]
+    phase_summaries: list[PhasedSchedulePhase]
+    monthly_schedule: list[MonthlySchedulePoint]
+    scenario_comparisons: list[ScenarioComparisonItem]
+    partial_coverage_note_vi: str | None = None
+
+
 class EvolutionResult(PlannerModel):
     """Top-level response for POST /sessions/{session_id}/plan/evolve-preview (preview-only)."""
 
@@ -382,7 +500,11 @@ class EvolutionResult(PlannerModel):
     ai_enabled: StrictBool = False
     reason_code: str
     summary_vi: str
+    ef_soft_target_vnd: Vnd = 0
+    what_changed_vi: list[str] = Field(default_factory=list)
+    benefit_vi: str | None = None
     disclaimers_vi: list[str]
+    stress_scenarios: list[StressScenarioResult] = Field(default_factory=list)
     baseline_schedule: CandidateSchedule | None = None
     recommended_schedule: CandidateSchedule | None = None
     recommended_phased_summary: PhasedScheduleSummary | None = None
