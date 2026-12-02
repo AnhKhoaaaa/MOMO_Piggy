@@ -31,6 +31,7 @@ Nhãn cũ được đọc tương thích tại runtime, không xóa danh sách l
 - Frontend lint và build đạt trên UI mới nhất của nhóm. [Lint](merged-frontend-lint.txt), [build](merged-frontend-build.txt).
 - HTTP/SQL/Core thật kiểm tra retry thu/chi, hai nguồn dòng tiền, kỳ sau, nội dung xung đột, đồng thời, rollback sau debit, retry sau đề xuất mới, ID không hợp lệ, nâng/hạ migration, ưu tiên nhãn mới và đọc snapshot cũ không ghi tiền. Có thêm ca chi sau khi đã góp để không cộng đôi `post_contribution_spending`. [Test](../../backend/tests/test_legacy_and_transaction_retries.py).
 - Seed Tuấn Kiệt mới thay mức dư, nên ca nhãn chi một lần kiểm tra chính xác giảm ngân sách 3 triệu và giữ khoản dư dài hạn so với baseline của cùng nguồn, thay vì hardcode ngân sách 7 triệu của seed cũ.
+- CI PostgreSQL lần đầu đạt 827/828: test chọn nhanh đang lấy phần tử đầu và mặc định đó là Bản 1. JSONB có thể đổi thứ tự key nên giả định đó sai. Test được sửa chọn đúng nhãn do backend phát hành và chạy cho cả Bản 1/Bản 2; không thay code ứng dụng hay giảm yêu cầu chọn đúng task. Bộ CI sau sửa gồm 829 test; xem trạng thái CI hiện tại trong PR. Kết quả model thật bên dưới vẫn khớp nguồn ứng dụng vì chỉ test thay đổi.
 
 ## Chạy lại AI sau khi ghép: còn ba lượt không đạt
 

@@ -161,7 +161,8 @@ def test_multiple_tasks_survive_more_than_message_window(api_client,db_engine,mu
     assert by_number(bank(db_engine),2).goals[0].target_amount_vnd==25_000_000
 
 
-def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_client,db_engine,multi_agent):
+@pytest.mark.parametrize("number",[1,2])
+def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_client,db_engine,multi_agent,number):
     c=multi_agent;base=setup(api_client);create_pair(api_client,base,c)
     before=bank(db_engine)
     c.update(route="resume",number=1,ambiguous=True)
@@ -171,10 +172,13 @@ def test_ambiguous_selection_does_not_apply_money_and_quick_option_resolves(api_
     assert after.active_task_id==before.active_task_id
     assert [t.goals for t in after.tasks.values()]==[t.goals for t in before.tasks.values()]
     # Backend-issued exact choices do not depend on another model guess.
-    selected=send(api_client,base,response["quick_options"][0],clarification_id=response["clarification_id"])
+    # JSONB can reorder the registry's keys. The chosen issued label, rather
+    # than its position in the list, identifies the task being confirmed.
+    option=next(value for value in response["quick_options"]if value.startswith(f"Tiếp tục Bản {number} —"))
+    selected=send(api_client,base,option,clarification_id=response["clarification_id"])
     assert selected.status_code==200,selected.text
     assert selected.json()["status"]=="PREVIEW"
-    assert bank(db_engine).active_task_id==by_number(after,1).task_id
+    assert bank(db_engine).active_task_id==by_number(after,number).task_id
 
 
 def test_cancel_one_task_keeps_other_task_and_blocks_old_approval(api_client,db_engine,multi_agent):
