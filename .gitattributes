@@ -3,3 +3,5 @@
 frontend/AGENTS.md export-ignore
 # Team submission coordination is separate from product documentation.
 docs/SUBMISSION_HANDOFF.md export-ignore
+docs/internal/ export-ignore
+scripts/build_submission.py export-ignore

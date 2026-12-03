@@ -75,7 +75,7 @@ trước và mở terminal tại thư mục chứa `docker-compose.yml`.
 cp .env.example .env
 ```
 
-Mở `.env`, điền key của người chạy vào `OPENAI_API_KEY`; giữ `LLM_PROVIDER=openai`
+Mở `.env`, điền OpenAI API key vào `OPENAI_API_KEY`; giữ `LLM_PROVIDER=openai`
 và `OPENAI_MODEL_NAME=gpt-5.4-mini`. Sau đó chạy:
 
 ```bash
@@ -129,7 +129,6 @@ Cấu hình production dùng HTTPS và API cùng tên miền `/api/v1`; chỉ pr
 | `data/` | Hồ sơ mẫu, taxonomy, policy và dữ liệu tham chiếu |
 | `infra/` | Cấu hình HTTPS và hướng dẫn vận hành |
 | `docs/legal/` | Danh mục dependency, phiên bản và nội dung giấy phép thu thập |
-| `scripts/build_submission.py` | Đóng gói source ZIP từ commit đã lưu, kèm manifest SHA-256 |
 
 ## Kiểm thử
 
@@ -155,8 +154,9 @@ npm run test:commands
 npm run build
 ```
 
-[GitHub Actions](https://github.com/AnhKhoaaaa/MOMO_Piggy/actions) chạy bộ test backend
-trên SQLite/PostgreSQL 16 và kiểm tra frontend khi mở PR vào `develop`.
+Bộ kiểm thử tự động bao gồm phân tích dòng tiền, lập kế hoạch, xử lý chi đột xuất,
+ghi sổ và chống trùng giao dịch. Test thông thường dùng model giả lập để có thể chạy
+lặp lại; thử hội thoại trên link sản phẩm sử dụng model thật.
 
 ## Tài sản có sẵn, thư viện và công cụ AI
 
@@ -173,16 +173,3 @@ trên SQLite/PostgreSQL 16 và kiểm tra frontend khi mở PR vào `develop`.
 **Danh mục đầy đủ, nguồn và giấy phép:** [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Mã nguồn của nhóm được cấp phép theo [MIT](LICENSE); các thư viện/tài nguyên bên thứ ba
 áp dụng giấy phép tương ứng được liệt kê trong khai báo.
-
-## Tạo gói mã nguồn
-
-Từ Git checkout sạch, sau khi commit các thay đổi:
-
-```bash
-python3 scripts/build_submission.py --output /tmp/piggy-source.zip
-```
-
-ZIP chứa mã nguồn, test, cấu hình mẫu, hướng dẫn và khai báo giấy phép. Gói không kèm
-API key, file môi trường thật, database, dependency đã cài hay log chạy thử. Người nhận
-cần điền API key riêng khi dựng lại sản phẩm. Mã commit và SHA-256 của từng file nằm
-trong `SUBMISSION_MANIFEST.json` bên trong ZIP.
