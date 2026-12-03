@@ -190,7 +190,9 @@ def test_no_write_at_nlp_and_concurrent_financial_change_is_rejected(api_client,
     def wrap(self,*a,**kw):
         original(self,*a,**kw);analyze=self.nlp.analyze
         async def changed(*args,**kwargs):
-            assert self.cashflow.db.connection().connection.driver_connection.in_transaction is False
+            # SQLite defers read transactions; PostgreSQL begins one on SELECT.
+            # Verify no writes before NLP; a read transaction is allowed.
+            assert writes == []
             with Session(db_engine) as other:
                 wallet=other.scalar(select(Account).where(Account.demo_session_id=='multi',Account.account_type=='EWALLET'))
                 wallet.available_balance_vnd+=100_000;other.commit()
@@ -198,7 +200,15 @@ def test_no_write_at_nlp_and_concurrent_financial_change_is_rejected(api_client,
         self.nlp.analyze=changed
     monkeypatch.setattr(AgentOrchestrator,'__init__',wrap)
     before=counts(db_engine)
-    r=send(api_client,base,'Mình còn muốn mua laptop60 triệu trong6 tháng')
+    writes=[]
+    def watch(conn,cursor,sql,*args):
+        if sql.lstrip().upper().startswith(('UPDATE ', 'INSERT ', 'DELETE ')):
+            writes.append(sql)
+    event.listen(db_engine,'before_cursor_execute',watch)
+    try:
+        r=send(api_client,base,'Mình còn muốn mua laptop60 triệu trong6 tháng')
+    finally:
+        event.remove(db_engine,'before_cursor_execute',watch)
     assert r.status_code==409,r.text
     assert counts(db_engine)==before
     assert api_client.get(base+'/state').json()['wallet_balance_vnd']==30*M+100_000

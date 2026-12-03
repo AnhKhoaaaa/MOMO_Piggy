@@ -1,12 +1,10 @@
-# Knowledge Base cho RAG (Should Have S2)
+# Kho tri thức tham chiếu
 
-Team Product tạo 1 file `.md` cho mỗi sản phẩm thật (VD: `vesaf.md`, `tcbf.md`, `vibf.md`, `tui_than_tai.md`) theo đúng 8 trường sau:
+Bản MVP dùng JSON tại thư mục này và `policy_config.yaml`, cùng kiến thức khái niệm
+trong `backend/app/services/planning_knowledge.py`. Đây là dữ liệu tham chiếu có cấu trúc,
+không phải vector database hay hệ RAG hoàn chỉnh.
 
-1. **Tên quỹ & Công ty quản lý:**
-2. **Ngày chốt số liệu Factsheet:**
-3. **Hiệu quả lịch sử (1Y / 3Y / 5Y CAGR):**
-4. **Mức sụt giảm nặng nhất 12 tháng (năm 2022 hoặc giai đoạn sâu nhất):**
-5. **Biểu phí giao dịch (Mua / Bán theo kỳ hạn / Quản lý):**
-6. **Số tiền đầu tư tối thiểu mỗi lần (VND):**
-7. **Thời gian thanh khoản khi rút tiền (T+x):**
-8. **Link nguồn chính thức:**
+Các JSON lưu URL nguồn, ngày đối chiếu và giới hạn của thông tin về TCBF, VIBF, VESAF,
+Túi Thần Tài. Không bao gồm PDF factsheet gốc. Không mặc nhiên xem các mức phí/lợi suất
+là báo giá hiện hành; lợi suất và mức giảm dùng cho demo lấy từ policy mô phỏng.
+Nguồn tham chiếu giữ quyền của đơn vị phát hành; xem `THIRD_PARTY_NOTICES.md` ở gốc repo.

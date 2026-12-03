@@ -1,3 +1,15 @@
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME:-piggy}-backend:local
+  build:
+    context: ./backend
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://piggy:piggy_dev_password@db:5432/piggy_db
+    POLICY_CONFIG_PATH: /app/data/policy_config.yaml
+  volumes:
+    - ./data:/app/data:ro
+
 services:
   db:
     image: postgres:16-alpine
@@ -9,21 +21,40 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   backend:
-    build:
-      context: ./backend
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://piggy:piggy_dev_password@db:5432/piggy_db
-      POLICY_CONFIG_PATH: /app/data/policy_config.yaml
-    volumes:
-      - ./data:/app/data:ro
+    <<: *backend
     ports:
       - "8000:8000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; from sqlalchemy import text; from app.database.session import get_engine; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3); conn=get_engine().connect(); conn.execute(text('SELECT 1')); conn.close()"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   frontend:
     build:
@@ -34,7 +65,8 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:
