@@ -20,7 +20,8 @@ if git('status', '--porcelain', '--untracked-files=no').strip():
 commit = git('rev-parse', 'HEAD').decode().strip()
 archive = git('archive', '--format=zip', 'HEAD')
 with zipfile.ZipFile(io.BytesIO(archive)) as source:
-    files = [i for i in source.infolist() if not i.is_dir()]
+    files = [i for i in source.infolist() if not i.is_dir() and not i.filename.endswith('.log')]
+    omitted = [i.filename for i in source.infolist() if i.filename.endswith('.log')]
     for item in files:
         path = PurePosixPath(item.filename)
         forbidden = {'.git', '.venv', 'node_modules', '.next', '__pycache__', '.pytest_cache'}
@@ -32,7 +33,7 @@ with zipfile.ZipFile(io.BytesIO(archive)) as source:
     missing = required - {i.filename for i in files}
     if missing:
         raise SystemExit(f'Missing handoff files: {sorted(missing)}')
-    manifest = {'commit': commit, 'files': {i.filename: hashlib.sha256(source.read(i)).hexdigest() for i in files}}
+    manifest = {'commit': commit, 'omitted_logs': omitted, 'files': {i.filename: hashlib.sha256(source.read(i)).hexdigest() for i in files}}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(args.output, 'w', zipfile.ZIP_DEFLATED) as target:
         for item in files:
