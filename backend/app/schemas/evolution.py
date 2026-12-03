@@ -137,6 +137,7 @@ class PlanningSnapshot(PlannerModel):
     expense_fixed_vnd: Vnd
     expense_var_avg_vnd: Vnd
     safe_surplus_vnd: Vnd
+    period_budget_vnd: Vnd | None = None
     volatility_flag: StrictBool = False
     leaks: list[CashflowLeak] = Field(default_factory=list)
     goals: list[SolverGoal] = Field(min_length=1, max_length=20)

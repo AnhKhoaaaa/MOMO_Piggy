@@ -70,6 +70,7 @@ interface PersistedWorkspacePreview {
   structuredPreviews?: Partial<Record<PlanEdit["origin"], PlanPreview>>;
   combinedPreview?: { request: CombinePlanInput; result: CombinedPlan };
   appliedPhasedPlan?: EvolutionRecalculateResult;
+  appliedPhasedSource?: keyof typeof previewLabels;
   previewSource?: keyof typeof previewLabels;
   tabOverride?: WorkspaceTab;
   cashflowSignature?: string;
@@ -248,6 +249,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const [appliedPhasedPlan, setAppliedPhasedPlan] = useState<EvolutionRecalculateResult | undefined>(
     () => initialSavedPreview?.appliedPhasedPlan,
   );
+  const [appliedPhasedSource, setAppliedPhasedSource] = useState<keyof typeof previewLabels | undefined>(
+    () => initialSavedPreview?.appliedPhasedSource,
+  );
   const [combineSelection, setCombineSelection] = useState<{ includeActive: boolean; ids: string[] }>();
   const [editor, setEditor] = useState<PlanEdit>();
   const [selectedMonth, setSelectedMonth] = useState<number>();
@@ -334,7 +338,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const recalculateAction = usePlannerAction(api.evolveRecalculate);
 
   const currentCashflowSignature = cash.data
-    ? `${cash.data.safeSurplusVnd}:${cash.data.emergencyFund.currentVnd}:${cash.data.emergencyFund.targetVnd}`
+    ? `${cash.data.safeSurplusVnd}:${cash.data.periodBudgetVnd ?? cash.data.safeSurplusVnd}:${cash.data.emergencyFund.currentVnd}:${cash.data.emergencyFund.targetVnd}`
     : undefined;
 
   useEffect(() => {
@@ -358,6 +362,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         structuredPreviews,
         combinedPreview,
         appliedPhasedPlan,
+        appliedPhasedSource,
         previewSource,
         tabOverride,
         cashflowSignature: savedCashflowSignature ?? currentCashflowSignature,
@@ -366,7 +371,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     } catch {
       // Ignore quota/storage access errors.
     }
-  }, [sessionId, chatResult, structuredPreviews, combinedPreview, appliedPhasedPlan, previewSource, tabOverride, savedCashflowSignature, currentCashflowSignature]);
+  }, [sessionId, chatResult, structuredPreviews, combinedPreview, appliedPhasedPlan, appliedPhasedSource, previewSource, tabOverride, savedCashflowSignature, currentCashflowSignature]);
 
   function selectTab(next: WorkspaceTab) {
     setTabOverride(next);
@@ -405,6 +410,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     if (response.status === "PREVIEW") {
       setPreviewSource("chat");
       setAppliedPhasedPlan(undefined);
+      setAppliedPhasedSource(undefined);
       setSavedCashflowSignature(currentCashflowSignature);
       setPlanUpdatedFlag(tab === "chat");
     }
@@ -473,11 +479,17 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     setStructuredPreviews((current) => ({ ...current, [edit.origin]: edit }));
     setPreviewSource(edit.origin);
     setAppliedPhasedPlan(keepPhased);
+    setAppliedPhasedSource(keepPhased ? edit.origin : undefined);
     setSavedCashflowSignature(currentCashflowSignature);
     selectTab("preview");
   }
 
   async function handleApplySafePlan(recalc: EvolutionRecalculateResult) {
+    if (sharedPreview) {
+      setAppliedPhasedPlan(recalc);
+      setAppliedPhasedSource("combined");
+      return;
+    }
     const baseEdit = edit ?? savedPlanEdit();
     if (recalc.horizonDeltaMonths > 0 && baseEdit) {
       const nextInput: SolveInput = {
@@ -510,6 +522,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       return;
     }
     setAppliedPhasedPlan(recalc);
+    setAppliedPhasedSource(visibleSource);
   }
 
   function displayedEdit(): PlanEdit | undefined {
@@ -557,6 +570,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       setCombinedPreview({ request, result });
       setCombineSelection(undefined);
       setPreviewSource("combined");
+      setAppliedPhasedPlan(undefined);
+      setAppliedPhasedSource(undefined);
       setSavedCashflowSignature(currentCashflowSignature);
       selectTab("preview");
     }
@@ -654,6 +669,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     }
     if (saved?.status === "READY") {
       setCombinedPreview(undefined);
+      setAppliedPhasedPlan(undefined);
+      setAppliedPhasedSource(undefined);
       if (localPreview) {
         setStructuredPreviews((current) => ({ ...current, [localPreview.origin]: undefined }));
       }
@@ -671,9 +688,13 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
+  const periodBudgetConstrained =
+    cash.data?.periodBudgetVnd != null &&
+    displayPlan != null &&
+    cash.data.periodBudgetVnd < displayPlan.plannedMonthlyVnd;
   const unusedSurplus =
-    displayPlan && displayPlan.feasibility.status === "FEASIBLE"
-      ? Math.max(0, displayPlan.safeSurplusVnd - displayPlan.plannedMonthlyVnd)
+    displayPlan && displayPlan.feasibility.status === "FEASIBLE" && !periodBudgetConstrained
+      ? Math.max(0, displayPlan.budgetVnd - displayPlan.plannedMonthlyVnd)
       : 0;
   const acceleratableGoal = [...displayGoals]
     .filter((g) => g.goalType !== "EMERGENCY" && g.horizonMonths > 1)
@@ -1049,6 +1070,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
               {isPreviewMode && previewSources.length > 1 && (
                 <PillTabs label="Chọn bản xem thử" value={visibleSource} onChange={(source) => {
                   setPreviewSource(source);
+                  setAppliedPhasedPlan(undefined);
+                  setAppliedPhasedSource(undefined);
                   setEfAmountVnd(undefined);
                 }}
                   tabs={previewSources.map((source) => ({ value: source, label: previewLabels[source] }))} />
@@ -1059,7 +1082,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
               {isPreviewMode && displayPlan && savedCashflowSignature && currentCashflowSignature && savedCashflowSignature !== currentCashflowSignature && (
                 <Notice tone="info">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>Dòng tiền vừa thay đổi sau khi bạn chỉnh ở bước Thu chi.</span>
+                    <span>Dữ liệu thu chi hoặc quỹ dự phòng vừa thay đổi.</span>
                     {edit && (
                       <Button
                         type="button"
@@ -1195,7 +1218,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         >
                           Đặt thêm mục tiêu
                         </Button>
-                        {acceleratableGoal &&
+                        {!sharedPreview &&
+                          edit &&
+                          acceleratableGoal &&
                           suggestedFasterMonths !== null &&
                           suggestedFasterMonths < acceleratableGoal.horizonMonths && (
                             <Button
@@ -1204,8 +1229,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                               fullWidth={false}
                               disabled={busy}
                               onClick={async () => {
-                                const baseEdit = edit ?? savedPlanEdit();
-                                if (!baseEdit) return;
+                                const baseEdit = edit;
                                 const nextGoals = baseEdit.input.goals.map((g) =>
                                   g.goalId === acceleratableGoal.goalId
                                     ? { ...g, horizonMonths: suggestedFasterMonths }
@@ -1233,13 +1257,18 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     </Card>
                   )}
 
-                  {isPreviewMode && appliedPhasedPlan && (
+                  {isPreviewMode &&
+                    appliedPhasedPlan &&
+                    (!appliedPhasedSource || !visibleSource || appliedPhasedSource === visibleSource) && (
                     <Card className="space-y-3 border border-success-200 bg-success-50/50">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-0.5">
+                        <div className="min-w-0 space-y-1">
                           <Tag tone="success">Lộ trình ưu tiên quỹ dự phòng đang áp dụng</Tag>
-                          <p className="text-xs leading-relaxed text-ink pt-1">
+                          <p className="text-xs leading-relaxed text-ink pt-0.5">
                             {appliedPhasedPlan.summaryVi}
+                          </p>
+                          <p className="text-[11px] leading-relaxed text-muted">
+                            Lộ trình góp theo giai đoạn đang hiển thị để bạn đối chiếu trên bản xem thử. Khi bấm Lưu kế hoạch, hệ thống sẽ lưu kỳ hạn mục tiêu mới (nếu có điều chỉnh) cùng mức góp nền hằng tháng.
                           </p>
                         </div>
                         <Button
@@ -1247,7 +1276,10 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           size="sm"
                           variant="secondary"
                           fullWidth={false}
-                          onClick={() => setAppliedPhasedPlan(undefined)}
+                          onClick={() => {
+                            setAppliedPhasedPlan(undefined);
+                            setAppliedPhasedSource(undefined);
+                          }}
                         >
                           Bỏ lộ trình phân kỳ
                         </Button>
@@ -1263,7 +1295,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       key={`${active?.planId ?? "preview"}-${displayPlan.plannedMonthlyVnd}-${riskLevel}-${displayGoals.map((g) => `${g.goalId}:${g.targetAmountVnd}:${g.horizonMonths}:${g.existingSavingsVnd}`).join("|")}`}
                       planId={!localPreview && !chatSim && active ? active.planId : null}
                       goals={displayGoals}
-                      riskLevel={riskLevel}
+                      riskLevel={sharedPreview ? displayPlan.effectiveRiskLevel : (edit?.input.riskLevel ?? riskLevel)}
                       displayPlan={displayPlan}
                       onRunEvolve={evolveAction.submit}
                       onRunRecalculate={recalculateAction.submit}
