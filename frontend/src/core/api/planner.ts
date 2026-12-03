@@ -502,6 +502,109 @@ export type PlanningResult =
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[]; expenseCase?: Record<string, unknown> | null }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
+export interface EvolutionPreviewInput {
+  planId?: string | null;
+  expectedSnapshotVersion?: string | null;
+  goals?: Goal[];
+  riskLevel?: number;
+  skipEmergencyFund?: boolean;
+  monthlyBudgetOverrideVnd?: number | null;
+  horizonMonths?: number;
+  lockedGoalIds?: string[];
+  efSoftTargetOverrideVnd?: number;
+}
+
+export interface EvolutionGateViolation {
+  gateCode: string;
+  firstMonth: number;
+  shortfallVnd: number;
+  actualVnd: number;
+  thresholdVnd: number;
+  messageVi: string;
+}
+
+export interface EvolutionScenarioEvaluation {
+  scenarioId: string;
+  category: "BASE" | "ADVERSE" | "OPPORTUNITY";
+  source: "BASE" | "MANDATORY_RULE" | "AI" | "RULE_FALLBACK";
+  titleVi: string;
+  allHardGatesPassed: boolean;
+  gateViolations: EvolutionGateViolation[];
+  firstAffectedMonth: number | null;
+  worstEfShortfallVnd: number;
+  totalEfShortfallVnd: number;
+  minEfBalanceVnd: number;
+  totalGoalShortfallVnd: number;
+}
+
+export interface EvolutionPlanEvaluation {
+  scheduleId: string;
+  labelVi: string;
+  isBaseline: boolean;
+  passedAllHardGates: boolean;
+  preservesBaseGoals: boolean;
+  isEligible: boolean;
+  worstAdverseEfShortfallVnd: number;
+  totalAdverseEfShortfallVnd: number;
+  totalAdverseGoalShortfallVnd: number;
+  scheduleChangeL1Vnd: number;
+  firstAffectedMonth: number | null;
+  worstAdverseScenarioId: string | null;
+  baseEvaluation: EvolutionScenarioEvaluation;
+  adverseEvaluations: EvolutionScenarioEvaluation[];
+}
+
+export interface EvolutionOpportunityResult {
+  scenarioId: string;
+  titleVi: string;
+  source: "BASE" | "MANDATORY_RULE" | "AI" | "RULE_FALLBACK";
+  evidenceStatus: "CONFIRMED" | "HYPOTHESIS" | "ASSUMED";
+  evidenceIds: string[];
+  conditionVi: string;
+  confirmationPromptVi: string | null;
+  extraSafeContributionVnd: number;
+  monthsSaved: number;
+  evaluation: EvolutionScenarioEvaluation;
+}
+
+export interface EvolutionPhasedSummary {
+  phaseOneMonths: number;
+  phaseOneMonthlyVnd: number;
+  phaseTwoMonthlyVnd: number;
+  descriptionVi: string;
+}
+
+export interface EvolutionResult {
+  status: "recommended" | "unchanged" | "review_required" | "unavailable";
+  previewOnly: true;
+  snapshotVersion: string;
+  configVersion: string;
+  policyVersion: string;
+  horizonMonths: number;
+  stopCode: string;
+  roundsCompleted: number;
+  llmCallsUsed: number;
+  candidatesEvaluated: number;
+  simulationsRun: number;
+  fallbackUsed: boolean;
+  aiEnabled: boolean;
+  reasonCode: string;
+  summaryVi: string;
+  disclaimersVi: string[];
+  recommendedPhasedSummary: EvolutionPhasedSummary | null;
+  baselineEvaluation: EvolutionPlanEvaluation | null;
+  recommendedEvaluation: EvolutionPlanEvaluation | null;
+  comparisonDeltas: {
+    worstEfShortfallReductionVnd: number;
+    totalEfShortfallReductionVnd: number;
+    adverseGoalShortfallReductionVnd: number;
+    firstMonthContributionDeltaVnd: number;
+    monthlyResolutionNoteVi: string;
+  } | null;
+  opportunities: EvolutionOpportunityResult[];
+  trace: PlannerTrace;
+}
+
 export interface ChatState {
   preview?: Extract<PlanningResult, { status: "PREVIEW" }> | null;
   messages: { role: "USER" | "ASSISTANT"; content: string }[];
@@ -642,6 +745,11 @@ export function plannerApi(sessionId: string) {
     optimize: (goal: Goal, options: PlanOptions) =>
       request<Optimization>("POST", base + "/plan/optimize", {
         body: { goal, ...options, includeGlidePath: true },
+      }),
+    evolvePreview: (input: EvolutionPreviewInput) =>
+      request<EvolutionResult>("POST", base + "/plan/evolve-preview", {
+        body: input,
+        timeoutMs: 25_000,
       }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
       simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",

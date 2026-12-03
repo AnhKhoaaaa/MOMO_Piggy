@@ -343,11 +343,17 @@ class CashflowService:
         meta.needs_review = False
 
     def analyze(
-        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "", persist: bool = True,
+        self,
+        session_id: str,
+        shock_amount_vnd: int = 0,
+        *,
+        shock_text: str = "",
+        persist: bool = True,
+        read_only: bool = False,
     ) -> CashflowAnalyzeResponse:
         from app.services.turn_transaction import active_transaction
         tx = active_transaction(self.db, session_id)
-        persist = persist and not (tx is not None and not tx.writing)
+        persist = persist and not read_only and not (tx is not None and not tx.writing)
         require_vnd(shock_amount_vnd)
         consent = self.db.scalar(
             select(ConsentRecord).where(
@@ -444,8 +450,14 @@ class CashflowService:
             raise CashflowNotConfiguredError("Read consent has been revoked")
         rows = self._statement_rows(session_id, config)
         model_names = dict(config.get("cashflow_model_names", {}))
-        categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")), persist=persist)
-        if self.categorizer is not None:
+        categories = self._classify(
+            session_id,
+            rows,
+            model_names,
+            allow_ai=bool(config.get("cashflow_ai_consent")) and not read_only,
+            persist=persist,
+        )
+        if persist and self.categorizer is not None:
             model_names = {row.tx_id: model_names[row.tx_id] for row in rows if row.tx_id in model_names}
             if persist and model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names

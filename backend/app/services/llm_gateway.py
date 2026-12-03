@@ -66,6 +66,14 @@ class LLMSettings(BaseSettings):
     llm_request_timeout_seconds: float = Field(default=30, gt=0)
     llm_turn_timeout_seconds: float = Field(default=90, gt=0)
     llm_max_output_tokens: int = Field(default=1200, gt=0)
+    plan_evolution_enabled: bool = True
+    plan_evolution_ai_enabled: bool = True
+    plan_evolution_deadline_seconds: float = Field(default=20.0, gt=0)
+    plan_evolution_llm_call_timeout_seconds: float = Field(default=6.0, gt=0)
+    plan_evolution_max_rounds: int = Field(default=3, ge=1, le=10)
+    plan_evolution_max_candidates: int = Field(default=6, ge=1, le=20)
+    plan_evolution_max_llm_calls: int = Field(default=4, ge=0, le=10)
+    plan_evolution_max_simulations: int = Field(default=63, ge=1, le=200)
 
     @property
     def gemini_fallback_configured(self) -> bool:
@@ -327,6 +335,8 @@ class LLMGateway:
         prompt: str,
         response_model: type[T],
         allow_fallback: bool = True,
+        timeout_seconds: float | None = None,
+        max_retries: int | None = None,
     ) -> T:
         from app.services.turn_transaction import CURRENT_TRANSACTION
         tx = CURRENT_TRANSACTION.get()
@@ -334,7 +344,12 @@ class LLMGateway:
             tx.release_read()
         schema = response_model.model_json_schema()
         started = monotonic()
-        deadline = started + self.settings.llm_request_timeout_seconds
+        budget_seconds = (
+            self.settings.llm_request_timeout_seconds
+            if timeout_seconds is None
+            else min(self.settings.llm_request_timeout_seconds, timeout_seconds)
+        )
+        deadline = started + max(0.0, budget_seconds)
         providers: list[tuple[Provider, GenerateText]]
         use_gemini_fallback = (
             allow_fallback
@@ -352,7 +367,7 @@ class LLMGateway:
         if use_gemini_fallback:
             providers.append(("gemini", self._gemini))
 
-        retries_left = 1
+        retries_left = 1 if max_retries is None else max(0, max_retries)
         failures: list[str] = []
         for provider, generate in providers:
             provider_deadline = deadline
