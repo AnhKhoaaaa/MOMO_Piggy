@@ -1321,3 +1321,211 @@ def test_adaptive_t18_named_reserve_remains_earmarked_after_contribution(api_cli
     snapshot = build_planning_snapshot(db, user, EvolutionPreviewRequest(plan_id=plan_id))
     assert snapshot.initial_ef_vnd == 8 * _ADAPT_M
     assert snapshot.baseline_goal_contributions["named_reserve"] > 0
+
+
+def test_final_f1_legacy_saved_base_matches_execution_and_recalculation(api_client, db, monkeypatch):
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "final-evo-legacy-base"
+    _configure_manual_session(api_client, session, income=20 * _ADAPT_M, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=8 * _ADAPT_M, db=db)
+    prefix = f"/api/v1/planner/sessions/{session}/plan"
+    goals = [{"goal_id": "purchase", "title": "Mua sắm", "target_amount_vnd": 48 * _ADAPT_M,
+              "horizon_months": 6, "goal_type": "PURCHASE"}]
+    payload = {"goals": goals, "risk_level": 1}
+    saved = api_client.post(f"{prefix}/solve", json=payload | {"skip_emergency_fund": False})
+    assert saved.status_code == 200, saved.text
+    plan = saved.json()
+    plan_id = plan["plan_id"]
+    commitment = {a["goal_id"]: a["planned_monthly_vnd"] for a in plan["goal_allocations"]}
+    assert commitment == {"purchase": 8 * _ADAPT_M, "__emergency_fund__": 2 * _ADAPT_M}
+
+    draft = api_client.post(f"{prefix}/{plan_id}/execution-draft")
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["total_vnd"] == plan["planned_monthly_vnd"] == 10 * _ADAPT_M
+    assert {item["product_id"]: item["amount_vnd"] for item in draft.json()["transfers"]} == {
+        item["product_id"]: item["monthly_vnd"] for item in plan["allocations_by_product"]
+    }
+
+    # A saved ID is authoritative even when the UI sends its display fields.
+    request = {"plan_id": plan_id, **payload, "skip_emergency_fund": True,
+               "monthly_budget_override_vnd": 7 * _ADAPT_M}
+    preview = api_client.post(f"{prefix}/evolve-preview", json=request)
+    assert preview.status_code == 200, preview.text
+    before = preview.json()
+    implicit = api_client.post(f"{prefix}/evolve-preview", json={})
+    assert implicit.status_code == 200
+    assert implicit.json()["baseline_schedule"] == before["baseline_schedule"]
+    baseline = before["baseline_schedule"]
+    first = baseline["monthly_entries"][0]
+    assert first["goal_contributions"] == {"purchase": 8 * _ADAPT_M}
+    assert first["ef_reserve_vnd"] == 2 * _ADAPT_M
+    assert first["total_contribution_vnd"] == draft.json()["total_vnd"]
+
+    recalc = api_client.post(f"{prefix}/evolve-recalculate", json=request | {
+        "expected_snapshot_version": before["snapshot_version"],
+        "selected_scenarios": [{"scenario_id": "UNEXP_MEDICAL", "start_month": 3, "magnitude_band": "LOW"}],
+    })
+    assert recalc.status_code == 200, recalc.text
+    evaluated = recalc.json()
+    assert evaluated["baseline_schedule"] == baseline
+    assert evaluated["monthly_schedule"][0]["goal_contribution_vnd"] == 8 * _ADAPT_M
+    assert evaluated["monthly_schedule"][0]["ef_contribution_vnd"] == 2 * _ADAPT_M
+    assert evaluated["monthly_schedule"][0]["total_contribution_vnd"] == 10 * _ADAPT_M
+    assert evaluated["preview_only"] and not evaluated["base_applicable"]
+    assert db.get(FinancialPlan, plan_id).simulation_json["planned_monthly_vnd"] == 10 * _ADAPT_M
+
+    refreshed_preview = api_client.post(f"{prefix}/evolve-preview", json=payload)
+    assert refreshed_preview.status_code == 200, refreshed_preview.text
+    new_entries = refreshed_preview.json()["baseline_schedule"]["monthly_entries"]
+    assert all(row["ef_reserve_vnd"] == 0 for row in new_entries)
+
+    # A later cashflow profile may prevent transfers. It must not rewrite the saved P0.
+    changed_cashflow = api_client.post(f"/api/v1/planner/sessions/{session}/cashflow/analyze", json={
+        "consent_granted": True, "manual_cashflow": {
+            "income_stable_vnd": 17 * _ADAPT_M, "expense_fixed_vnd": 8_500_000, "expense_var_avg_vnd": 1_500_000,
+        },
+    })
+    assert changed_cashflow.status_code == 200, changed_cashflow.text
+    revised_preview = api_client.post(f"{prefix}/evolve-preview", json=request)
+    assert revised_preview.status_code == 200, revised_preview.text
+    assert revised_preview.json()["baseline_schedule"] == baseline
+    assert revised_preview.json()["snapshot_version"] != before["snapshot_version"]
+
+
+@pytest.mark.parametrize("period_cap", [None, 6 * _ADAPT_M], ids=["adverse-lock", "base-and-adverse-lock"])
+def test_final_f2_all_locked_breaches_are_evidence_only(period_cap, monkeypatch):
+    from app.services import evolution_evaluator as evaluator
+
+    snap, _, _ = _adaptive_fixture()
+    snap = snap.model_copy(update={"locked_goal_ids": ["g_demo"], "period_budget_vnd": period_cap})
+    case = _adaptive_case(snap, month=2, loss=5 * _ADAPT_M, label="LOCK")
+    candidates = []
+    make_candidate = evaluator._StressCandidate
+
+    def record(*args):
+        candidate = make_candidate(*args)
+        candidates.append(candidate)
+        return candidate
+
+    monkeypatch.setattr(evaluator, "_StressCandidate", record)
+    result = _decide(snap, [case])
+    assert len(candidates) >= 3
+    for candidate in candidates:
+        assert any(g.gate_code == "LOCKED_GOAL_BREACHED" for g in candidate.adverse[0].gate_violations)
+        assert not candidate.eligible
+    assert result.status == "partial_coverage"
+    assert result.baseline_infeasible == (period_cap is not None)
+    assert result.adaptive_policy is None
+    assert "không có phương án đủ điều kiện" in result.summary_vi.lower()
+    assert result.recommended_additional_ef_vnd == 0
+    comparison = result.scenario_comparisons[0]
+    assert comparison.outcome_status == "CRITICAL" and not comparison.safe_passed
+    assert comparison.baseline_trace == comparison.safe_trace
+
+
+@pytest.mark.parametrize(("mode", "locked_ids", "expected_goals", "expected_cash"), [
+    ("ADAPT", [], {"g_demo": 6 * _ADAPT_M}, 0),
+    ("ADAPT", ["low"], {"g_demo": 6 * _ADAPT_M}, 0),
+    ("KEEP", [], {}, 6 * _ADAPT_M),
+    ("RECOVER", ["g_demo"], {}, 6 * _ADAPT_M),
+])
+def test_final_f3_priority_preserves_unfunded_commitments(mode, locked_ids, expected_goals, expected_cash):
+    snap, schedule, policy = _adaptive_fixture()
+    high = snap.goals[0].model_copy(update={"priority": "HIGH"})
+    low = high.model_copy(update={"goal_id": "low", "title": "Ưu tiên thấp", "priority": "LOW",
+                                  "target_amount_vnd": 12 * _ADAPT_M})
+    snap = snap.model_copy(update={"goals": [low, high], "locked_goal_ids": locked_ids})
+    schedule = schedule.model_copy(update={"monthly_entries": [
+        row.model_copy(update={"goal_contributions": {"low": 2 * _ADAPT_M, "g_demo": 8 * _ADAPT_M},
+                               "total_contribution_vnd": 10 * _ADAPT_M})
+        for row in schedule.monthly_entries
+    ]})
+    result = evaluate_stress_schedule_on_scenario(
+        snap, schedule, _adaptive_case(snap, loss=4 * _ADAPT_M), policy, adaptive_policy=mode,
+    )
+    first = result.monthly_trace[0]
+    assert first.actual_goal_contributions == expected_goals
+    assert first.closing_available_cash_vnd == expected_cash
+    assert first.missed_contributions_vnd["g_demo"] == 8 * _ADAPT_M - expected_goals.get("g_demo", 0)
+    assert first.contribution_reasons["g_demo"]
+    assert first.ef_withdrawal_vnd == 0
+    assert first.external_expense_paid_vnd == 10 * _ADAPT_M
+    assert any(g.gate_code == "LOCKED_GOAL_BREACHED" for g in result.gate_violations) == bool(locked_ids)
+    _funding_conserves(snap, result)
+
+
+@pytest.mark.parametrize("count", [5, 6])
+def test_final_f4_recalculate_accepts_complete_five_and_six_scenario_matrices(api_client, db, monkeypatch, count):
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    monkeypatch.setenv("PLAN_EVOLUTION_MAX_SIMULATIONS", str(2 * (count + 1)))
+    session = f"final-evo-count-{count}"
+    _configure_manual_session(api_client, session, income=20 * _ADAPT_M, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=8 * _ADAPT_M, db=db)
+    prefix = f"/api/v1/planner/sessions/{session}/plan"
+    body = {"goals": [{"goal_id": "purchase", "title": "Mua sắm", "target_amount_vnd": 48 * _ADAPT_M,
+                      "horizon_months": 6, "goal_type": "PURCHASE"}]}
+    preview = api_client.post(f"{prefix}/evolve-preview", json=body)
+    assert preview.status_code == 200, preview.text
+    assert len(preview.json()["stress_scenarios"]) <= 4
+    selected = [{"scenario_id": scenario.scenario_id, "start_month": 2, "magnitude_band": "MEDIUM"}
+                for scenario in CATALOG_SCENARIOS[:count]]
+    response = api_client.post(f"{prefix}/evolve-recalculate", json=body | {
+        "selected_scenarios": selected, "expected_snapshot_version": preview.json()["snapshot_version"],
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["candidates_evaluated"] == 2
+    assert result["simulations_run"] == 2 * (count + 1) and result["search_limited"]
+    assert {item["scenario_id"] for item in result["scenario_comparisons"]} == {
+        item["scenario_id"] for item in selected
+    }
+    assert all(len(item["baseline_trace"]) == len(item["safe_trace"]) == 6
+               for item in result["scenario_comparisons"])
+
+
+def test_final_f4_budget_must_fit_a_complete_matrix():
+    snap, _, _ = _adaptive_fixture()
+    cases = [_adaptive_case(snap, expense=(i + 1) * _ADAPT_M, label=f"X{i}") for i in range(3)]
+    with pytest.raises(DomainValidationError):
+        _decide(snap, cases, max_simulations=3)
+
+
+@pytest.mark.parametrize("conflict", [
+    {"start_month": 3}, {"magnitude_band": "HIGH"}, {"title_vi": "Tên khác"},
+])
+def test_final_f5_conflicting_duplicate_validation_is_order_independent(conflict):
+    snap, _, _ = _adaptive_fixture()
+    engine = PlanEvolutionEngine(settings=LLMSettings(_env_file=None, plan_evolution_ai_enabled=False))
+    first = SelectedScenarioInput(scenario_id="UNEXP_MEDICAL", start_month=2, magnitude_band="LOW")
+    other = first.model_copy(update=conflict)
+    errors = []
+    for sequence in ([first, other], [other, first]):
+        with pytest.raises(DomainValidationError) as exc:
+            engine.recalculate_for_selected(snap, sequence)
+        errors.append(str(exc.value))
+    assert errors[0] == errors[1]
+    assert engine.recalculate_for_selected(snap, [first, first]) == engine.recalculate_for_selected(snap, [first])
+
+
+def test_final_f6_spendable_reserve_labels_cover_panel_and_chart():
+    from pathlib import Path
+
+    frontend = Path(__file__).resolve().parents[2] / "frontend" / "src"
+    panel = (frontend / "screens" / "planner" / "PlanEvolutionPanel.tsx").read_text(encoding="utf-8")
+    chart = (frontend / "components" / "charts" / "index.tsx").read_text(encoding="utf-8")
+    assert "Quỹ dự phòng khả dụng</th>" in panel
+    assert panel.count("Quỹ dự phòng khả dụng thấp nhất") == 2
+    assert "Diễn biến quỹ dự phòng khả dụng" in chart
+
+
+@pytest.mark.parametrize("error", [ValueError("Invalid response"), TimeoutError("Selector timeout")])
+async def test_final_t20_invalid_or_timed_out_selector_has_no_extra_calls(error):
+    snapshot, _, _ = _adaptive_fixture()
+    gateway = AsyncMock()
+    gateway.generate_structured.side_effect = error
+    settings = LLMSettings(_env_file=None, plan_evolution_ai_enabled=True)
+    engine = PlanEvolutionEngine(settings=settings, gateway=gateway)
+    result = await engine.evolve(snapshot)
+    assert gateway.generate_structured.await_count == result.llm_calls_used == 1
+    assert result.fallback_used
+    assert all(scenario.source == "RULE_FALLBACK" for scenario in result.stress_scenarios)

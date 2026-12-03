@@ -585,7 +585,6 @@ class PlanEvolutionEngine:
                 impact_summary = f"Tiến độ phục hồi sau {ev.recovery_months} tháng."
             else:
                 impact_summary = "Các khoản chi được thanh toán và tiến độ mục tiêu giữ được."
-            impact_summary += f" Quỹ thấp nhất {_fmt_vnd(ev.min_ef_balance_vnd)} đ."
             stress_results.append(
                 StressScenarioResult(
                     scenario_id=sc_spec.scenario_id,
@@ -728,21 +727,25 @@ class PlanEvolutionEngine:
     ) -> EvolutionRecalculateResult:
         """Step 2 compares deterministic policies for the user's selected scenarios."""
         compiled_pairs: list[tuple[ScenarioSpec, str]] = []
-        seen_ids: set[str] = set()
+        by_id: dict[str, tuple[int, str, str]] = {}
         for sel in selected_inputs:
-            if sel.scenario_id in seen_ids:
-                continue
-            seen_ids.add(sel.scenario_id)
             cat_item = CATALOG_BY_ID.get(sel.scenario_id)
             if cat_item is None:
                 raise DomainValidationError(f"Unknown stress scenario id: {sel.scenario_id}")
+            title = sel.title_vi or cat_item.title_vi
+            parameters = (sel.start_month, sel.magnitude_band, title)
+            if sel.scenario_id in by_id:
+                if by_id[sel.scenario_id] != parameters:
+                    raise DomainValidationError("Một tình huống được chọn nhiều lần với thông tin khác nhau.")
+                continue
+            by_id[sel.scenario_id] = parameters
             spec = compile_catalog_scenario(
                 snapshot,
                 cat_item,
                 start_month=sel.start_month,
                 magnitude_band=sel.magnitude_band,
                 source="RULE_FALLBACK",
-                title_vi=sel.title_vi or cat_item.title_vi,
+                title_vi=title,
             )
             compiled_pairs.append((spec, format_event_summary_vi(snapshot, spec)))
 

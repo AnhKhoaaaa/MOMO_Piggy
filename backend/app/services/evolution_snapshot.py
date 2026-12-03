@@ -17,7 +17,7 @@ from app.schemas.evolution import (
     PlanningSnapshot,
     StressProfileContext,
 )
-from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, ProductId, SolverGoal
+from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, ProductId, SimulationResult, SolverGoal
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
 from app.services.execution_service import ExecutionService
@@ -312,38 +312,36 @@ def build_planning_snapshot(
             )
         )
 
-    goals: list[SolverGoal] | None = request.goals
-    if goals is None and plan_row is not None:
-        goals = [SolverGoal.model_validate(item) for item in plan_row.goals_json]
+    use_saved_plan = plan_row is not None and (request.plan_id is not None or request.goals is None)
+    goals = (
+        [SolverGoal.model_validate(item) for item in plan_row.goals_json]
+        if use_saved_plan else request.goals
+    )
     if not goals:
         raise DomainValidationError("Cần ít nhất một mục tiêu tài chính để kiểm thử kế hoạch.")
 
-    plan_sim = (
-        plan_row.simulation_json if plan_row is not None else None
-    )
-    raw_risk = (
-        request.risk_level
-        if request.risk_level is not None
-        else (plan_row.risk_level_input if plan_row is not None else 3)
-    )
-    capped_risk = min(raw_risk, get_session_suitability_cap(db, session_id))
-    # The existing switch only suppresses the solver's synthetic EF allocation.
-    # Explicit EMERGENCY goals and the policy risk cap continue through the solver.
-    skip_ef = True
-    budget_override = (
-        request.monthly_budget_override_vnd
-        if request.monthly_budget_override_vnd is not None
-        else (plan_sim or {}).get("monthly_budget_override_vnd")
-    )
-
-    solver = PortfolioSolver(active_policy)
-    baseline_sim, baseline_contributions = solver.solve_with_details(
-        cashflow,
-        goals,
-        capped_risk,
-        skip_ef,
-        budget_override,
-    )
+    if use_saved_plan:
+        baseline_sim = SimulationResult.model_validate(plan_row.simulation_json)
+        baseline_contributions = {
+            allocation.goal_id: allocation.planned_monthly_vnd
+            for allocation in baseline_sim.goal_allocations
+        }
+        capped_risk = min(plan_row.risk_level_input, get_session_suitability_cap(db, session_id))
+        skip_ef = baseline_sim.skip_emergency_fund
+        budget_override = baseline_sim.monthly_budget_override_vnd
+    else:
+        raw_risk = request.risk_level if request.risk_level is not None else (
+            plan_row.risk_level_input if plan_row is not None else 3
+        )
+        capped_risk = min(raw_risk, get_session_suitability_cap(db, session_id))
+        # New workspace previews opt out of synthetic EF while keeping explicit goals.
+        skip_ef = True
+        budget_override = request.monthly_budget_override_vnd
+        if budget_override is None and plan_row is not None:
+            budget_override = plan_row.simulation_json.get("monthly_budget_override_vnd")
+        baseline_sim, baseline_contributions = PortfolioSolver(active_policy).solve_with_details(
+            cashflow, goals, capped_risk, skip_ef, budget_override,
+        )
 
     horizon_months = (
         request.horizon_months
@@ -436,6 +434,9 @@ def build_planning_snapshot(
         "opening_received_income_vnd": received,
         "cashflow_schedule": cashflow.schedule.model_dump(mode="json") if cashflow.schedule else None,
         "baseline_goal_contributions": baseline_contributions,
+        "baseline_goal_allocations": [
+            allocation.model_dump(mode="json") for allocation in baseline_sim.goal_allocations
+        ],
         "baseline_risk_cap_reason": baseline_sim.risk_cap_reason,
         "initial_ef_vnd": initial_ef_vnd,
         "ef_hard_floor_vnd": ef_hard_floor_vnd,

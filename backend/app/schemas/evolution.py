@@ -521,6 +521,7 @@ class EvolutionRecalculateResult(PlannerModel):
     adjusted_goals: list[SolverGoal]
     phase_summaries: list[PhasedSchedulePhase]
     monthly_schedule: list[MonthlySchedulePoint]
+    baseline_schedule: CandidateSchedule | None = None
     scenario_comparisons: list[ScenarioComparisonItem]
     partial_coverage_note_vi: str | None = None
     adaptive_policy: AdaptivePolicy | None = None

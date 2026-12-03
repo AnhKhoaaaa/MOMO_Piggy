@@ -53,7 +53,7 @@ function ScenarioTrace({ trace }: { trace: EvolutionMonthlyTracePoint[] }) {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[320px] text-left text-xs">
         <thead><tr>
-          <th scope="col">Tháng</th><th scope="col">Tiền còn dùng</th><th scope="col">Quỹ còn</th>
+          <th scope="col">Tháng</th><th scope="col">Tiền còn dùng</th><th scope="col">Quỹ dự phòng khả dụng</th>
           <th scope="col">Đã góp</th><th scope="col">Chưa trả</th>
         </tr></thead>
         <tbody>{trace.map((point) => <tr key={point.monthIndex} className="border-t border-line">
@@ -149,6 +149,7 @@ export function PlanEvolutionPanel({
       : undefined);
 
   const scenarios = result?.stressScenarios ?? [];
+  const evidenceOnly = recalcResult?.adaptivePolicy === null;
   const activeComparison =
     recalcResult?.scenarioComparisons.find((c) => c.scenarioId === compareScenarioId) ??
     recalcResult?.scenarioComparisons[0];
@@ -159,7 +160,7 @@ export function PlanEvolutionPanel({
         <div className="min-w-0 space-y-0.5">
           <h3 className="text-sm font-semibold text-ink">Thử kế hoạch với biến cố</h3>
           <p className="text-xs leading-relaxed text-muted">
-            Xem quỹ có đủ nếu thu nhập giảm hoặc chi phí tăng.
+            Xem tiền còn dùng và quỹ dự phòng khi thu nhập giảm hoặc chi phí tăng.
           </p>
         </div>
         <Button
@@ -238,7 +239,7 @@ export function PlanEvolutionPanel({
                             <span className="font-semibold">Tình huống:</span> {sc.eventSummaryVi}
                           </p>
                           <p className="text-muted">
-                            Quỹ còn thấp nhất {vnd(Math.max(0, sc.minEfBalanceVnd))}
+                            Quỹ dự phòng khả dụng thấp nhất {vnd(Math.max(0, sc.minEfBalanceVnd))}
                             {sc.firstFailMonth != null && ` · Từ tháng thứ ${sc.firstFailMonth}`}
                           </p>
                           <p className="text-muted">{sc.impactSummaryVi}</p>
@@ -276,12 +277,14 @@ export function PlanEvolutionPanel({
 
           {recalcResult && (
             <div ref={recommendation} tabIndex={-1} className="space-y-3 rounded-field border border-visor-200 bg-white p-3">
-              <h4 className="text-sm font-semibold">Phương án đề xuất</h4>
+              <h4 className="text-sm font-semibold">{evidenceOnly ? "Kết quả kiểm thử" : "Phương án đề xuất"}</h4>
               <p className="text-xs text-ink">{recalcResult.summaryVi}</p>
               <p className="text-xs text-muted">Lịch mô phỏng. Kế hoạch nền lưu riêng và không tự đổi khi xảy ra biến cố.</p>
-              <p className="text-xs text-ink">
-                Góp thêm quỹ trong mô phỏng: {vnd(recalcResult.recommendedAdditionalEfVnd ?? recalcResult.efNeededVnd)}.
-              </p>
+              {!evidenceOnly && (
+                <p className="text-xs text-ink">
+                  Góp thêm quỹ trong mô phỏng: {vnd(recalcResult.recommendedAdditionalEfVnd ?? recalcResult.efNeededVnd)}.
+                </p>
+              )}
               {!!recalcResult.residualRisks?.length && (
                 <Notice tone="warn">
                   <ul className="list-disc space-y-1 pl-4">
@@ -305,13 +308,13 @@ export function PlanEvolutionPanel({
                   <li key={scenario.scenarioId} className="rounded-field bg-canvas p-2.5 text-xs">
                     <p className="font-semibold">{scenario.titleVi}</p>
                     <p>{scenario.outcomeStatus ? outcomeLabels[scenario.outcomeStatus] : scenario.safePassed ? "Đủ chi" : "Thiếu tiền"}
-                    {" · "}Quỹ thấp nhất {vnd(scenario.safeMinEfVnd)}.</p>
+                    {" · "}Quỹ dự phòng khả dụng thấp nhất {vnd(scenario.safeMinEfVnd)}.</p>
                     {!!scenario.recoveryMonths && <p>Tiến độ phục hồi sau {scenario.recoveryMonths} tháng.</p>}
                   </li>
                 ))}
               </ul>
               {activeComparison && (
-                <PlannerDetails title="Diễn biến trước và sau theo tình huống">
+                <PlannerDetails title={evidenceOnly ? "Diễn biến theo tình huống" : "Diễn biến trước và sau theo tình huống"}>
                   <div className="flex flex-wrap gap-1.5">
                     {recalcResult.scenarioComparisons.map((scenario) => (
                       <button key={scenario.scenarioId} type="button"
@@ -327,7 +330,7 @@ export function PlanEvolutionPanel({
                   <StressTrajectoryChart
                     key={`cmp-${activeComparison.scenarioId}-${recalcResult.snapshotVersion}`}
                     baselineTrace={activeComparison.baselineTrace}
-                    recommendedTrace={activeComparison.safeTrace}
+                    recommendedTrace={evidenceOnly ? undefined : activeComparison.safeTrace}
                     safetyTargetVnd={0}
                     scenarioTitle={activeComparison.titleVi}
                   />
