@@ -190,7 +190,12 @@ def test_no_write_at_nlp_and_concurrent_financial_change_is_rejected(api_client,
     def wrap(self,*a,**kw):
         original(self,*a,**kw);analyze=self.nlp.analyze
         async def changed(*args,**kwargs):
-            assert self.cashflow.db.connection().connection.driver_connection.in_transaction is False
+            driver = self.cashflow.db.connection().connection.driver_connection
+            if db_engine.dialect.name == "sqlite":
+                assert driver.in_transaction is False
+            else:
+                from psycopg.pq import TransactionStatus
+                assert driver.info.transaction_status == TransactionStatus.IDLE
             with Session(db_engine) as other:
                 wallet=other.scalar(select(Account).where(Account.demo_session_id=='multi',Account.account_type=='EWALLET'))
                 wallet.available_balance_vnd+=100_000;other.commit()
