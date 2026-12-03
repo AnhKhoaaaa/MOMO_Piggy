@@ -125,11 +125,13 @@ function AssistantMessage({
   content,
   sessionId,
   showExpenseCard,
+  expenseContextKey,
   onExpenseConfirmed,
 }: {
   content: string;
   sessionId: string;
   showExpenseCard: boolean;
+  expenseContextKey: string;
   onExpenseConfirmed: () => void;
 }) {
   let message = content;
@@ -154,21 +156,20 @@ function AssistantMessage({
     // Plain text fallback
   }
   const normalized = message.replace(/(\d)[ \u00a0]+(?:VND|₫)(?![\p{L}\p{N}])/giu, "$1\u00a0₫");
-  const isStaleExpensePrompt =
-    Boolean(expenseMeta && showExpenseCard) &&
-    /cần thêm dữ liệu|kiểm tra lịch thu chi và điều kiện đang chọn/i.test(normalized);
-  const displayMessage = isStaleExpensePrompt
-    ? "Piggy đã đối chiếu số dư ví, quỹ dự phòng và kế hoạch của bạn cho khoản chi này:"
+  const displayMessage = expenseMeta
+    ? (showExpenseCard ? "" : "Phiếu chi này đã có bản mới hơn bên dưới.")
     : normalized;
   const [preview, rest] = splitAssistantMessage(displayMessage);
   return (
     <div className="min-w-0 space-y-2">
-      {preview && <AnswerText text={preview} summary={!clarification && !isStaleExpensePrompt} />}
+      {preview && <AnswerText text={preview} summary={!clarification} />}
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
           caseId={expenseMeta.caseId}
           revision={expenseMeta.revision}
+          expenseContextKey={expenseContextKey}
+          originalExplanation={normalized}
           onConfirmed={onExpenseConfirmed}
         />
       )}
@@ -249,6 +250,10 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   );
   const [tabOverride, setTabOverride] = useState<WorkspaceTab>();
   const active = state.data?.activePlan;
+  const expenseContextKey = JSON.stringify([
+    state.data?.walletBalanceVnd, state.data?.currentPeriod, active?.planId, active?.version,
+    cash.data?.emergencyFund.currentVnd, cash.data?.periodBudgetVnd, cash.data?.schedule,
+  ]);
   const linkedTab = view === "plan" ? "saved" : view === "chat" || view === "preview" ? view : undefined;
   const defaultTab = initialTab === "saved" && state.data && !active ? "chat" : initialTab;
   const rememberedTab = initialTab === "saved" ? initialSavedPreview?.tabOverride : undefined;
@@ -898,6 +903,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           content={message.content}
                           sessionId={sessionId}
                           showExpenseCard={showCard}
+                          expenseContextKey={expenseContextKey}
                           onExpenseConfirmed={() => {
                             void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                           }}
@@ -915,6 +921,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         content={JSON.stringify(echo.response)}
                         sessionId={sessionId}
                         showExpenseCard={Boolean(echo.response.status === "PRODUCT_QA" && echo.response.expenseCase)}
+                        expenseContextKey={expenseContextKey}
                         onExpenseConfirmed={() => {
                           void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                         }}
@@ -1515,15 +1522,18 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         />
                         <Values
                           rows={[
-                            ["Tiền gốc đã góp", vnd(selectedPoint.principalVnd)],
-                            ["Số tiền dự kiến", vnd(selectedPoint.expectedVnd)],
-                            ["Nếu kết quả thấp hơn", vnd(selectedPoint.pessimisticVnd)],
+                            ["Vốn gốc dự kiến ở mốc này", vnd(selectedPoint.principalVnd)],
+                            [selectedPoint.expectedVnd < selectedPoint.principalVnd ? "Lỗ dự kiến" : "Lãi dự kiến",
+                              vnd(Math.abs(selectedPoint.expectedVnd - selectedPoint.principalVnd))],
+                            ["Tổng dự kiến", vnd(selectedPoint.expectedVnd)],
+                            ...(selectedPoint.pessimisticVnd !== selectedPoint.expectedVnd
+                              ? [["Nếu kết quả thấp hơn", vnd(selectedPoint.pessimisticVnd)] as [string, string]] : []),
                           ]}
                         />
                         {(selectedPoint.goalValues?.length ?? 0) > 0 && (
                           <div className="space-y-2 rounded-field border border-line bg-canvas p-3">
                             <h4 className="text-xs font-semibold text-ink">
-                              Tiến độ mục tiêu {selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
+                              Tiến độ dự kiến · {selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
                             </h4>
                             <ul className="space-y-2">
                               {selectedPoint.goalValues?.map((gv) => (
@@ -1546,7 +1556,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           </div>
                         )}
                         <PlannerDetails title="Cách ước tính">
-                          <p className="text-xs leading-relaxed text-muted">Ước tính dựa trên tiền đã có, mức góp và lợi suất giả định.</p>
+                          <p className="text-xs leading-relaxed text-muted">Vốn gốc gồm tiền đã có và các khoản góp theo kế hoạch. Lãi dự kiến dựa trên lợi suất giả định.</p>
                           {displayPlan.allocationsByProduct.some((item) => item.annualReturn != null) && (
                             <Values rows={displayPlan.allocationsByProduct.flatMap((item): [string, string][] => item.annualReturn == null ? [] : [[productNames[item.productId] ?? item.name, `${pct(item.annualReturn)} / năm`]])} />
                           )}

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { PhasedContributionChart, StressTrajectoryChart } from "@/components/charts";
+import { PhasedContributionChart, StressTrajectoryChart, simulatedGoalContribution } from "@/components/charts";
 import { Button } from "@/components/ui/Button";
 import { Card, Notice, Tag } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
@@ -112,7 +112,7 @@ function ScenarioTrace({ trace }: { trace: EvolutionMonthlyTracePoint[] }) {
         const amounts = [
           { label: "Tiền còn dùng", amount: point.closingAvailableCashVnd },
           { label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd },
-          { label: "Góp mục tiêu", amount: point.actualContributionVnd },
+          { label: "Góp mục tiêu (mô phỏng)", amount: simulatedGoalContribution(point) },
           { label: "Chưa trả", amount: unpaid, warning: unpaid > 0 },
         ];
         return (
@@ -208,6 +208,7 @@ export function PlanEvolutionPanel({
   const addedReserve = recalcResult?.recommendedAdditionalEfVnd ?? recalcResult?.efNeededVnd ?? 0;
   const comparisons = recalcResult?.scenarioComparisons ?? [];
   const activeComparison = comparisons.find((scenario) => scenario.scenarioId === compareScenarioId) ?? comparisons[0];
+  const activeScenarioStart = scenarios.find((scenario) => scenario.scenarioId === activeComparison?.scenarioId)?.startMonth;
 
   return (
     <Card className="min-w-0 space-y-4 border border-visor-200">
@@ -246,6 +247,7 @@ export function PlanEvolutionPanel({
                 <Notice tone="info" className="text-xs leading-relaxed">
                   <strong>Piggy đã gợi ý các tình huống này dựa trên lịch sử giao dịch của bạn.</strong> Chọn tình huống để tính lại.
                 </Notice>
+                <p className="text-xs text-muted">Mô phỏng dùng lãi dự kiến để tính mức góp. Phiếu góp dựa trên vốn gốc đã ghi sổ.</p>
                 <legend className="sr-only">Chọn tình huống muốn tính lại.</legend>
                 {scenarios.map((scenario) => {
                   const checked = selectedIds.includes(scenario.scenarioId);
@@ -292,7 +294,7 @@ export function PlanEvolutionPanel({
                       {scenario.monthlyTrace.length > 0 && (
                         <div id={`trace-${scenario.scenarioId}`} hidden={!chartOpen} className="space-y-3 border-t border-line pt-3">
                           {chartOpen && <>
-                            <StressTrajectoryChart baselineTrace={scenario.monthlyTrace} safetyTargetVnd={0} scenarioTitle={name} />
+                            <StressTrajectoryChart baselineTrace={scenario.monthlyTrace} safetyTargetVnd={0} scenarioTitle={name} startMonth={scenario.startMonth} />
                             <ScenarioTrace trace={scenario.monthlyTrace} />
                           </>}
                         </div>
@@ -368,12 +370,13 @@ export function PlanEvolutionPanel({
                     recommendedTrace={evidenceOnly ? undefined : activeComparison.safeTrace}
                     safetyTargetVnd={0}
                     scenarioTitle={scenarioName(activeComparison)}
+                    startMonth={activeScenarioStart}
                   />
                   <ScenarioTrace trace={evidenceOnly ? activeComparison.baselineTrace : activeComparison.safeTrace} />
                 </PlannerDetails>
               )}
               {!evidenceOnly && recalcResult.monthlySchedule.length > 0 && (
-                <PlannerDetails title="Mức góp nếu không có biến cố">
+                <PlannerDetails title="Mức góp mô phỏng khi không có biến cố">
                   <PhasedContributionChart points={recalcResult.monthlySchedule} />
                   {!!recalcResult.baseGoalOutcomes?.length && <ul className="divide-y divide-line text-xs">
                     {recalcResult.baseGoalOutcomes.map((goal) => (

@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { ApiError, request } from "./client";
 import { commandRequest } from "./command-retry";
 
 export interface ExpenseTerms {
@@ -72,6 +72,7 @@ export interface ExpenseView {
   caseId: string;
   actuallyRefilledVnd: number;
   revision: number;
+  requiresRefresh?: boolean;
   terms: ExpenseTerms;
   review: {
     planId?: string | null;
@@ -158,16 +159,27 @@ export interface Suggestion {
 export function expenseApi(sessionId: string) {
   const base = `/planner/sessions/${encodeURIComponent(sessionId)}/expense-cases`;
   const url = (id: string) => base + "/" + encodeURIComponent(id);
+  const read = (id: string) => request<ExpenseView>("GET", url(id));
   return {
     context: () => request<ExpenseContextView>("GET", base + "/context"),
     recovery: (id: string) => request<NonNullable<ExpenseView["review"]["recovery"]>>("GET", url(id) + "/recovery"),
-    read: (id: string) => request<ExpenseView>("GET", url(id)),
+    read,
     suggest: (text: string) => request<Suggestion>("POST", base + "/interpret", { body: { text } }),
     preview: (terms: ExpenseTerms, old: ExpenseView | null) =>
       old ? request<ExpenseView>("PUT", url(old.caseId), { body: { terms, expectedRevision: old.revision } })
         : commandRequest<ExpenseView>(sessionId, base, { body: terms }),
-    confirm: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/confirm",
-      { body: { confirm: true, expectedRevision: view.revision } }),
+    confirm: async (view: ExpenseView) => {
+      if (view.requiresRefresh) return view;
+      try {
+        return await request<ExpenseView>("POST", url(view.caseId) + "/confirm",
+          { body: { confirm: true, expectedRevision: view.revision } });
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        const current = await read(view.caseId);
+        if (current.requiresRefresh || current.receipt || current.revision !== view.revision) return current;
+        throw error;
+      }
+    },
     planPreview: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/plan-preview",
       { body: { expectedRevision: view.revision } }),
   };

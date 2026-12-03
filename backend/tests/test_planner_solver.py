@@ -151,6 +151,35 @@ def test_pmt_fv_compounding_and_round_up(annual):
     assert future_value(123, 456, annual, 0) == 123
 
 
+@pytest.mark.parametrize("target", [100_000, 500_000, 900_000, 21_000_000])
+def test_first_end_of_month_payment_matches_projection_and_completion(target):
+    result = PortfolioSolver().solve(
+        cashflow(budget=22_000_000), [goal(target=target, months=1)], 1, skip_ef=True,
+    )
+    first = result.projection_series[1]
+    assert result.planned_monthly_vnd == target
+    assert first.expected_vnd == first.goal_values[0].accumulated_vnd == target
+    assert result.goal_projections[0].expected_completion_month == 1
+
+
+def test_recurring_decimal_rate_keeps_exact_dong_without_rounding_up_a_real_fraction():
+    assert future_value(300_000, 0, Decimal("0.04"), 1) == 301_000
+    assert future_value(0, 300_000, Decimal("0.04"), 2) == 601_000
+    just_under = Decimal("0.03999999999999999999999999999999999999999999999999999999999999")
+    assert int(future_value(300_000, 0, just_under, 1)) == 300_999
+    assert monthly_payment(301_000, 300_000, Decimal("0.04"), 1, 1) == 0
+    assert monthly_payment(301_000, 300_000, just_under, 1, 1) == 1
+
+
+def test_projection_total_matches_visible_goal_amounts_after_rounding():
+    goals = [goal(target=400_000, months=2),
+             goal(target=400_000, months=2).model_copy(update={"goal_id": "second"})]
+    result = PortfolioSolver().solve(cashflow(budget=3_000_000), goals, 1, skip_ef=True)
+    point = result.projection_series[2]
+    assert [item.accumulated_vnd for item in point.goal_values] == [400_666, 400_666]
+    assert point.expected_vnd == point.pessimistic_vnd == 801_332
+
+
 def test_minimum_order_merge_recalculates_actual_return_and_subminimum_budget():
     solver = PortfolioSolver()
     result = solver.solve(cashflow(), [goal(target=200_001, months=11)], 5)

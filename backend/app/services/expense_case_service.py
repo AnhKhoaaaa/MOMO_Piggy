@@ -108,6 +108,7 @@ class ExpenseView(PlannerModel):
     review: ExpenseReview
     receipt: ExpenseReceipt | None
     actually_refilled_vnd: Vnd
+    requires_refresh: bool = False
 
 
 def expense_view(case: ExpenseCase) -> ExpenseView:
@@ -127,6 +128,13 @@ def read_case(db: Session, sid: str, case_id: str) -> ExpenseCase:
             (consent.configuration_json or {}).get("manual") is None)):
         raise CashflowNotConfiguredError("Cần quyền đọc dòng tiền tương ứng để mở lại phiếu chi.")
     return case
+
+
+def read_expense_view(db: Session, sid: str, case_id: str) -> ExpenseView:
+    view = expense_view(read_case(db, sid, case_id))
+    if not view.receipt and not view.terms.deferred:
+        view.requires_refresh = review_expense(db, sid, view.terms) != view.review
+    return view
 
 
 @dataclass
@@ -187,21 +195,11 @@ def refresh_recovery(db: Session, sid: str, case_id: str) -> RecoveryComparison:
     return recovery_for(db, sid, terms, basis, 0)[1]
 
 
-def _effective_today_and_reserve(
-    state: PlannerStateResponse, cash: CashflowAnalyzeResponse, today: date,
-) -> tuple[date, int]:
+def _effective_today(state: PlannerStateResponse, today: date) -> date:
     # Advanced sandbox periods begin on the first day of that simulated month.
     if state.simulated_month and state.simulated_month != today.replace(day=1):
-        today = state.simulated_month
-    reserve = cash.emergency_fund.current_vnd
-    # Named goals can also occupy the liquid bucket. Never redeem their principal.
-    for bucket in state.bucket_breakdowns:
-        if bucket.product_id == ProductId.TUI_THAN_TAI:
-            anonymous = sum(
-                share.balance_vnd for share in bucket.goal_shares if share.goal_id == EMERGENCY_GOAL_ID
-            )
-            reserve = min(reserve, anonymous)
-    return today, reserve
+        return state.simulated_month
+    return today
 
 
 def _risk_lock_status(
@@ -244,7 +242,8 @@ def read_expense_context(db: Session, sid: str) -> ExpenseContextView:
     today = planning_date()
     state = ExecutionService(db).state(sid)
     cash = CashflowService(db, today=today).analyze(sid, persist=False)
-    today, reserve = _effective_today_and_reserve(state, cash, today)
+    today = _effective_today(state, today)
+    reserve = cash.emergency_fund.current_vnd
     schedule = cash.schedule
     bills: list[DueBill] = []
     warnings: list[str] = []
@@ -284,7 +283,8 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
     today = planning_date()
     state = ExecutionService(db).state(sid)
     cash = CashflowService(db, today=today).analyze(sid, persist=False)
-    today, reserve = _effective_today_and_reserve(state, cash, today)
+    today = _effective_today(state, today)
+    reserve = cash.emergency_fund.current_vnd
     plan = state.active_plan
     ef_target = cash.emergency_fund.target_vnd
     basis = plan_basis(state, cash, terms)
@@ -456,7 +456,7 @@ def confirm_expense(db: Session, sid: str, case_id: str, revision: int) -> Expen
         raise PlanVersionConflictError("Khoản chi đã hoãn. Hãy lập lại bản xem thử trước khi xác nhận.")
     fresh = review_expense(db, sid, terms)
     if (fresh.today != terms.due_date or fresh.funding.status != "FEASIBLE"
-            or fresh.model_dump(mode="json") != ExpenseReview.model_validate(case.review).model_dump(mode="json")):
+            or fresh != ExpenseReview.model_validate(case.review)):
         raise PlanVersionConflictError("Nguồn tiền, ngày chi hoặc kế hoạch chưa phù hợp. Hãy tính lại trước khi xác nhận.")
     adapter = SandboxAdapter(db)
     draw = fresh.funding.from_reserve_vnd

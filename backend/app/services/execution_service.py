@@ -46,6 +46,7 @@ from app.schemas.planner import (
 from app.services.cashflow_schedule import withdrawal_capacity
 from app.services.period_surplus import distribute_extra
 from app.services.cashflow_service import CashflowService, require_reviewed_cashflow
+from app.services.emergency_reserve import earmarked_liquid_vnd
 from app.services.errors import DomainValidationError
 from app.services.grounding_validator import (
     explain_plan_basis,
@@ -1001,6 +1002,21 @@ class ExecutionService:
             bucket_breakdowns=bucket_breakdowns,
         )
 
+    def _unassigned_liquid_shares(
+        self, session_id: str, balance_vnd: int, unassigned_vnd: int,
+    ) -> list[BucketGoalShare]:
+        non_emergency = int(get_planning_config(self.db, session_id).get("non_ef_ttt_vnd", 0))
+        earmarked = earmarked_liquid_vnd(self.db, session_id, balance_vnd, non_emergency)
+        available = min(unassigned_vnd, balance_vnd - earmarked)
+        return [
+            BucketGoalShare(goal_id=goal_id, title=title, balance_vnd=amount)
+            for goal_id, title, amount in (
+                (EMERGENCY_GOAL_ID, "Quỹ dự phòng khả dụng", available),
+                ("__other__", "Đã dành riêng cho mục tiêu khác", unassigned_vnd - available),
+            )
+            if amount > 0
+        ]
+
     def _two_way_tracking(
         self,
         session_id: str,
@@ -1027,7 +1043,7 @@ class ExecutionService:
                     is_fund_group=p in FUND_GROUP_IDS,
                     partner_handoff_note=FUND_PARTNER_NOTE if p in FUND_GROUP_IDS else None,
                     goal_shares=(
-                        [BucketGoalShare(goal_id=EMERGENCY_GOAL_ID, title="Quỹ khẩn cấp / Dự phòng ban đầu", balance_vnd=value)]
+                        self._unassigned_liquid_shares(session_id, value, value)
                         if p == ProductId.TUI_THAN_TAI and value > 0
                         else []
                     ),
@@ -1140,11 +1156,7 @@ class ExecutionService:
             if total_bal > attributed:
                 rem = total_bal - attributed
                 if pid == ProductId.TUI_THAN_TAI:
-                    shares.append(BucketGoalShare(
-                        goal_id=EMERGENCY_GOAL_ID,
-                        title="Quỹ khẩn cấp / Dự phòng ban đầu",
-                        balance_vnd=rem,
-                    ))
+                    shares.extend(self._unassigned_liquid_shares(session_id, total_bal, rem))
                 else:
                     shares.append(BucketGoalShare(
                         goal_id="__other__",

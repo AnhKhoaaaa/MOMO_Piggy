@@ -164,6 +164,8 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   const [busy, setBusy] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [paidStory, setPaidStory] = useState(false);
+  const pendingCaseId = view && !view.receipt && !view.terms.deferred ? view.caseId : null;
+  const pendingRevision = pendingCaseId ? view?.revision : undefined;
 
   useEffect(() => {
     let active = true;
@@ -203,6 +205,28 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
     void restore();
     return () => { active = false; };
   }, [key, loadAttempt, requestedCaseId, sessionId]);
+
+  useEffect(() => {
+    if (!pendingCaseId || dirty) return;
+    let active = true;
+    function refreshOnFocus() {
+      if (inFlight.current || !pendingCaseId) return;
+      const client = expenseApi(sessionId);
+      void Promise.all([client.read(pendingCaseId), client.context()]).then(([next, context]) => {
+        if (!active || inFlight.current) return;
+        setView(next);
+        setTerms(next.terms);
+        setCtx(context);
+      }).catch(() => {
+        // Confirmation still checks the current balance on the server.
+      });
+    }
+    window.addEventListener("focus", refreshOnFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshOnFocus);
+    };
+  }, [dirty, pendingCaseId, pendingRevision, sessionId]);
 
   function change(patch: Partial<ExpenseTerms>) {
     setTerms((old) => ({ ...old, ...patch }));
@@ -311,12 +335,12 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
     });
   }
 
-  const r = !dirty ? view?.review : undefined;
+  const r = !dirty && !view?.requiresRefresh ? view?.review : undefined;
   const recovery = r && (r.funding.fromReserveVnd > 0 || r.earlierRefillVnd > 0)
     ? latestRecovery ?? r.recovery
     : null;
-  const availableBills = view?.review.funding.bills ?? ctx?.bills ?? [];
-  const availableGoals = view?.review.goals ?? ctx?.goals ?? [];
+  const availableBills = r?.funding.bills ?? ctx?.bills ?? [];
+  const availableGoals = r?.goals ?? ctx?.goals ?? [];
   const alternatives = r?.alternatives;
   const compareSources = alternatives && alternatives.keepReserve.fromReserveVnd !== alternatives.useReserve.fromReserveVnd;
   const receipt = view?.receipt;
@@ -623,6 +647,15 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
         </Notice>
       )}
 
+      {view?.requiresRefresh && (
+        <Notice tone="warn" role="alert">
+          <p>Phiếu chi hết hiệu lực vì dữ liệu đã thay đổi. Hãy tính lại trước khi xác nhận.</p>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => {
+            accept(await api.preview(terms, view), true);
+            setCtx(await api.context());
+          })}>Tính lại phiếu chi</Button>
+        </Notice>
+      )}
       {r && (
         <section aria-labelledby="expense-result" className="space-y-3 text-sm">
           <h2 id="expense-result" ref={resultHeading} tabIndex={-1} className="text-sm font-semibold">
@@ -675,6 +708,9 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                   {r.funding.status === "FEASIBLE" ? "Đủ tiền · Chưa chi"
                     : r.funding.missingVnd > 0 ? `Còn thiếu ${vnd(r.funding.missingVnd)}` : "Chưa đủ tiền để chi"}
                 </h3>
+                <p className="tnum text-muted">
+                  Tiền dùng được từ ví sau khi chừa khoản phải trả <strong>{vnd(r.funding.walletCapacityVnd)}</strong>
+                </p>
                 {!compareSources && (
                   <p className="tnum text-muted">
                     Từ ví {vnd(r.funding.fromWalletVnd)}
@@ -692,7 +728,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                 {!!r.currentCommittedVnd && (
                   <div className="space-y-1 border-t border-line pt-2">
                     <p className="tnum text-muted">{r.currentCommitmentGapVnd > 0
-                      ? `Sau khi chi, còn thiếu ${vnd(r.currentCommitmentGapVnd)} so với mức góp kỳ này.`
+                      ? `Nếu chi, có thể góp ${vnd(r.currentCapacityAfterVnd)} trong kỳ này. Mức góp theo kế hoạch là ${vnd(r.currentCommittedVnd)}.`
                       : "Khoản chi này vẫn cho phép giữ mức góp kỳ này."}</p>
                     <PlannerDetails title="Mức góp từng mục tiêu">
                       {r.currentGoals.map((g) => (
@@ -743,9 +779,13 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
             <Button variant="secondary" disabled={busy}
               onClick={() => void run(async () => accept(await api.preview({ ...view.terms, deferred: true, planAdjustmentRequested: false }, view)))}>Hoãn khoản chi, giữ kế hoạch</Button>
           </>}
-          {!receipt && view && r.funding.status === "FEASIBLE" && (
+          {!receipt && view && !view.terms.deferred && r.funding.status === "FEASIBLE" && (
             r.today === terms.dueDate ? (
-              <Button disabled={busy} onClick={() => void run(async () => accept(await api.confirm(view)))}>
+              <Button disabled={busy} onClick={() => void run(async () => {
+                const confirmed = await api.confirm(view);
+                accept(confirmed);
+                if (confirmed.requiresRefresh) setCtx(await api.context());
+              })}>
                 Xác nhận chi {vnd(terms.amountVnd)} trên ví mô phỏng
               </Button>
             ) : (

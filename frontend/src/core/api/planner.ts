@@ -57,7 +57,7 @@ export interface Cashflow extends ManualCashflow {
     monthlyCategories?: { month: string; direction: "INFLOW" | "OUTFLOW"; category: string; amountVnd: number }[];
   } | null;
   volatilityFlag: boolean;
-  emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean };
+  emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean; earmarkedVnd?: number };
   leaks: { category: string; monthlyAvgVnd: number; suggestedCutVnd: number }[];
   uncategorizedReviewItems: { txId: string; amountVnd: number; date: string; memo: string }[];
   schedule: { month: string; items: CashflowScheduleItem[] } | null;

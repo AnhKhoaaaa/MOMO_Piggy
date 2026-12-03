@@ -578,11 +578,11 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
           {schedule}
 
           <Card className="space-y-1.5">
-            <h2 className="text-sm font-semibold">Quỹ dự phòng hiện có</h2>
+            <h2 className="text-sm font-semibold">Quỹ dự phòng khả dụng</h2>
             <p className="text-lg font-semibold wrap-anywhere tnum">{vnd(data.emergencyFund.currentVnd)}</p>
-            <p className="text-xs leading-relaxed text-muted">
-              Mức quỹ dự phòng an toàn sẽ được kiểm thử theo các tình huống rủi ro thực tế ở bước Lập kế hoạch.
-            </p>
+            {!!data.emergencyFund.earmarkedVnd && (
+              <Values rows={[["Đã dành riêng cho mục tiêu", vnd(data.emergencyFund.earmarkedVnd)]]} />
+            )}
           </Card>
 
           {data.leaks.length > 0 && (

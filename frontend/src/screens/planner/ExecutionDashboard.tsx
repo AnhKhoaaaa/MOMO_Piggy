@@ -284,9 +284,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const isEmergencyOnlyBucket = (bucket: (typeof bucketBreakdowns)[number]) =>
     bucket.productId === "TUI_THAN_TAI" &&
     bucket.goalShares.length > 0 &&
-    bucket.goalShares.every(
-      (s) => s.goalId === "__emergency_fund__" || s.title.toLowerCase().includes("quỹ khẩn cấp"),
-    );
+    bucket.goalShares.every((share) => share.goalId === "__emergency_fund__");
   const goalBuckets = bucketBreakdowns.filter((b) => !isEmergencyOnlyBucket(b));
   const reserveBuckets = bucketBreakdowns.filter((b) => isEmergencyOnlyBucket(b));
 
@@ -437,7 +435,10 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             <h2 ref={receiptHeading} tabIndex={-1} className="min-w-0 text-sm font-semibold text-success-700">Đã góp kỳ {currentPeriod} trên ví mô phỏng</h2>
           </div>
           <PlannerDetails title="Chi tiết biên nhận">
-            <Values rows={[["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)]]} />
+            <Values rows={[
+              ["Số dư ví trước khi góp", vnd(receipt.newWalletBalanceVnd + receipt.debitedWalletVnd)],
+              ["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)],
+            ]} />
             <p className="text-xs break-all text-muted">Mã phiếu {receipt.draftId}</p>
             <ul className="divide-y divide-line">
               {receipt.transactions.map((tx) => (
@@ -464,8 +465,12 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             </div>
             <ProgressBar value={Math.min(1, goal.progressRatio)} />
             <p className="text-xs text-muted">
-              <strong className="text-ink tnum">{vnd(goal.totalFundedVnd)}</strong> / {vnd(goal.targetAmountVnd)}
+              Vốn gốc tích lũy <strong className="text-ink tnum">{vnd(goal.totalFundedVnd)}</strong> / {vnd(goal.targetAmountVnd)}
             </p>
+            <Values rows={[
+              ["Đã góp qua Piggy", vnd(goal.contributedVnd)],
+              ...(goal.existingSavingsVnd > 0 ? [["Đã có ban đầu", vnd(goal.existingSavingsVnd)] as [string, string]] : []),
+            ]} />
             <details className="text-xs text-muted">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">Mức góp và phân bổ</summary>
               <Values rows={[
@@ -509,7 +514,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         ))}
         {reserveBuckets.length > 0 && (
           <div className="border-t border-line pt-2">
-            <h3 className="text-sm font-semibold">Quỹ khẩn cấp</h3>
+            <h3 className="text-sm font-semibold">Quỹ dự phòng khả dụng</h3>
             {reserveBuckets.map((bucket) => <details key={bucket.productId} className="text-xs text-muted">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">
                 {compactProductName(bucket.productId, bucket.name)} · {vnd(bucket.totalBalanceVnd)}
@@ -619,9 +624,12 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             {reviewDraft.transfers.some((transfer) => isFundProduct(transfer.productId)) && (
               <p className="text-xs text-muted">{FUND_PARTNER_BADGE}</p>
             )}
-            {availableNowVnd != null && (
-              <Values rows={[["Còn có thể góp sau lần này", vnd(Math.max(0, availableNowVnd - reviewDraft.totalVnd))]]} />
-            )}
+            <Values rows={[
+              ["Số dư ví trước khi góp", vnd(data.walletBalanceVnd)],
+              ...(cap?.remainingMonthlyVnd != null
+                ? [["Ngân sách góp còn dư sau lần này", vnd(Math.max(0, cap.remainingMonthlyVnd - reviewDraft.totalVnd))] as [string, string]]
+                : []),
+            ]} />
             {networkUncertain ? (
               <Notice tone="warn" role="alert">Chưa nhận được kết quả. Bạn có thể kiểm tra lại bằng phiếu này.</Notice>
             ) : <ErrorNotice error={executeAction.error} />}

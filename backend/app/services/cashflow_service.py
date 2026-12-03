@@ -44,6 +44,7 @@ from app.schemas.planner import (
 from app.services.cashflow_schedule import build_schedule, normalize
 from app.services.cashflow_taxonomy import compiled_taxonomy, recurring_signature
 from app.services.cashflow_compat import one_off_flags
+from app.services.emergency_reserve import earmarked_liquid_vnd
 from app.services.errors import DomainValidationError
 from app.services.ledger_service import lock_session, require_vnd
 from app.services.one_off_expense import chat_expense_adjustment, is_one_off_memo
@@ -423,8 +424,6 @@ class CashflowService:
             target = _emergency_target_vnd(
                 consent.configuration_json, values.expense_fixed_vnd, cfg.emergency_fund_months
             )
-            non_ef_ttt = int((consent.configuration_json or {}).get("non_ef_ttt_vnd", 0))
-            current = max(0, self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0) - non_ef_ttt)
             result = CashflowAnalyzeResponse(
                 session_id=session_id,
                 **values.model_dump(),
@@ -434,11 +433,7 @@ class CashflowService:
                 manual_period_spending_vnd=other_spending,
                 one_off_items=one_off_items,
                 volatility_flag=False,
-                emergency_fund=EmergencyFundStatus(
-                    target_vnd=target,
-                    current_vnd=current,
-                    is_sufficient=current >= target,
-                ),
+                emergency_fund=self._emergency_fund_status(session_id, config, target),
                 leaks=self._leaks(
                     values.income_stable_vnd,
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
@@ -573,12 +568,6 @@ class CashflowService:
         target = _emergency_target_vnd(
             consent.configuration_json, fixed_avg, cfg.emergency_fund_months
         )
-        non_ef_ttt = int((consent.configuration_json or {}).get("non_ef_ttt_vnd", 0))
-        current = max(
-            0,
-            self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
-            - non_ef_ttt,
-        )
         averages = {
             category: math.ceil(Fraction(amount, len(active_months)))
             for category, amount in category_totals.items()
@@ -633,9 +622,7 @@ class CashflowService:
                 ],
             ),
             volatility_flag=volatile,
-            emergency_fund=EmergencyFundStatus(
-                target_vnd=target, current_vnd=current, is_sufficient=current >= target
-            ),
+            emergency_fund=self._emergency_fund_status(session_id, config, target),
             leaks=leaks,
             uncategorized_review_items=sorted(
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
@@ -657,6 +644,14 @@ class CashflowService:
             hypothetical_expenses_vnd=extra,
         )
         return result
+
+    def _emergency_fund_status(self, session_id: str, config: dict, target: int) -> EmergencyFundStatus:
+        liquid = self.adapter.bucket_balances(session_id).get(ProductId.TUI_THAN_TAI, 0)
+        earmarked = earmarked_liquid_vnd(self.db, session_id, liquid, int(config.get("non_ef_ttt_vnd", 0)))
+        available = liquid - earmarked
+        return EmergencyFundStatus(
+            target_vnd=target, current_vnd=available, is_sufficient=available >= target, earmarked_vnd=earmarked,
+        )
 
     def _leaks(
         self,

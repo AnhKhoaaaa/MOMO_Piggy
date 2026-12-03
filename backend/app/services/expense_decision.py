@@ -100,11 +100,12 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
     reserve_part = min(terms.amount_vnd - wallet_part, available_reserve)
     missing = terms.amount_vnd - wallet_part - reserve_part
     status = "NEEDS_INPUT" if questions else "SHORTFALL" if missing or prior_gap else "FEASIBLE"
+    wallet_before_payment = wallet if terms.due_date == today else wallet_on_due
     return ExpenseFunding(
         status=status, questions=questions, bills=bills, wallet_capacity_vnd=capacity,
         from_wallet_vnd=wallet_part, from_reserve_vnd=reserve_part, missing_vnd=missing,
         baseline_shortfall_vnd=prior_gap, reserve_after_vnd=reserve-reserve_part,
-        wallet_after_payment_vnd=wallet_on_due-wallet_part if status == "FEASIBLE" else None,
+        wallet_after_payment_vnd=wallet_before_payment-wallet_part if status == "FEASIBLE" else None,
         available_after_payment_vnd=capacity - wallet_part if status == "FEASIBLE" else None,
         limiting_date=limiting_date,
     )

@@ -1322,9 +1322,74 @@ def test_adaptive_t18_named_reserve_remains_earmarked_after_contribution(api_cli
     receipt = api_client.post(f"{prefix}/{plan_id}/execute", json={"draft_id": review.json()["draft_id"], "confirm": True})
     assert receipt.status_code == 200, receipt.text
     db.expire_all()
+    root = prefix.rsplit("/", 1)[0]
+    cash = api_client.post(f"{root}/cashflow/refresh").json()["emergency_fund"]
+    assert cash["current_vnd"] == 8 * _ADAPT_M
+    assert cash["earmarked_vnd"] == 2 * _ADAPT_M
+    assert api_client.get(f"{root}/expense-cases/context").json()["reserve_vnd"] == cash["current_vnd"]
     snapshot = build_planning_snapshot(db, user, EvolutionPreviewRequest(plan_id=plan_id))
     assert snapshot.initial_ef_vnd == 8 * _ADAPT_M
     assert snapshot.baseline_goal_contributions["named_reserve"] > 0
+
+    replacement = named.model_copy(update={"goal_id": "new_goal", "goal_type": "GENERAL"})
+    replan = api_client.post(f"{prefix}/solve", json={
+        "goals": [replacement.model_dump(mode="json")], "risk_level": 1, "skip_emergency_fund": True,
+        "expected_active_plan_id": plan_id,
+    })
+    assert replan.status_code == 200, replan.text
+    assert api_client.post(f"{root}/cashflow/refresh").json()["emergency_fund"] == cash
+    assert api_client.get(f"{root}/expense-cases/context").json()["reserve_vnd"] == 8 * _ADAPT_M
+    breakdown = api_client.get(f"{root}/state").json()["bucket_breakdowns"]
+    liquid = next(bucket for bucket in breakdown if bucket["product_id"] == "TUI_THAN_TAI")
+    shares = {share["goal_id"]: share["balance_vnd"] for share in liquid["goal_shares"]}
+    assert shares == {"__emergency_fund__": 8 * _ADAPT_M, "__other__": 2 * _ADAPT_M}
+
+
+def test_forecast_and_posted_principal_are_separate_for_ten_installments(api_client, db, monkeypatch):
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "evo-forecast-vs-posted"
+    _configure_manual_session(api_client, session, income=20 * _ADAPT_M, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=8 * _ADAPT_M, db=db)
+    root = f"/api/v1/planner/sessions/{session}"
+    saved = api_client.post(f"{root}/plan/solve", json={
+        "goals": [{"goal_id": "goal", "title": "Mục tiêu", "target_amount_vnd": 45 * _ADAPT_M,
+                   "horizon_months": 10, "existing_savings_vnd": 0, "goal_type": "GENERAL"}],
+        "skip_emergency_fund": True,
+    })
+    assert saved.status_code == 200, saved.text
+    plan = saved.json()
+    assert plan["planned_monthly_vnd"] == 4_500_000
+    projection = plan["projection_series"][-1]
+    assert (projection["principal_vnd"], projection["expected_vnd"]) == (45_000_000, 45_810_082)
+
+    stress = api_client.post(f"{root}/plan/evolve-recalculate", json={
+        "plan_id": plan["plan_id"], "selected_scenarios": [
+            {"scenario_id": "UNEXP_MEDICAL", "start_month": 2, "magnitude_band": "LOW"}],
+    })
+    assert stress.status_code == 200, stress.text
+    last = stress.json()["scenario_comparisons"][0]["baseline_trace"][-1]
+    assert (last["month_index"], last["planned_contribution_vnd"], last["actual_contribution_vnd"]) == (
+        10, 4_500_000, 3_689_918,
+    )
+
+    plan_id = plan["plan_id"]
+    for month in range(1, 11):
+        before = api_client.get(f"{root}/state").json()
+        draft = api_client.post(f"{root}/plan/{plan_id}/execution-draft")
+        assert draft.status_code == 200, draft.text
+        assert draft.json()["total_vnd"] == 4_500_000
+        assert api_client.get(f"{root}/state").json() == before
+        response = api_client.post(f"{root}/plan/{plan_id}/execute", json={
+            "draft_id": draft.json()["draft_id"], "confirm": True,
+        })
+        assert response.status_code == 200, response.text
+        posted = api_client.get(f"{root}/state").json()
+        assert posted["wallet_balance_vnd"] == before["wallet_balance_vnd"] - 4_500_000
+        assert posted["goal_progress"][0]["contributed_vnd"] == month * 4_500_000
+        if month < 10:
+            next_period = api_client.post(f"{root}/sandbox/advance-period")
+            assert next_period.status_code == 200, next_period.text
+            plan_id = next_period.json()["new_plan_id"]
 
 
 def test_final_f1_legacy_saved_base_matches_execution_and_recalculation(api_client, db, monkeypatch):

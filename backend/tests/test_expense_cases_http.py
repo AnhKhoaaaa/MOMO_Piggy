@@ -74,6 +74,7 @@ def test_expense_group_receipt_retry_and_one_off(wallet, api_client, db_engine):
     assert context["available_today_vnd"] == 2 * M
     v = create(api_client,wallet)
     assert v["review"]["funding"]["available_after_payment_vnd"] == 0
+    assert v["review"]["funding"]["wallet_after_payment_vnd"] == 2 * M
     r = confirm(api_client,v)
     assert r.status_code == 200, r.text
     receipt = r.json()["receipt"]
@@ -103,12 +104,70 @@ def test_expense_atomic_rollback_after_first_leg(wallet,api_client,db_engine,mon
 
 
 def test_expense_stale_balance_and_false_confirm(wallet,api_client,db_engine):
+    from app.services.expense_chat import active_expense_summary
+
     v = create(api_client,wallet)
+    with Session(db_engine) as db:
+        update_planning_config(db, "expense-hard", active_expense_case_id=v["case_id"])
+        db.commit()
     assert confirm(api_client,v,confirm=False).status_code == 422
     api_client.post(BASE+"/sandbox/transactions/simulate",json={"amount_vnd":100000,"direction":"OUTFLOW"}).raise_for_status()
     before = balances(db_engine)
+    path = URL + "/" + v["case_id"]
+    restored = api_client.get(path).raise_for_status().json()
+    assert restored["requires_refresh"] is True
+    assert restored["revision"] == v["revision"]
+    assert restored["receipt"] is None
+    with Session(db_engine) as db:
+        summary = active_expense_summary(db, "expense-hard")
+    assert summary["status"] == "STALE"
+    assert summary["missing_vnd"] is None
     assert confirm(api_client,v).status_code == 409
     assert balances(db_engine) == before
+    refreshed = api_client.put(path, json={"terms": wallet, "expected_revision": restored["revision"]}).raise_for_status().json()
+    assert refreshed["requires_refresh"] is False
+    assert refreshed["review"]["funding"]["wallet_capacity_vnd"] == 1_900_000
+    assert api_client.get(path).json() == refreshed
+    assert balances(db_engine) == before
+
+
+@pytest.mark.parametrize("bill", [0, 6_500_000])
+def test_24m_expense_uses_spendable_wallet_after_bills(api_client, db_engine, bill):
+    today = planning_date()
+    api_client.post(BASE + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 26*M, "expense_fixed_vnd": 9*M, "expense_var_avg_vnd": 6*M,
+    }}).raise_for_status()
+    with Session(db_engine) as db:
+        adapter = SandboxAdapter(db)
+        adapter.account("expense-hard", "EWALLET").available_balance_vnd = 20*M
+        adapter.account("expense-hard", "TUI_THAN_TAI").available_balance_vnd = 8*M
+        db.commit()
+    if bill:
+        api_client.put(BASE + "/cashflow/schedule", json={
+            "month": today.replace(day=1).isoformat(), "new_item_id": "manual-" + uuid4().hex,
+            "entry": {"kind": "BILL", "name": "Tiền nhà", "amount_vnd": bill, "settled": False,
+                      "due_date": today.isoformat()},
+        }).raise_for_status()
+    api_client.post(BASE + "/plan/solve", json={"skip_emergency_fund": True, "goals": [{
+        "goal_id": "goal", "title": "Mục tiêu", "target_amount_vnd": 45*M, "horizon_months": 10,
+    }]}).raise_for_status()
+    terms = {"amount_vnd": 24*M, "due_date": today.isoformat(), "calendar_reviewed": True, "allow_reserve": True}
+    case = create(api_client, terms)
+    funding = case["review"]["funding"]
+    assert case["review"]["current_commitment_gap_vnd"] == 4_500_000
+    assert funding["from_wallet_vnd"] == 20*M - bill
+    if bill:
+        assert funding["status"] == "SHORTFALL"
+        assert funding["from_reserve_vnd"] == 8*M and funding["missing_vnd"] == 2_500_000
+        before = balances(db_engine)
+        assert confirm(api_client, case).status_code == 409
+        assert balances(db_engine) == before
+    else:
+        assert funding["status"] == "FEASIBLE" and funding["from_reserve_vnd"] == 4*M
+        protected = create(api_client, terms | {"keep_current_contributions": True})
+        assert protected["review"]["funding"]["status"] == "NEEDS_INPUT"
+        receipt = confirm(api_client, case).raise_for_status().json()["receipt"]
+        assert receipt["wallet_after_vnd"] == 0 and receipt["reserve_after_vnd"] == 4*M
 
 
 def test_expense_concurrent_double_submit(wallet,api_client,db_engine):

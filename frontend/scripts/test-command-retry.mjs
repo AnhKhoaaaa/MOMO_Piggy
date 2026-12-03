@@ -70,6 +70,23 @@ test("save consent, payload and session are distinct commands", async () => {
   assert.equal(new Set(ids).size, 4);
 });
 
+test("expense confirmation conflict loads the stale card without resubmitting", async () => {
+  const { expenseApi } = load(path("expense.ts"));
+  const view = { caseId: "case", revision: 1, receipt: null, requiresRefresh: false };
+  const calls = [];
+  globalThis.fetch = async (_url, { method }) => {
+    calls.push(method);
+    return method === "POST"
+      ? new Response("{}", { status: 409 })
+      : new Response(JSON.stringify({ ...view, requiresRefresh: true }));
+  };
+  const returned = await expenseApi("stale-expense").confirm(view);
+  assert.equal(returned.requiresRefresh, true);
+  assert.equal(returned.receipt, null);
+  assert.deepEqual(await expenseApi("stale-expense").confirm(returned), returned);
+  assert.deepEqual(calls, ["POST", "GET"]);
+});
+
 test("reordered payload keys keep the unresolved command ID", async () => {
   const ids = [];
   globalThis.fetch = async (_url, options) => { ids.push(options.headers["Idempotency-Key"]); throw new Error("lost"); };

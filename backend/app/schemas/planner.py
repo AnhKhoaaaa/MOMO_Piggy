@@ -123,6 +123,7 @@ class EmergencyFundStatus(PlannerModel):
     target_vnd: Vnd
     current_vnd: Vnd
     is_sufficient: bool
+    earmarked_vnd: Vnd = 0
 
 
 class UncategorizedReviewItem(PlannerModel):
