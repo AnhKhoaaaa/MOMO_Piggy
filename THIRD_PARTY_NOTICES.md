@@ -10,12 +10,16 @@ Thông tin triển khai và inventory ghi nhận ngày 03/12/2026; không coi m�
 | Fintech-Sandbox-API | Nền mô hình ví/tài khoản, ledger, audit và migration core; đã điều chỉnh cho Piggy | https://github.com/thanhbinh55/Fintech-Sandbox-API — người đại diện xác nhận là mã của thành viên nhóm. Khai báo là tài sản có sẵn, không nhận là toàn bộ phát triển mới cho cuộc thi. |
 | Chuẩn hóa tiếng Việt tài chính (ITN) | `backend/app/services/vi_financial_itn.py`: tái triển khai quy tắc diễn đạt tiền/thời gian, kiểm chứng trích dẫn | Header chỉ rõ tham chiếu `Fintech-Sandbox-API/voice_copilot/app/vi_financial_itn.py`, commit `0c281da`. Không đóng gói Gipformer/STT hay toàn bộ voice-pay-mvp. |
 
-Repo nguồn có badge MIT trong README nhưng không tìm thấy file LICENSE tại checkout đã kiểm tra.
-Không tự suy ra quyền cấp lại toàn bộ tài sản bên thứ ba từ badge hoặc quyền sở hữu repo.
-Header ITN nguồn còn ghi “adapted ... from Zalo AI Challenge Vietnamese ITN” nhưng không có
-URL/giấy phép cụ thể. File Piggy là bộ chuẩn hóa riêng, không giống nguyên file nguồn; nguồn gốc
-quy tắc đã được giữ lại. Nhóm cần xác nhận nguồn thượng nguồn/giấy phép nếu có mã được sao chép;
-không khẳng định kiểm toán pháp lý hoàn tất khi chưa có bằng chứng này.
+Người đại diện xác nhận cả hai file ITN do nhóm tự viết; Piggy được viết lại hoàn toàn,
+chỉ dẫn chiếu quy ước từ lóng tiền tệ đã thống nhất ở repo nền. Ghi chú “adapted ... from
+Zalo AI Challenge Vietnamese ITN” trong repo nền chỉ nói về tham khảo ý tưởng/quy ước
+chuẩn hóa, không sao chép mã từ repo/thư viện ngoài; vì vậy không có mã ITN bên thứ ba
+cần gán giấy phép. Đối chiếu hai file không thấy đoạn dài trùng nguyên văn. Đây là xác
+nhận nguồn gốc của tác giả/nhóm, không phải kết luận chỉ suy từ phép so sánh văn bản.
+
+Repo nền có badge MIT nhưng không có file LICENSE tại checkout kiểm tra; quyền tái sử
+dụng phần do thành viên viết được nhóm xác nhận. Mã Piggy do nhóm bàn giao theo LICENSE
+ở gốc, vẫn giữ khai báo tài sản có sẵn để phân biệt phần kế thừa và phần phát triển mới.
 
 ## Hình ảnh, icon, font và dữ liệu
 

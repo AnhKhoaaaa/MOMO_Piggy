@@ -10,7 +10,7 @@ Ngày rà soát: **03/12/2026**. Phạm vi là code/config đang chạy trên AW
 | Sản phẩm dùng trực tuyến, không phụ thuộc máy local | AWS EC2, HTTPS tại https://piggy.13-214-159-125.sslip.io/app; không cần đăng nhập. Tắt laptop không tắt server. |
 | AI là thành phần cốt lõi | AI hỗ trợ phân loại, hiểu yêu cầu, điều phối công cụ và giải thích. Solver/ledger chịu trách nhiệm số và ghi sổ. OpenAI thật đã gọi thành công trên AWS, không fallback trong probe. |
 | Toàn bộ source ZIP + README cách chạy/công nghệ/khai báo | README gốc, THIRD_PARTY_NOTICES.md, inventory docs/legal và scripts/build_submission.py. ZIP tạo từ commit đã chốt, có manifest SHA-256, không chứa secrets hay dependency binary. |
-| Tài sản có sẵn và giấy phép | Đã liệt kê mã nền của thành viên, Codex/Claude Code, asset Piggy, Be Vietnam Pro, dependency và nguồn dữ liệu. Điểm cần xác minh ITN thượng nguồn ghi bên dưới. |
+| Tài sản có sẵn và giấy phép | Đã liệt kê mã nền của thành viên, Codex/Claude Code, asset Piggy, Be Vietnam Pro, dependency và nguồn dữ liệu. Nguồn gốc ITN được người đại diện xác nhận bên dưới. |
 | PDF hướng dẫn ≤1 trang A4 | Thành viên phụ trách tài liệu xuất PDF, ghi URL và “không cần đăng nhập”, dùng hồ sơ mẫu; link Markdown trong repo không thay thế PDF. |
 | Slide PDF ≤10 trang | Thành viên phụ trách slide; mô tả đúng OpenAI/solver/kho tham chiếu, tránh ghi runtime Bedrock/AgentCore hoặc RAG hoàn chỉnh. |
 | MP4 ≤3 phút | Thành viên phụ trách quay sản phẩm đang chạy thật; link trực tiếp file trên Drive, “bất kỳ ai có link — người xem”. |
@@ -52,10 +52,10 @@ video cần tự chạy lại UI trên link public; chưa đánh dấu UI end-to
 - Có lượt giải thích còn đề nghị đối chiếu khoản chi đã ghi; không ghi tiền trùng trong ca đã kiểm.
 - Public không có tài khoản người dùng hay quota riêng từng người. Chỉ demo bằng dữ liệu mô phỏng.
 - API key, database, SSH key và mật khẩu AWS không nằm trong source ZIP/PDF/video.
-- Nhóm xác nhận mã Fintech-Sandbox-API thuộc thành viên. Header ITN nguồn nhắc Zalo AI Challenge
-  nhưng chưa có URL/license đi kèm; cần tác giả xác nhận chỉ tham khảo ý tưởng/quy tắc hay có sao chép
-  mã thượng nguồn. Nếu có sao chép, bổ sung nguồn, giấy phép và notice tương ứng trước khi khẳng định
-  đã đáp ứng đầy đủ quyền sở hữu. Không giả định badge MIT của repo nguồn bao phủ mọi phần.
+- Nhóm xác nhận mã Fintech-Sandbox-API thuộc thành viên. ITN ở cả hai repo do nhóm tự viết;
+  Piggy được viết lại, chỉ dẫn chiếu quy ước nội bộ. Tham khảo Zalo AI Challenge trong header
+  repo nền là tham khảo ý tưởng, không sao chép mã ngoài, theo xác nhận người đại diện ngày
+  03/12/2026. Đã ghi rõ căn cứ này trong THIRD_PARTY_NOTICES.md.
 
 ## Checklist chuyển cho các thành viên
 

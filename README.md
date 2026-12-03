@@ -129,4 +129,4 @@ python3 scripts/build_submission.py --output /tmp/piggy-source.zip
 Gói không chứa lịch sử Git, dependency cài sẵn, file môi trường thật, DB hay private key.
 Cần API key riêng khi dựng lại; tuyệt đối không gửi key vận hành trong bài nộp.
 License MIT ở [LICENSE](LICENSE) áp dụng phần mã nguồn của đội; tài sản/phần mềm bên thứ ba
-vẫn theo giấy phép riêng trong khai báo. Thông tin còn cần xác minh được đánh dấu trong tài liệu bàn giao.
+vẫn theo giấy phép riêng trong khai báo. Phần vận hành và các thành phần bài nộp còn do nhóm thực hiện được ghi trong tài liệu bàn giao.
