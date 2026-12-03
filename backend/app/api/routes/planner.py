@@ -18,7 +18,12 @@ from app.schemas.core import (
     CombineTaskOption,
     CorePlanSolveRequest,
 )
-from app.schemas.evolution import EvolutionPreviewRequest, EvolutionResult
+from app.schemas.evolution import (
+    EvolutionPreviewRequest,
+    EvolutionRecalculateRequest,
+    EvolutionRecalculateResult,
+    EvolutionResult,
+)
 from app.schemas.planner import (
     AdvancePeriodResponse,
     ApplyShockV2Request,
@@ -770,3 +775,24 @@ async def evolve_plan_preview(
         db.rollback()
     engine = PlanEvolutionEngine(policy=policy, settings=settings)
     return await engine.evolve(snapshot)
+
+
+@router.post("/sessions/{session_id}/plan/evolve-recalculate", response_model=EvolutionRecalculateResult)
+def evolve_plan_recalculate(
+    session_id: str,
+    payload: EvolutionRecalculateRequest,
+    db: DatabaseSession,
+) -> EvolutionRecalculateResult:
+    """Idea #15 Step 2: Build pure-Python non-linear phased plan P1 protecting selected scenarios."""
+    settings = LLMSettings()
+    if not settings.plan_evolution_enabled:
+        raise HTTPException(status_code=404, detail="Plan evolution preview is disabled")
+    if db.get(DemoSession, session_id) is None:
+        raise HTTPException(status_code=404, detail="Sandbox session not found")
+    try:
+        policy = load_policy()
+        snapshot = build_planning_snapshot(db, session_id, payload, policy=policy)
+    finally:
+        db.rollback()
+    engine = PlanEvolutionEngine(policy=policy, settings=settings)
+    return engine.recalculate_for_selected(snapshot, payload.selected_scenarios)

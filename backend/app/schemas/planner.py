@@ -14,6 +14,7 @@ from pydantic import (
     StrictInt,
     StringConstraints,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -444,11 +445,27 @@ class ProductAllocation(PlannerModel):
     liquidity_days: MonthIndex
 
 
+class GoalProjectionSlice(PlannerModel):
+    goal_id: Identifier
+    title: str
+    accumulated_vnd: Vnd
+    target_amount_vnd: PositiveVnd
+    progress_ratio: Ratio
+
+
 class ProjectionPoint(PlannerModel):
     month: MonthIndex
     principal_vnd: Vnd
     expected_vnd: Vnd
     pessimistic_vnd: Vnd
+    goal_values: list[GoalProjectionSlice] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        data = handler(self)
+        if not self.goal_values:
+            data.pop("goal_values", None)
+        return data
 
 
 class GoalProjection(PlannerModel):

@@ -9,18 +9,22 @@ from app.schemas.evolution import (
     CandidateSchedule,
     CompiledMonthlyDelta,
     EvidenceStatus,
+    EvolutionRecalculateResult,
     GateViolation,
     GoalOutcome,
     MagnitudeBand,
     MonthlyContributionAllocation,
     MonthlyContributionEntry,
+    MonthlySchedulePoint,
     MonthlyTracePoint,
     OpportunityResult,
+    PhasedSchedulePhase,
     PhasedScheduleSummary,
     PlanComparisonDeltas,
     PlanEvaluation,
     PlanPatch,
     PlanningSnapshot,
+    ScenarioComparisonItem,
     ScenarioEvaluation,
     ScenarioEventSpec,
     ScenarioSource,
@@ -596,9 +600,9 @@ def build_candidate_schedule(
             )
         )
 
-    return CandidateSchedule(
+    schedule = CandidateSchedule(
         schedule_id=f"CAND_{patch.patch_id}",
-        label_vi=patch.rationale_vi,
+        label_vi="Phương án điều chỉnh",
         is_baseline=False,
         patch=patch,
         horizon_months=horizon,
@@ -607,6 +611,53 @@ def build_candidate_schedule(
         monthly_entries=monthly_entries,
         has_phased_schedule=has_phased,
     )
+    changes_vi = describe_patch_changes_vi(snapshot, schedule)
+    if changes_vi:
+        schedule = schedule.model_copy(update={"label_vi": " ".join(changes_vi)})
+    return schedule
+
+
+def describe_patch_changes_vi(
+    snapshot: PlanningSnapshot,
+    schedule: CandidateSchedule | None,
+) -> list[str]:
+    """Build deterministic, jargon-free Vietnamese bullet points from structured PatchOps."""
+    if schedule is None or schedule.patch is None:
+        return []
+    goal_map = {g.goal_id: g for g in snapshot.goals}
+    lines: list[str] = []
+    for op in schedule.patch.ops:
+        if op.op == "PHASED_CONTRIBUTION":
+            g = goal_map.get(op.goal_id)
+            title = g.title if g else "mục tiêu"
+            early_amt = schedule.monthly_entries[0].goal_contributions.get(op.goal_id, 0) if schedule.monthly_entries else 0
+            catchup_idx = min(len(schedule.monthly_entries) - 1, op.early_months)
+            catchup_amt = (
+                schedule.monthly_entries[catchup_idx].goal_contributions.get(op.goal_id, 0)
+                if schedule.monthly_entries
+                else 0
+            )
+            lines.append(
+                (
+                    f"Trong {op.early_months} tháng đầu, tạm giảm mức góp «{title}» xuống {early_amt:,} đ/tháng để giữ đệm dự phòng; "
+                    f"từ tháng {op.early_months + 1} trở đi tăng lên {catchup_amt:,} đ/tháng để vẫn đạt mục tiêu đúng hạn."
+                ).replace(",", ".")
+            )
+        elif op.op == "TRIM_VARIABLE_SPENDING":
+            lines.append(
+                f"Tiết giảm khoảng {schedule.approved_variable_trim_vnd:,} đ/tháng chi tiêu linh hoạt để bổ sung vào quỹ dự phòng.".replace(",", ".")
+            )
+        elif op.op == "SHIFT_FLEXIBLE_GOAL":
+            g = goal_map.get(op.goal_id)
+            title = g.title if g else "mục tiêu linh hoạt"
+            lines.append(f"Giãn kỳ hạn mục tiêu «{title}» thêm {op.extra_months} tháng để giảm áp lực góp mỗi tháng.")
+        elif op.op == "BOOST_EF_RESERVE":
+            lines.append("Tạm ưu tiên giữ tiền mặt trong quỹ dự phòng ở 2 tháng đầu, rồi góp bù lại cho mục tiêu linh hoạt.")
+        elif op.op == "OPTIMIZE_YIELD_ALLOCATION":
+            g = goal_map.get(op.goal_id)
+            title = g.title if g else "mục tiêu"
+            lines.append(f"Điều chỉnh tỷ trọng kênh tích lũy phù hợp cho mục tiêu «{title}» trong ngưỡng rủi ro đã chọn.")
+    return lines
 
 
 def evaluate_schedule_on_scenario(
@@ -968,11 +1019,15 @@ def ranking_key(ev: PlanEvaluation) -> tuple:
 
 
 def strictly_better_than_baseline(cand: PlanEvaluation, p0: PlanEvaluation) -> bool:
-    """Candidate replaces P0 only if it is eligible AND strictly improves core metrics or fixes P0 gate failure."""
+    """Candidate replaces baseline only if it is eligible and genuinely improves safety or fixes a failure."""
     if not cand.is_eligible:
         return False
     if not p0.is_eligible:
         return True
+    # When baseline already passes all safety rules with 0 EF shortfall everywhere,
+    # avoid emitting cosmetic recommendations that alter budget for 0 đ gain.
+    if p0.worst_adverse_ef_shortfall_vnd == 0 and p0.total_adverse_ef_shortfall_vnd == 0:
+        return False
     cand_first_three = (
         cand.worst_adverse_ef_shortfall_vnd,
         cand.total_adverse_ef_shortfall_vnd,
@@ -998,39 +1053,92 @@ def evaluate_opportunity(
         max(0, d.income_delta_vnd) for d in opp_scenario.monthly_deltas
     )
     start_m = min((ev.start_month for ev in opp_scenario.events), default=1)
-    safe_step = _rounding_step(total_extra_inflow, policy)
-    extra_safe = _floor_unit(round(total_extra_inflow * 0.70), safe_step)
+    is_recurring_raise = any(
+        ev.event_type in ("SALARY_RAISE", "JOB_SWITCH_RAISE") for ev in opp_scenario.events
+    )
+    event_amount_vnd = (
+        opp_scenario.monthly_deltas[start_m - 1].income_delta_vnd
+        if is_recurring_raise and 1 <= start_m <= len(opp_scenario.monthly_deltas)
+        else total_extra_inflow
+    )
+    safe_step = _rounding_step(event_amount_vnd or total_extra_inflow, policy)
+    extra_safe = _floor_unit(round((event_amount_vnd if is_recurring_raise else total_extra_inflow) * 0.70), safe_step)
 
-    # Estimate months saved for primary/first eligible goal if extra safe contribution were applied post-event.
-    months_saved = 0
+    # Pick the primary goal that benefits most (or first goal) to compute clear months-saved impact.
     primary_goal = snapshot.goals[0]
-    planned_monthly = schedule.monthly_entries[0].goal_contributions.get(primary_goal.goal_id, 0)
-    if extra_safe > 0 and planned_monthly > 0:
-        r_pct = schedule.monthly_entries[0].goal_annual_rates_pct.get(primary_goal.goal_id, 0.0)
+    best_months_saved = 0
+    best_orig_m = primary_goal.horizon_months
+    best_acc_m = primary_goal.horizon_months
+
+    for g in snapshot.goals:
+        planned_monthly = schedule.monthly_entries[0].goal_contributions.get(g.goal_id, 0) if schedule.monthly_entries else 0
+        if planned_monthly <= 0:
+            continue
+        r_pct = schedule.monthly_entries[0].goal_annual_rates_pct.get(g.goal_id, 0.0)
         r_m = (Decimal(str(r_pct)) / Decimal(100)) / Decimal(12)
         with localcontext() as ctx:
             ctx.prec = 64
-            bal = Decimal(primary_goal.existing_savings_vnd)
-            reached_m = primary_goal.horizon_months
-            for m in range(1, primary_goal.horizon_months + 1):
+            bal_base = Decimal(g.existing_savings_vnd)
+            orig_reached = g.horizon_months
+            for m in range(1, g.horizon_months + 1):
                 entry_amt = (
-                    schedule.monthly_entries[m - 1].goal_contributions.get(primary_goal.goal_id, 0)
+                    schedule.monthly_entries[m - 1].goal_contributions.get(g.goal_id, 0)
                     if m <= len(schedule.monthly_entries)
                     else planned_monthly
                 )
-                extra_m = extra_safe if (
-                    m >= start_m
-                    and any(ev.event_type in ("SALARY_RAISE", "JOB_SWITCH_RAISE") for ev in opp_scenario.events)
-                ) else (extra_safe if m == start_m else 0)
-                bal = bal * (ONE + r_m) + Decimal(entry_amt + extra_m)
-                if bal >= Decimal(primary_goal.target_amount_vnd):
-                    reached_m = m
+                bal_base = bal_base * (ONE + r_m) + Decimal(entry_amt)
+                if bal_base >= Decimal(g.target_amount_vnd):
+                    orig_reached = m
                     break
-            months_saved = max(0, primary_goal.horizon_months - reached_m)
+
+            bal_opp = Decimal(g.existing_savings_vnd)
+            acc_reached = g.horizon_months
+            for m in range(1, g.horizon_months + 1):
+                entry_amt = (
+                    schedule.monthly_entries[m - 1].goal_contributions.get(g.goal_id, 0)
+                    if m <= len(schedule.monthly_entries)
+                    else planned_monthly
+                )
+                extra_m = (
+                    extra_safe
+                    if (is_recurring_raise and m >= start_m)
+                    else (extra_safe if m == start_m else 0)
+                )
+                bal_opp = bal_opp * (ONE + r_m) + Decimal(entry_amt + extra_m)
+                if bal_opp >= Decimal(g.target_amount_vnd):
+                    acc_reached = m
+                    break
+            saved = max(0, orig_reached - acc_reached)
+            if saved > best_months_saved or (g.goal_id == primary_goal.goal_id and best_months_saved == 0):
+                primary_goal = g
+                best_months_saved = saved
+                best_orig_m = orig_reached
+                best_acc_m = acc_reached
+
+    months_saved = best_months_saved
+    if is_recurring_raise:
+        actionable_summary_vi = (
+            f"Nếu thu nhập tăng thêm {event_amount_vnd:,} đ/tháng từ tháng {start_m}, "
+            f"bạn có thể góp thêm {extra_safe:,} đ mỗi tháng mà vẫn giữ an toàn dự phòng"
+            + (
+                f" — giúp mục tiêu «{primary_goal.title}» về đích sớm hơn {months_saved} tháng (tháng {best_acc_m} thay vì tháng {best_orig_m})."
+                if months_saved > 0
+                else f" để tăng tốc quỹ mục tiêu «{primary_goal.title}»."
+            )
+        ).replace(",", ".")
+    else:
+        actionable_summary_vi = (
+            f"Nếu có khoản thưởng khoảng {event_amount_vnd:,} đ vào tháng {start_m}, "
+            f"bạn có thể trích thêm {extra_safe:,} đ góp vào «{primary_goal.title}»"
+            + (
+                f" để hoàn thành sớm hơn {months_saved} tháng (tháng {best_acc_m} thay vì tháng {best_orig_m})."
+                if months_saved > 0
+                else " mà vẫn giữ nguyên lớp đệm dự phòng."
+            )
+        ).replace(",", ".")
 
     condition_vi = (
-        f"Chỉ tính nếu kịch bản «{opp_scenario.title_vi}» thực sự xảy ra từ tháng {start_m} "
-        "(không cộng vào điểm chống chịu chính)."
+        f"Khoản này chưa được cộng vào kế hoạch chính để tránh hụt tiền nếu không về đúng hẹn (từ tháng {start_m})."
     )
     return OpportunityResult(
         scenario_id=opp_scenario.scenario_id,
@@ -1042,6 +1150,12 @@ def evaluate_opportunity(
         confirmation_prompt_vi=opp_scenario.confirmation_prompt_vi,
         extra_safe_contribution_vnd=extra_safe,
         months_saved=months_saved,
+        target_goal_title=primary_goal.title,
+        event_amount_vnd=event_amount_vnd,
+        event_start_month=start_m,
+        original_completion_month=best_orig_m,
+        accelerated_completion_month=best_acc_m,
+        actionable_summary_vi=actionable_summary_vi,
         evaluation=eval_res,
     )
 
@@ -1092,4 +1206,629 @@ def build_comparison_deltas(
         monthly_resolution_note_vi=(
             f"Mô phỏng theo kỳ tháng (1–{horizon_months} tháng) theo đúng quy ước của bộ giải Piggy."
         ),
+    )
+
+
+def _fmt_vnd(amount: int) -> str:
+    return f"{amount:,}".replace(",", ".")
+
+
+def evaluate_stress_schedule_on_scenario(
+    snapshot: PlanningSnapshot,
+    schedule: CandidateSchedule,
+    scenario: ScenarioSpec,
+    policy: PlannerPolicy,
+) -> ScenarioEvaluation:
+    """Two-step stress evaluator: keeps goal contributions active during shocks, never dumps unallocated surplus into EF, and marks FAIL strictly when EF < 0."""
+    horizon = snapshot.horizon_months
+    delta_map = {d.month_index: d for d in scenario.monthly_deltas}
+    entry_map = {e.month_index: e for e in schedule.monthly_entries}
+
+    ef_balance = snapshot.initial_ef_vnd
+    goal_balances: dict[str, Decimal] = {
+        g.goal_id: Decimal(g.existing_savings_vnd) for g in snapshot.goals
+    }
+
+    monthly_trace: list[MonthlyTracePoint] = []
+    violations: list[GateViolation] = []
+    worst_ef_shortfall = 0
+    total_ef_shortfall = 0
+    min_ef_balance = ef_balance
+    first_fail_month: int | None = None
+
+    with localcontext() as ctx:
+        ctx.prec = 64
+        for m in range(1, horizon + 1):
+            delta = delta_map.get(m)
+            income_delta = delta.income_delta_vnd if delta else 0
+            essential_delta = delta.essential_expense_delta_vnd if delta else 0
+            unexpected = delta.unexpected_expense_vnd if delta else 0
+
+            entry = entry_map[m]
+            income_m = max(0, snapshot.income_stable_vnd + income_delta)
+            essential_m = max(0, snapshot.expense_fixed_vnd + essential_delta)
+            variable_m = max(0, snapshot.expense_var_avg_vnd - entry.variable_spending_trim_vnd)
+            goal_outflow = sum(entry.goal_contributions.values())
+            starting_liquid = ef_balance
+
+            shock_cash_impact = (essential_m + variable_m + unexpected + goal_outflow) - income_m
+            if shock_cash_impact > 0:
+                ef_end = ef_balance - shock_cash_impact
+            else:
+                ef_end = ef_balance + min(entry.ef_reserve_vnd, -shock_cash_impact)
+
+            if ef_end < 0:
+                short = abs(ef_end)
+                if first_fail_month is None:
+                    first_fail_month = m
+                    violations.append(
+                        GateViolation(
+                            gate_code="LIQUIDITY_NEGATIVE",
+                            first_month=m,
+                            shortfall_vnd=short,
+                            actual_vnd=ef_end,
+                            threshold_vnd=0,
+                            message_vi=f"Tháng {m}: quỹ dự phòng âm {short:,} đ.".replace(",", "."),
+                        )
+                    )
+
+            deficit = max(0, -ef_end)
+            worst_ef_shortfall = max(worst_ef_shortfall, deficit)
+            total_ef_shortfall += deficit
+            min_ef_balance = min(min_ef_balance, ef_end)
+
+            for g in snapshot.goals:
+                c_amt = entry.goal_contributions.get(g.goal_id, 0)
+                annual_rate = Decimal(str(entry.goal_annual_rates_pct.get(g.goal_id, 0.0))) / Decimal(100)
+                r_m = annual_rate / Decimal(12)
+                if m <= max(g.horizon_months, horizon):
+                    goal_balances[g.goal_id] = goal_balances[g.goal_id] * (ONE + r_m) + Decimal(c_amt)
+
+            ef_balance = ef_end
+            goal_total = sum(
+                max(0, int(bal.to_integral_value(rounding=ROUND_FLOOR)))
+                for bal in goal_balances.values()
+            )
+            monthly_trace.append(
+                MonthlyTracePoint(
+                    month_index=m,
+                    starting_liquid_vnd=starting_liquid,
+                    income_vnd=income_m,
+                    essential_expense_vnd=essential_m,
+                    variable_expense_vnd=variable_m,
+                    unexpected_expense_vnd=unexpected,
+                    planned_contribution_vnd=goal_outflow,
+                    ef_balance_vnd=ef_end,
+                    ef_shortfall_vnd=deficit,
+                    liquid_cash_end_vnd=ef_end,
+                    goal_total_balance_vnd=goal_total,
+                )
+            )
+
+    goal_outcomes: list[GoalOutcome] = []
+    total_goal_shortfall = 0
+    for g in snapshot.goals:
+        eval_m = min(horizon, g.horizon_months)
+        bal = goal_balances[g.goal_id]
+        if g.horizon_months < horizon:
+            with localcontext() as ctx:
+                ctx.prec = 64
+                b_tmp = Decimal(g.existing_savings_vnd)
+                for mm in range(1, eval_m + 1):
+                    ent = entry_map[mm]
+                    c_amt = ent.goal_contributions.get(g.goal_id, 0)
+                    r_m = (Decimal(str(ent.goal_annual_rates_pct.get(g.goal_id, 0.0))) / Decimal(100)) / Decimal(12)
+                    b_tmp = b_tmp * (ONE + r_m) + Decimal(c_amt)
+                bal = b_tmp
+        proj_vnd = max(0, int(bal.to_integral_value(rounding=ROUND_FLOOR)))
+        ratio = min(1.0, proj_vnd / g.target_amount_vnd) if g.target_amount_vnd > 0 else 1.0
+        milestone_target = (
+            g.target_amount_vnd
+            if g.horizon_months <= horizon
+            else min(
+                g.target_amount_vnd,
+                g.existing_savings_vnd + round((g.target_amount_vnd - g.existing_savings_vnd) * eval_m / g.horizon_months),
+            )
+        )
+        shortfall_vnd = max(0, milestone_target - proj_vnd)
+        total_goal_shortfall += shortfall_vnd
+        goal_outcomes.append(
+            GoalOutcome(
+                goal_id=g.goal_id,
+                title=g.title,
+                original_target_vnd=g.target_amount_vnd,
+                original_horizon_months=g.horizon_months,
+                evaluated_month=eval_m,
+                projected_balance_vnd=proj_vnd,
+                completion_ratio=ratio,
+                shortfall_vnd=shortfall_vnd,
+            )
+        )
+
+    return ScenarioEvaluation(
+        scenario_id=scenario.scenario_id,
+        category=scenario.category,
+        source=scenario.source,
+        title_vi=scenario.title_vi,
+        all_hard_gates_passed=not violations,
+        gate_violations=violations,
+        first_affected_month=first_fail_month,
+        worst_ef_shortfall_vnd=worst_ef_shortfall,
+        total_ef_shortfall_vnd=total_ef_shortfall,
+        min_ef_balance_vnd=min_ef_balance,
+        total_goal_shortfall_vnd=total_goal_shortfall,
+        goal_outcomes=goal_outcomes,
+        monthly_trace=monthly_trace,
+    )
+
+
+def _split_goal_budget(
+    total_goal_vnd: int,
+    target_ratios: dict[str, int],
+    active_goal_ids: list[str],
+    step: int,
+    solver: PortfolioSolver,
+    goal_weights_map: dict[str, dict[ProductId, float]],
+    policy: PlannerPolicy,
+) -> dict[str, int]:
+    """Distribute monthly goal contribution across active goals respecting min_order splits."""
+    if total_goal_vnd <= 0 or not active_goal_ids:
+        return {}
+    weight_sum = sum(max(1, target_ratios.get(gid, 1)) for gid in active_goal_ids)
+    out: dict[str, int] = {}
+    remaining = total_goal_vnd
+    for idx, gid in enumerate(active_goal_ids):
+        if idx == len(active_goal_ids) - 1:
+            raw = remaining
+        else:
+            raw = _floor_unit(
+                round(total_goal_vnd * max(1, target_ratios.get(gid, 1)) / max(1, weight_sum)),
+                step,
+            )
+            raw = min(raw, remaining)
+        if raw > 0:
+            split = solver._split(raw, goal_weights_map[gid])
+            min_ok = all(
+                p_amt >= policy.products[pid].min_order_vnd
+                for pid, p_amt in split.items()
+                if p_amt > 0
+            )
+            if sum(split.values()) == raw and min_ok:
+                out[gid] = raw
+                remaining -= raw
+    return out
+
+
+def _build_p1_candidate_schedule(
+    snapshot: PlanningSnapshot,
+    p0_schedule: CandidateSchedule,
+    *,
+    target_ef_build_vnd: int,
+    build_window: int,
+    budget_cap: int,
+    policy: PlannerPolicy,
+    solver: PortfolioSolver,
+    goal_weights_map: dict[str, dict[ProductId, float]],
+    goal_rate_pct: dict[str, float],
+) -> tuple[CandidateSchedule, list[SolverGoal], int, int, int]:
+    """Construct a 2-phase schedule: Phase 1 fills target EF first then stops; Phase 2 catches up or extends horizon."""
+    horizon = snapshot.horizon_months
+    p0_goal_amt = {
+        g.goal_id: snapshot.baseline_goal_contributions.get(g.goal_id, 0) for g in snapshot.goals
+    }
+    p0_goal_total = sum(p0_goal_amt.values())
+    step = _rounding_step(max(budget_cap, p0_goal_total, 1), policy)
+
+    ef_by_m: dict[int, int] = {m: 0 for m in range(1, horizon + 1)}
+    goal_amt_by_m: dict[int, dict[str, int]] = {m: {} for m in range(1, horizon + 1)}
+
+    # Phase 1: allocate to EF first across 1..build_window, remainder to goals (up to p0_goal_total).
+    remaining_ef = max(0, target_ef_build_vnd)
+    ef_build_months = 0
+    actual_ef_built = 0
+    for m in range(1, build_window + 1):
+        ef_m = min(remaining_ef, budget_cap)
+        ef_m = min(ef_m, budget_cap)
+        if ef_m > 0:
+            ef_by_m[m] = ef_m
+            remaining_ef -= ef_m
+            actual_ef_built += ef_m
+            ef_build_months = m
+        active_ids = [g.goal_id for g in snapshot.goals if m <= g.horizon_months and p0_goal_amt[g.goal_id] > 0]
+        avail_goal = max(0, min(p0_goal_total, budget_cap - ef_m))
+        goal_amt_by_m[m] = _split_goal_budget(
+            avail_goal, p0_goal_amt, active_ids, step, solver, goal_weights_map, policy
+        )
+
+    # Calculate displaced goal contributions during Phase 1 (1..ef_build_months).
+    displaced_by_goal: dict[str, int] = {g.goal_id: 0 for g in snapshot.goals}
+    for m in range(1, max(1, ef_build_months) + 1):
+        for g in snapshot.goals:
+            if m <= g.horizon_months and p0_goal_amt[g.goal_id] > 0:
+                shortfall_m = max(0, p0_goal_amt[g.goal_id] - goal_amt_by_m[m].get(g.goal_id, 0))
+                displaced_by_goal[g.goal_id] += shortfall_m
+
+    total_displaced = sum(displaced_by_goal.values())
+    max_goal_h = max((g.horizon_months for g in snapshot.goals), default=horizon)
+    rem_horizon_months = max(0, max_goal_h - ef_build_months)
+
+    # Phase 2: ef_by_m[m] is strictly 0. Catch up within horizon if budget allows; else extend minimally.
+    extra_per_month = 0
+    horizon_delta_months = 0
+    if total_displaced > 0:
+        if rem_horizon_months > 0:
+            needed_extra = _ceil_unit((total_displaced + rem_horizon_months - 1) // rem_horizon_months, step)
+            if p0_goal_total + needed_extra <= budget_cap:
+                extra_per_month = needed_extra
+                horizon_delta_months = 0
+            else:
+                extra_per_month = max(0, _floor_unit(budget_cap - p0_goal_total, step))
+                caught_up = extra_per_month * rem_horizon_months
+                uncovered = max(0, total_displaced - caught_up)
+                phase2_monthly = max(p0_goal_total, min(budget_cap, p0_goal_total + extra_per_month))
+                horizon_delta_months = (
+                    max(1, (uncovered + phase2_monthly - 1) // phase2_monthly)
+                    if phase2_monthly > 0 and uncovered > 0
+                    else (1 if uncovered > 0 else 0)
+                )
+        else:
+            phase2_monthly = max(p0_goal_total, budget_cap)
+            horizon_delta_months = max(1, (total_displaced + phase2_monthly - 1) // max(1, phase2_monthly))
+
+    adjusted_goals = [
+        g.model_copy(
+            update={
+                "horizon_months": min(1200, g.horizon_months + horizon_delta_months)
+                if displaced_by_goal.get(g.goal_id, 0) > 0 and horizon_delta_months > 0
+                else g.horizon_months
+            }
+        )
+        for g in snapshot.goals
+    ]
+
+    phase2_goal_total = min(budget_cap, p0_goal_total + extra_per_month)
+    # Weight ratios in Phase 2 give boost weight to goals with displaced amounts.
+    phase2_ratios = {
+        g.goal_id: p0_goal_amt.get(g.goal_id, 0) + (displaced_by_goal.get(g.goal_id, 0) // max(1, rem_horizon_months or 1))
+        for g in adjusted_goals
+    }
+    for m in range(ef_build_months + 1, horizon + 1):
+        ef_by_m[m] = 0
+        active_ids = [g.goal_id for g in adjusted_goals if m <= g.horizon_months and p0_goal_amt.get(g.goal_id, 0) > 0]
+        goal_amt_by_m[m] = _split_goal_budget(
+            phase2_goal_total, phase2_ratios, active_ids, step, solver, goal_weights_map, policy
+        )
+
+    monthly_entries: list[MonthlyContributionEntry] = []
+    for m in range(1, horizon + 1):
+        contribs = goal_amt_by_m[m]
+        ef_res = ef_by_m[m]
+        rates_by_goal = {gid: goal_rate_pct.get(gid, 0.0) for gid in contribs}
+        allocs: list[MonthlyContributionAllocation] = []
+        for gid, amt in contribs.items():
+            if amt > 0:
+                split = solver._split(amt, goal_weights_map[gid])
+                for pid, p_amt in sorted(split.items()):
+                    if p_amt > 0:
+                        allocs.append(
+                            MonthlyContributionAllocation(
+                                goal_id=gid, product_id=pid, amount_vnd=p_amt
+                            )
+                        )
+        monthly_entries.append(
+            MonthlyContributionEntry(
+                month_index=m,
+                total_contribution_vnd=sum(contribs.values()) + ef_res,
+                ef_reserve_vnd=ef_res,
+                variable_spending_trim_vnd=0,
+                goal_contributions=contribs,
+                goal_annual_rates_pct=rates_by_goal,
+                allocations=allocs,
+            )
+        )
+
+    schedule = CandidateSchedule(
+        schedule_id="P1_PHASED_SAFE",
+        label_vi="Phương án ưu tiên quỹ dự phòng theo giai đoạn",
+        is_baseline=False,
+        patch=None,
+        horizon_months=horizon,
+        adjusted_goals=adjusted_goals,
+        approved_variable_trim_vnd=0,
+        monthly_entries=monthly_entries,
+        has_phased_schedule=ef_build_months > 0,
+    )
+    return schedule, adjusted_goals, ef_build_months, actual_ef_built, horizon_delta_months
+
+
+def build_safe_phased_plan(
+    snapshot: PlanningSnapshot,
+    compiled_scenarios: list[tuple[ScenarioSpec, str]],
+    policy: PlannerPolicy,
+) -> EvolutionRecalculateResult:
+    """Pure-Python Step 2 solver: prioritizes EF build just until worst selected scenario >= 0, then switches 100% to goals."""
+    horizon = snapshot.horizon_months
+    p0_schedule = build_baseline_schedule(snapshot, policy)
+    base_zero_scenario = compile_scenario(
+        snapshot,
+        scenario_id="BASE_VIEW",
+        category="BASE",
+        source="BASE",
+        title_vi="Kịch bản cơ sở",
+        events=[],
+    )
+
+    p0_evals = [
+        (sc, ev_summary, evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, sc, policy))
+        for sc, ev_summary in compiled_scenarios
+    ]
+    worst_sc, _, worst_p0_eval = min(p0_evals, key=lambda item: item[2].min_ef_balance_vnd)
+
+    if worst_p0_eval.min_ef_balance_vnd >= 0:
+        base_trace = evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, base_zero_scenario, policy).monthly_trace
+        p0_ef_m = p0_schedule.monthly_entries[0].ef_reserve_vnd if p0_schedule.monthly_entries else 0
+        p0_goal_m = sum(p0_schedule.monthly_entries[0].goal_contributions.values()) if p0_schedule.monthly_entries else 0
+        return EvolutionRecalculateResult(
+            status="already_safe",
+            snapshot_version=snapshot.snapshot_version,
+            summary_vi="Kế hoạch hiện tại đã đủ an toàn trước toàn bộ các tình huống bạn chọn (quỹ dự phòng không bị âm ở tháng nào).",
+            ef_needed_vnd=0,
+            ef_target_after_build_vnd=snapshot.initial_ef_vnd,
+            ef_build_months=0,
+            horizon_delta_months=0,
+            adjusted_goals=[g.model_copy(deep=True) for g in snapshot.goals],
+            phase_summaries=[
+                PhasedSchedulePhase(
+                    phase_label_vi="Giữ nguyên lộ trình hiện tại",
+                    start_month=1,
+                    end_month=horizon,
+                    ef_monthly_vnd=p0_ef_m,
+                    goal_monthly_vnd=p0_goal_m,
+                    total_monthly_vnd=p0_ef_m + p0_goal_m,
+                    note_vi="Không cần tạm hoãn hay giảm góp mục tiêu vì lớp đệm đã đủ chống chịu.",
+                )
+            ],
+            monthly_schedule=[
+                MonthlySchedulePoint(
+                    month_index=pt.month_index,
+                    ef_contribution_vnd=p0_schedule.monthly_entries[pt.month_index - 1].ef_reserve_vnd,
+                    goal_contribution_vnd=pt.planned_contribution_vnd,
+                    total_contribution_vnd=pt.planned_contribution_vnd + p0_schedule.monthly_entries[pt.month_index - 1].ef_reserve_vnd,
+                    ef_balance_base_vnd=max(0, pt.ef_balance_vnd),
+                    goal_balance_base_vnd=pt.goal_total_balance_vnd,
+                )
+                for pt in base_trace
+            ],
+            scenario_comparisons=[
+                ScenarioComparisonItem(
+                    scenario_id=sc.scenario_id,
+                    title_vi=sc.title_vi,
+                    event_summary_vi=ev_summary,
+                    baseline_min_ef_vnd=ev.min_ef_balance_vnd,
+                    safe_min_ef_vnd=ev.min_ef_balance_vnd,
+                    baseline_passed=ev.all_hard_gates_passed,
+                    safe_passed=ev.all_hard_gates_passed,
+                    baseline_trace=ev.monthly_trace,
+                    safe_trace=ev.monthly_trace,
+                )
+                for sc, ev_summary, ev in p0_evals
+            ],
+        )
+
+    # Extract goal product weights & rates for P1 splitting.
+    solver = PortfolioSolver(policy)
+    goal_alloc_map = {ga.goal_id: ga for ga in snapshot.baseline_simulation.goal_allocations}
+    ef_locked = snapshot.initial_ef_vnd < snapshot.ef_soft_target_vnd
+    base_risk = (
+        min(snapshot.risk_level, policy.emergency_fund.insufficient_risk_cap)
+        if ef_locked
+        else snapshot.risk_level
+    )
+    goal_weights_map: dict[str, dict[ProductId, float]] = {}
+    goal_rate_pct: dict[str, float] = {}
+    for g in snapshot.goals:
+        ga = goal_alloc_map.get(g.goal_id)
+        if ga and ga.buckets:
+            total_b = sum(b.monthly_vnd for b in ga.buckets)
+            goal_weights_map[g.goal_id] = {b.product_id: b.monthly_vnd / total_b for b in ga.buckets}
+            goal_rate_pct[g.goal_id] = float(solver._rate({b.product_id: b.monthly_vnd for b in ga.buckets}) * 100)
+        else:
+            w = solver._goal_weights(g, base_risk, ef_locked)
+            goal_weights_map[g.goal_id] = w
+            goal_rate_pct[g.goal_id] = float(solver._rate(w) * 100)
+
+    p0_monthly_total = (
+        p0_schedule.monthly_entries[0].ef_reserve_vnd + sum(p0_schedule.monthly_entries[0].goal_contributions.values())
+        if p0_schedule.monthly_entries
+        else 0
+    )
+    budget_cap = max(snapshot.baseline_simulation.budget_vnd, p0_monthly_total)
+    if snapshot.monthly_budget_override_vnd is not None:
+        budget_cap = max(p0_monthly_total, min(budget_cap, snapshot.monthly_budget_override_vnd))
+    step = _rounding_step(max(budget_cap, 1), policy)
+
+    first_fail_m = worst_p0_eval.first_affected_month or 1
+    build_window = max(1, first_fail_m - 1) if first_fail_m > 1 else 1
+    max_buildable = budget_cap * build_window
+    raw_worst_deficit = abs(worst_p0_eval.min_ef_balance_vnd)
+    start_ef_guess = _ceil_unit(raw_worst_deficit, step)
+
+    # Scan upward from minimal EF needed to cover the worst deficit until ALL selected scenarios stay >= 0.
+    best_tuple = None
+    max_units = max(1, max_buildable // step)
+    scan_targets: list[int] = []
+    # Fine grid starting from start_ef_guess (and below in case removing p0_ef changes things, or up to max_buildable).
+    start_unit = max(1, start_ef_guess // step) if budget_cap > 0 else 0
+    for u in range(start_unit, max_units + 1):
+        val = min(max_buildable, u * step)
+        if not scan_targets or scan_targets[-1] != val:
+            scan_targets.append(val)
+    if max_buildable > 0 and (not scan_targets or scan_targets[-1] != max_buildable):
+        scan_targets.append(max_buildable)
+
+    fallback_best_min_ef = None
+    for target_ef in scan_targets:
+        cand_sched, cand_goals, ef_months, built_vnd, h_delta = _build_p1_candidate_schedule(
+            snapshot,
+            p0_schedule,
+            target_ef_build_vnd=target_ef,
+            build_window=build_window,
+            budget_cap=budget_cap,
+            policy=policy,
+            solver=solver,
+            goal_weights_map=goal_weights_map,
+            goal_rate_pct=goal_rate_pct,
+        )
+        p1_evals = [
+            evaluate_stress_schedule_on_scenario(snapshot, cand_sched, sc, policy)
+            for sc, _ in compiled_scenarios
+        ]
+        min_ef_all = min(ev.min_ef_balance_vnd for ev in p1_evals)
+        if min_ef_all >= 0:
+            best_tuple = (cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals, False)
+            break
+        if fallback_best_min_ef is None or min_ef_all > fallback_best_min_ef[0]:
+            fallback_best_min_ef = (min_ef_all, cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals)
+
+    if best_tuple is None:
+        if fallback_best_min_ef is not None:
+            _, cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals = fallback_best_min_ef
+            best_tuple = (cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals, True)
+        else:
+            cand_sched, cand_goals, ef_months, built_vnd, h_delta = _build_p1_candidate_schedule(
+                snapshot,
+                p0_schedule,
+                target_ef_build_vnd=max_buildable,
+                build_window=build_window,
+                budget_cap=budget_cap,
+                policy=policy,
+                solver=solver,
+                goal_weights_map=goal_weights_map,
+                goal_rate_pct=goal_rate_pct,
+            )
+            p1_evals = [
+                evaluate_stress_schedule_on_scenario(snapshot, cand_sched, sc, policy)
+                for sc, _ in compiled_scenarios
+            ]
+            best_tuple = (cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals, min(e.min_ef_balance_vnd for e in p1_evals) < 0)
+
+    cand_sched, cand_goals, ef_months, built_vnd, h_delta, p1_evals, is_partial = best_tuple
+    base_trace = evaluate_stress_schedule_on_scenario(snapshot, cand_sched, base_zero_scenario, policy).monthly_trace
+
+    phase_summaries: list[PhasedSchedulePhase] = []
+    baseline_feasible = snapshot.baseline_simulation.feasibility.status == "FEASIBLE"
+    if ef_months > 0:
+        p1_ef_m = cand_sched.monthly_entries[0].ef_reserve_vnd
+        p1_goal_m = sum(cand_sched.monthly_entries[0].goal_contributions.values())
+        phase1_note = (
+            f"Tập trung tối đa khoản dư trong {ef_months} tháng đầu vào quỹ dự phòng (thêm {_fmt_vnd(built_vnd)} đ) "
+            "để giảm mức âm tiền mặt sâu nhất khi biến cố xảy ra."
+            if is_partial
+            else (
+                f"Góp quỹ dự phòng trước trong {ef_months} tháng đầu để tích lũy thêm {_fmt_vnd(built_vnd)} đ, "
+                "đưa tổng đệm lên mức đủ chống chịu biến cố đã chọn."
+            )
+        )
+        phase_summaries.append(
+            PhasedSchedulePhase(
+                phase_label_vi="Giai đoạn 1: Ưu tiên dựng quỹ dự phòng",
+                start_month=1,
+                end_month=ef_months,
+                ef_monthly_vnd=p1_ef_m,
+                goal_monthly_vnd=p1_goal_m,
+                total_monthly_vnd=p1_ef_m + p1_goal_m,
+                note_vi=phase1_note,
+            )
+        )
+    if ef_months < horizon:
+        next_entry = cand_sched.monthly_entries[ef_months]
+        p2_goal_m = sum(next_entry.goal_contributions.values())
+        if h_delta > 0:
+            phase2_tail = f"dồn toàn lực vào mục tiêu (dự kiến lùi thêm {h_delta} tháng để giữ an toàn tiền mặt)."
+        elif not is_partial and baseline_feasible:
+            phase2_tail = "chuyển toàn lực vào mục tiêu — giữ nguyên ngày về đích ban đầu nhờ phần dư hằng tháng."
+        else:
+            phase2_tail = f"chuyển sang góp {_fmt_vnd(p2_goal_m)} đ/tháng cho mục tiêu."
+        phase_summaries.append(
+            PhasedSchedulePhase(
+                phase_label_vi="Giai đoạn 2: Dừng góp quỹ, tập trung mục tiêu",
+                start_month=ef_months + 1,
+                end_month=horizon,
+                ef_monthly_vnd=0,
+                goal_monthly_vnd=p2_goal_m,
+                total_monthly_vnd=p2_goal_m,
+                note_vi=f"Từ tháng {ef_months + 1} trở đi ngừng góp thêm quỹ dự phòng (0 đ) và {phase2_tail}",
+            )
+        )
+
+    monthly_schedule = [
+        MonthlySchedulePoint(
+            month_index=pt.month_index,
+            ef_contribution_vnd=cand_sched.monthly_entries[pt.month_index - 1].ef_reserve_vnd,
+            goal_contribution_vnd=pt.planned_contribution_vnd,
+            total_contribution_vnd=pt.planned_contribution_vnd + cand_sched.monthly_entries[pt.month_index - 1].ef_reserve_vnd,
+            ef_balance_base_vnd=max(0, pt.ef_balance_vnd),
+            goal_balance_base_vnd=pt.goal_total_balance_vnd,
+        )
+        for pt in base_trace
+    ]
+
+    comparisons = [
+        ScenarioComparisonItem(
+            scenario_id=sc.scenario_id,
+            title_vi=sc.title_vi,
+            event_summary_vi=ev_summary,
+            baseline_min_ef_vnd=p0_ev.min_ef_balance_vnd,
+            safe_min_ef_vnd=p1_ev.min_ef_balance_vnd,
+            baseline_passed=p0_ev.all_hard_gates_passed,
+            safe_passed=p1_ev.all_hard_gates_passed,
+            baseline_trace=p0_ev.monthly_trace,
+            safe_trace=p1_ev.monthly_trace,
+        )
+        for (sc, ev_summary, p0_ev), p1_ev in zip(p0_evals, p1_evals, strict=True)
+    ]
+
+    ef_after_build = snapshot.initial_ef_vnd + built_vnd
+    if is_partial:
+        worst_after = min(e.min_ef_balance_vnd for e in p1_evals)
+        worst_before_abs = abs(worst_p0_eval.min_ef_balance_vnd)
+        after_phrase = (
+            f"âm {_fmt_vnd(abs(worst_after))} đ" if worst_after < 0 else f"còn {_fmt_vnd(worst_after)} đ"
+        )
+        summary_vi = (
+            f"Đã tối đa hóa lớp đệm trong {ef_months} tháng đầu (thêm {_fmt_vnd(built_vnd)} đ) để giảm mức âm sâu nhất "
+            f"từ âm {_fmt_vnd(worst_before_abs)} đ xuống {after_phrase}."
+        )
+        partial_note = (
+            "Biến cố này xảy ra quá sớm hoặc quá lớn so với khoản dư hằng tháng — bạn nên kết hợp tạm dừng góp mục tiêu trong đúng tháng xảy ra sự cố để giữ an toàn tiền mặt."
+        )
+    else:
+        horizon_txt = (
+            "nhưng vẫn hoàn thành mục tiêu đúng hạn ban đầu nhờ phần dư hằng tháng."
+            if (h_delta == 0 and baseline_feasible)
+            else (
+                "và giữ quỹ an toàn không bị âm."
+                if h_delta == 0
+                else f"và mục tiêu lùi thêm {h_delta} tháng."
+            )
+        )
+        summary_vi = (
+            f"Ưu tiên góp quỹ dự phòng thêm {_fmt_vnd(built_vnd)} đ trong {ef_months} tháng đầu "
+            f"(sau đó dừng đóng quỹ), giúp mọi kịch bản đã chọn đều không bị âm tiền mặt, {horizon_txt}"
+        )
+        partial_note = None
+
+    return EvolutionRecalculateResult(
+        status="partial_coverage" if is_partial else "adjusted",
+        snapshot_version=snapshot.snapshot_version,
+        summary_vi=summary_vi,
+        ef_needed_vnd=built_vnd,
+        ef_target_after_build_vnd=ef_after_build,
+        ef_build_months=ef_months,
+        horizon_delta_months=h_delta,
+        adjusted_goals=cand_goals,
+        phase_summaries=phase_summaries,
+        monthly_schedule=monthly_schedule,
+        scenario_comparisons=comparisons,
+        partial_coverage_note_vi=partial_note,
     )
