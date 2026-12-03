@@ -16,6 +16,8 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def offline_llm_defaults(monkeypatch):
     """Keep the suite independent of live credentials in the developer's .env."""
+    # Legacy business tests isolate Core; security has dedicated HTTP integration tests.
+    monkeypatch.setenv("PIGGY_SECURITY_ENABLED", "false")
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("GEMINI_API_KEY", "")

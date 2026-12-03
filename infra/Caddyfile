@@ -2,7 +2,12 @@
 	encode zstd gzip
 
 	handle /api/* {
-		reverse_proxy backend:8000
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy backend:8000 {
+			header_up X-Piggy-Client-IP {remote_host}
+		}
 	}
 
 	handle /health {

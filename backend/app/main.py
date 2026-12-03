@@ -1,11 +1,15 @@
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.routes.expense_cases import router as expense_router
 from app.api.routes.planner import router as planner_router
+from app.services.public_security import (
+    PublicSecurityMiddleware, access_router, allowed_origins,
+    require_session_access, serialize_ai_turn,
+)
 from app.services.errors import DomainValidationError
 from app.services.execution_service import WithdrawalScheduleConflict
 from app.services.ledger_service import InsufficientFundsError, ServiceNotFoundError
@@ -22,14 +26,17 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Piggy-Session-Reset", "Retry-After"],
 )
 
-app.include_router(expense_router, prefix="/api/v1/planner", tags=["planner"])
-app.include_router(planner_router, prefix="/api/v1/planner", tags=["planner"])
+app.add_middleware(PublicSecurityMiddleware)
+app.include_router(access_router, prefix="/api/v1/planner", tags=["sessions"])
+app.include_router(expense_router, prefix="/api/v1/planner", tags=["planner"], dependencies=[Depends(require_session_access), Depends(serialize_ai_turn)])
+app.include_router(planner_router, prefix="/api/v1/planner", tags=["planner"], dependencies=[Depends(require_session_access), Depends(serialize_ai_turn)])
 
 
 @app.exception_handler(DomainValidationError)

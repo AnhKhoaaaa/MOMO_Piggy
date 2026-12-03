@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:sandbox-retry": "node --test scripts/test-sandbox-retry.mjs",
+    "test:session-access": "node --test scripts/test-session-access.mjs",
     "test:commands": "node --test scripts/test-command-retry.mjs"
   },
   "dependencies": {
