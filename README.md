@@ -57,8 +57,15 @@ Xem hướng dẫn khởi tạo chi tiết trong [`frontend/README.md`](frontend
 ### 3. Chạy toàn bộ bằng Docker Compose
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up -d --build --wait
+docker compose ps -a
+docker compose logs migrate
 ```
+
+Compose chờ PostgreSQL sẵn sàng, chạy `alembic upgrade head` bằng service `migrate`,
+rồi mới mở API và frontend. Migration thất bại sẽ chặn API khởi động.
+Dữ liệu nằm trong volume `pgdata`; không dùng `down -v` khi cần giữ dữ liệu.
+Hướng dẫn kiểm tra database trắng và restart: [`infra/README.md`](infra/README.md).
 
 ---
 
