@@ -39,6 +39,7 @@ from app.services.evolution_catalog import (
 )
 from app.services.evolution_evaluator import (
     _patch_canonical_key,
+    assess_stress_outcome,
     build_baseline_schedule,
     build_candidate_schedule,
     build_comparison_deltas,
@@ -563,45 +564,28 @@ class PlanEvolutionEngine:
         adverse_specs: list[ScenarioSpec] = []
 
         for cat_item, sc_spec, why_vi in selected_triples:
-            ev = evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, sc_spec, self.policy)
+            ev = assess_stress_outcome(
+                evaluate_stress_schedule_on_scenario(snapshot, p0_schedule, sc_spec, self.policy), base_eval,
+            )
             simulations_run += 1
             adverse_evals.append(ev)
             adverse_specs.append(sc_spec)
-            passed = ev.min_ef_balance_vnd >= 0
-            deficit = max(0, -ev.min_ef_balance_vnd)
+            passed = ev.all_hard_gates_passed
+            deficit = ev.worst_unpaid_expense_vnd
             start_m = sc_spec.events[0].start_month if sc_spec.events else 1
             band = sc_spec.events[0].magnitude_band if sc_spec.events else cat_item.default_magnitude_band
             event_summary = format_event_summary_vi(snapshot, sc_spec)
-            p0_month_contrib = (
-                p0_schedule.monthly_entries[start_m - 1].total_contribution_vnd
-                if start_m <= len(p0_schedule.monthly_entries)
-                else 0
-            )
-            unused_surplus_m = max(0, snapshot.safe_surplus_vnd - p0_month_contrib)
-
-            if passed:
-                if ev.min_ef_balance_vnd >= snapshot.initial_ef_vnd and unused_surplus_m > 0:
-                    impact_summary = (
-                        f"Khoản dư chưa phân bổ trong ví tháng {start_m} (~{_fmt_vnd(unused_surplus_m)} đ) đủ chi trả biến cố này, "
-                        f"nên chưa cần rút vào quỹ dự phòng (vẫn giữ nguyên {_fmt_vnd(snapshot.initial_ef_vnd)} đ)."
-                    )
-                elif ev.min_ef_balance_vnd < snapshot.initial_ef_vnd:
-                    drawn = snapshot.initial_ef_vnd - ev.min_ef_balance_vnd
-                    impact_summary = (
-                        f"Cần rút thêm {_fmt_vnd(drawn)} đ từ quỹ dự phòng — quỹ giảm từ {_fmt_vnd(snapshot.initial_ef_vnd)} đ "
-                        f"xuống còn {_fmt_vnd(ev.min_ef_balance_vnd)} đ (vẫn an toàn, không bị âm tiền mặt)."
-                    )
-                else:
-                    impact_summary = (
-                        f"Quỹ dự phòng thấp nhất còn {_fmt_vnd(ev.min_ef_balance_vnd)} đ — kế hoạch vẫn an toàn, không bị âm tiền mặt."
-                    )
-                if ev.min_ef_balance_vnd < snapshot.ef_soft_target_vnd and snapshot.risk_level > 2:
-                    impact_summary += " (Lưu ý: quỹ dự phòng dưới mức khuyến nghị có thể tạm khóa rủi ro các quỹ đầu tư về mức ≤ 2.)"
+            if deficit:
+                impact_summary = f"Có tháng chưa thanh toán được {_fmt_vnd(deficit)} đ."
+            elif not passed:
+                impact_summary = "Có khoản góp bắt buộc không giữ được."
+            elif ev.total_goal_shortfall_vnd:
+                impact_summary = f"Thiếu {_fmt_vnd(ev.total_goal_shortfall_vnd)} đ ở mốc đánh giá mục tiêu."
+            elif ev.outcome_status == "RECOVERABLE":
+                impact_summary = f"Tiến độ phục hồi sau {ev.recovery_months} tháng."
             else:
-                fail_m = ev.first_affected_month or 1
-                impact_summary = (
-                    f"Tháng {fail_m}: quỹ dự phòng bị âm {_fmt_vnd(deficit)} đ nếu giữ nguyên mức góp mục tiêu hiện tại."
-                )
+                impact_summary = "Các khoản chi được thanh toán và tiến độ mục tiêu giữ được."
+            impact_summary += f" Quỹ thấp nhất {_fmt_vnd(ev.min_ef_balance_vnd)} đ."
             stress_results.append(
                 StressScenarioResult(
                     scenario_id=sc_spec.scenario_id,
@@ -618,30 +602,40 @@ class PlanEvolutionEngine:
                     ef_deficit_vnd=deficit,
                     first_fail_month=ev.first_affected_month,
                     monthly_trace=ev.monthly_trace,
+                    outcome_status=ev.outcome_status,
+                    goal_shortfall_vnd=ev.total_goal_shortfall_vnd,
+                    unpaid_expense_vnd=ev.total_unpaid_expense_vnd,
                 )
             )
 
         stress_results.sort(key=lambda r: (1 if r.passed else 0, r.min_ef_balance_vnd))
 
         fail_count = sum(1 for r in stress_results if not r.passed)
-        min_ef_overall = min((r.min_ef_balance_vnd for r in stress_results), default=snapshot.initial_ef_vnd)
-        worst_ev = min(adverse_evals, key=lambda e: e.min_ef_balance_vnd, default=None)
-
+        worst_ev = max(adverse_evals, key=lambda e: (e.worst_unpaid_expense_vnd, len(e.gate_violations)), default=None)
+        priority = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+        ordered_goals = sorted(snapshot.goals, key=lambda g: (priority[g.priority], g.goal_id))
+        gap_maps = [{g.goal_id: g.shortfall_vnd for g in ev.goal_outcomes} for ev in adverse_evals]
+        goal_gaps = [sum(gap[g.goal_id] for gap in gap_maps) for g in ordered_goals]
+        baseline_feasible = (
+            base_eval.all_hard_gates_passed and not base_eval.total_goal_shortfall_vnd
+            and snapshot.baseline_simulation.feasibility.status == "FEASIBLE"
+        )
         p0_eval = PlanEvaluation(
             schedule_id=p0_schedule.schedule_id,
             label_vi=p0_schedule.label_vi,
             is_baseline=True,
             patch=None,
-            passed_all_hard_gates=(fail_count == 0),
-            preserves_base_goals=True,
-            is_eligible=(fail_count == 0),
-            worst_adverse_ef_shortfall_vnd=max(0, -min_ef_overall),
-            total_adverse_ef_shortfall_vnd=sum(r.ef_deficit_vnd for r in stress_results),
-            adverse_goal_shortfall_by_priority=[0] * len(snapshot.goals),
-            total_adverse_goal_shortfall_vnd=0,
+            passed_all_hard_gates=base_eval.all_hard_gates_passed and fail_count == 0,
+            preserves_base_goals=baseline_feasible,
+            is_eligible=baseline_feasible and fail_count == 0,
+            worst_adverse_ef_shortfall_vnd=worst_ev.worst_unpaid_expense_vnd if worst_ev else 0,
+            total_adverse_ef_shortfall_vnd=sum(ev.total_unpaid_expense_vnd for ev in adverse_evals),
+            adverse_goal_shortfall_by_priority=goal_gaps,
+            total_adverse_goal_shortfall_vnd=sum(goal_gaps),
             schedule_change_l1_vnd=0,
-            first_affected_month=worst_ev.first_affected_month if worst_ev else None,
-            worst_adverse_scenario_id=worst_ev.scenario_id if worst_ev else None,
+            first_affected_month=min((ev.first_affected_month for ev in adverse_evals if ev.first_affected_month),
+                                     default=None),
+            worst_adverse_scenario_id=worst_ev.scenario_id if worst_ev and not worst_ev.all_hard_gates_passed else None,
             base_evaluation=base_eval,
             adverse_evaluations=adverse_evals,
         )
@@ -666,28 +660,31 @@ class PlanEvolutionEngine:
                     )
                 ],
             )
-            opportunities_eval.append(evaluate_opportunity(snapshot, p0_schedule, opp_spec, self.policy))
+            opportunities_eval.append(evaluate_opportunity(snapshot, p0_schedule, opp_spec, self.policy, baseline=base_eval))
+            simulations_run += 1
 
-        if fail_count == 0:
+        disruption_count = sum(r.outcome_status != "UNAFFECTED" for r in stress_results)
+        if not baseline_feasible:
+            status = "review_required"
+            reason_code = "BASELINE_INFEASIBLE"
+            summary_vi = "Kế hoạch gốc còn thiếu ở mốc mục tiêu hoặc không đủ cho các khoản bắt buộc."
+        elif disruption_count == 0:
             status = "unchanged"
             reason_code = "BASELINE_PASSED_ALL_SELECTED_STRESS"
-            summary_vi = (
-                f"Kế hoạch hiện tại vẫn giữ được quỹ dự phòng từ {_fmt_vnd(min_ef_overall)} đ trở lên trong cả {len(stress_results)} tình huống đã thử (không bị âm tiền mặt)."
-            )
+            summary_vi = f"Giữ được tiến độ trong {len(stress_results)} tình huống đã thử."
         else:
             status = "review_required"
-            reason_code = "STRESS_DEFICIT_DETECTED"
-            summary_vi = (
-                f"Có {fail_count}/{len(stress_results)} tình huống làm quỹ dự phòng bị âm nếu giữ nguyên mức góp mục tiêu hiện tại. "
-                "Hãy chọn các tình huống bạn thấy dễ xảy ra để Piggy tính lại lộ trình ưu tiên quỹ dự phòng trước."
-            )
+            reason_code = "STRESS_DEFICIT_DETECTED" if fail_count else "STRESS_GOAL_IMPACT"
+            summary_vi = f"{disruption_count}/{len(stress_results)} tình huống ảnh hưởng đến thanh toán hoặc tiến độ."
 
         disclaimers = self._disclaimers(snapshot.horizon_months)
+        if snapshot.initial_wallet_vnd > snapshot.initial_available_cash_vnd + snapshot.initial_bill_reserve_vnd:
+            disclaimers.insert(0, "Một phần số dư ví đầu kỳ chưa được xác minh để dùng trong mô phỏng.")
         if snapshot.period_budget_vnd is not None and snapshot.period_budget_vnd < snapshot.safe_surplus_vnd:
             disclaimers.insert(
                 0,
                 f"Kỳ hiện tại đang có khoản chi phát sinh làm ngân sách kỳ còn {_fmt_vnd(snapshot.period_budget_vnd)} đ; "
-                "mô phỏng độ bền đang tính trên khoản dư dài hạn hằng tháng.",
+                "mô phỏng dùng giới hạn kỳ này trong tháng đầu rồi dùng khoản dư dài hạn.",
             )
 
         return EvolutionResult(
@@ -729,7 +726,7 @@ class PlanEvolutionEngine:
         snapshot: PlanningSnapshot,
         selected_inputs: list[SelectedScenarioInput],
     ) -> EvolutionRecalculateResult:
-        """Step 2 (Pure Python, 0 LLM calls): Build non-linear phased plan P1 safe against worst selected scenario."""
+        """Step 2 compares deterministic policies for the user's selected scenarios."""
         compiled_pairs: list[tuple[ScenarioSpec, str]] = []
         seen_ids: set[str] = set()
         for sel in selected_inputs:
@@ -752,7 +749,13 @@ class PlanEvolutionEngine:
         if not compiled_pairs:
             raise DomainValidationError("Cần chọn ít nhất 1 kịch bản để tính lại lộ trình an toàn.")
 
-        return build_safe_phased_plan(snapshot, compiled_pairs, self.policy)
+        return build_safe_phased_plan(
+            snapshot, compiled_pairs, self.policy,
+            max_candidates=self.settings.plan_evolution_max_candidates,
+            max_simulations=self.settings.plan_evolution_max_simulations,
+            deadline=self.clock() + self.settings.plan_evolution_deadline_seconds,
+            clock=self.clock,
+        )
 
     @staticmethod
     def _benefit_vi(
