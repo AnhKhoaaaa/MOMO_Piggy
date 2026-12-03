@@ -26,7 +26,6 @@ import {
 } from "@/core/api/planner";
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
-import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { AnswerText } from "./AnswerText";
 import { InlineExpenseCard } from "./InlineExpenseCard";
@@ -434,7 +433,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     || (sharedPreview && sharedPreview.request.expectedActivePlanId !== activePlanId),
   );
   const previewTitle = sharedPreview ? "Kế hoạch chung · chưa lưu" : localPreview?.origin === "saved" ? "Bản thử chỉnh kế hoạch đã lưu"
-    : localPreview?.origin === "sample" ? "Kế hoạch mẫu · chưa lưu" : "Bản xem thử từ chat";
+    : localPreview?.origin === "sample" ? "Kế hoạch mẫu · chưa lưu" : "Kế hoạch dự kiến";
 
   function savedPlanEdit(): PlanEdit | undefined {
     if (!active) return;
@@ -448,6 +447,18 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         expectedActivePlanId: active.planId,
       },
     };
+  }
+
+  function openGoalForm() {
+    setEditor({
+      origin: "chat",
+      input: {
+        goals: [{ goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0, goalType: "GENERAL" }],
+        riskLevel,
+        skipEmergencyFund: true,
+        expectedActivePlanId: activePlanId,
+      },
+    });
   }
 
   function openSample() {
@@ -685,6 +696,35 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     : pending ? "thinking"
     : chatResult?.status === "READY" ? "happy" : "default";
 
+  const canAddToSaved = !!active && combineOptions.length > 0;
+  const canCombinePreviews = isPreviewMode && combineOptions.length >= 2;
+  const canShowPlanActions = !!displayPlan || isPreviewMode || canAddToSaved;
+  const planActions = (
+    <div className="flex flex-wrap gap-2">
+      {isPreviewMode && (
+        <Button type="button" size="sm" variant="secondary" fullWidth={false}
+          disabled={!state.data || solveAction.pending || sendChat.pending} onClick={openSample}>
+          {structuredPreviews.sample ? "Sửa kế hoạch mẫu" : "Xem kế hoạch mẫu"}
+        </Button>
+      )}
+      {canAddToSaved && (
+        <Button type="button" size="sm" variant="secondary" fullWidth={false}
+          disabled={busy || state.loading || storedCombineSources.loading}
+          onClick={() => setCombineSelection({ includeActive: true, ids: [] })}>
+          Thêm mục tiêu vào kế hoạch đã lưu
+        </Button>
+      )}
+      {canCombinePreviews && (
+        <Button type="button" size="sm" variant="secondary" fullWidth={false}
+          disabled={busy || state.loading || storedCombineSources.loading}
+          onClick={() => setCombineSelection({ includeActive: false, ids: [] })}>
+          Gộp hai bản xem thử
+        </Button>
+      )}
+      {displayPlan && <Button size="sm" variant="secondary" fullWidth={false} href="/app/expense">Kiểm tra khoản chi gấp</Button>}
+    </div>
+  );
+
   return (
     <PlannerScreen
       title="Lập kế hoạch"
@@ -700,8 +740,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
               ? sharedPreview ? "Lưu kế hoạch chung" : localPreview?.origin === "saved" ? "Lưu thay đổi vào kế hoạch"
-                : localPreview?.origin === "sample" ? "Dùng bản mẫu làm kế hoạch" : "Lưu bản xem thử"
-              : "Mô phỏng góp kỳ đầu"}
+                : "Lưu kế hoạch"
+              : "Mô phỏng góp theo bản đã lưu"}
           </Button>
         </BottomBar>
       )}
@@ -733,6 +773,12 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {(tab === "chat" || !displayPlan) && (
+              <div className="mb-2 flex shrink-0 flex-wrap gap-2">
+                {tab === "chat" && <Button size="sm" variant="secondary" fullWidth={false} disabled={busy || !state.data} onClick={openGoalForm}>Nhập mục tiêu</Button>}
+                <Button size="sm" variant="secondary" fullWidth={false} href="/app/expense">Kiểm tra khoản chi gấp</Button>
+              </div>
+            )}
             <section
               id={`${tabsId}-panel-chat`}
               role="tabpanel"
@@ -978,36 +1024,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
               className={tab !== "chat" ? "piggy-panel-enter min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain focus-visible:-outline-offset-2" : "hidden"}
             >
               <ErrorNotice error={sendChat.error ?? solveAction.error ?? allocateEfAction.error ?? combineAction.error} />
-              {tab === "saved" && active && (
-                <Button variant="secondary" disabled={solveAction.pending || sendChat.pending}
-                  onClick={() => {
-                    const previousEdit = structuredPreviews.saved;
-                    setEditor(previousEdit?.input.expectedActivePlanId === activePlanId ? previousEdit : savedPlanEdit());
-                  }}>
-                  Sửa kế hoạch đã lưu
-                </Button>
-              )}
-              {isPreviewMode && (
-                <Button variant="secondary" disabled={!state.data || solveAction.pending || sendChat.pending} onClick={openSample}>
-                  {structuredPreviews.sample ? "Sửa kế hoạch mẫu" : "Mở kế hoạch mẫu"}
-                </Button>
-              )}
-              {((active && combineOptions.length > 0) || (isPreviewMode && combineOptions.length >= 2)) && (
-                <div className="space-y-2">
-                  {active && combineOptions.length > 0 && (
-                    <Button variant="secondary" disabled={busy || state.loading || storedCombineSources.loading}
-                      onClick={() => setCombineSelection({ includeActive: true, ids: [] })}>
-                      Thêm mục tiêu vào kế hoạch đang dùng
-                    </Button>
-                  )}
-                  {isPreviewMode && combineOptions.length >= 2 && (
-                    <Button variant="secondary" disabled={busy || state.loading || storedCombineSources.loading}
-                      onClick={() => setCombineSelection({ includeActive: false, ids: [] })}>
-                      Gộp hai bản thử
-                    </Button>
-                  )}
-                </div>
-              )}
+              {!displayPlan && canShowPlanActions && planActions}
               {isPreviewMode && previewSources.length > 1 && (
                 <PillTabs label="Chọn bản xem thử" value={visibleSource} onChange={(source) => {
                   setPreviewSource(source);
@@ -1016,7 +1033,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   tabs={previewSources.map((source) => ({ value: source, label: previewLabels[source] }))} />
               )}
               {isPreviewMode && staleLocalPreview && (
-                <Notice tone="warn">Kế hoạch đang dùng đã thay đổi. Hãy mở biểu mẫu và tính lại trước khi lưu.</Notice>
+                <Notice tone="warn">Kế hoạch đã thay đổi. Mở lại mục tiêu và tính lại trước khi lưu.</Notice>
               )}
               {isPreviewMode && displayPlan && savedCashflowSignature && currentCashflowSignature && savedCashflowSignature !== currentCashflowSignature && (
                 <Notice tone="info">
@@ -1040,32 +1057,33 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           }
                         }}
                       >
-                        Tính lại theo dòng tiền mới
+                        Tính lại theo thu chi mới
                       </Button>
                     )}
                   </div>
                 </Notice>
               )}
               {isPreviewMode && localPreview?.origin === "sample" && active && (
-                <Notice tone="info">Lưu bản mẫu sẽ thay thế kế hoạch v{active.version} đang dùng.</Notice>
+                <Notice tone="info">Nếu lưu bản mẫu, kế hoạch hiện tại sẽ được thay thế.</Notice>
               )}
               {isPreviewMode && sharedPreview && (
                 <Card className="space-y-2">
-                  <h2 className="font-semibold">Ngân sách chung mỗi tháng</h2>
-                  <Values rows={[
-                    ["Dự định góp từ từng nguồn", sharedPreview.result.sourceMonthlyVnd.map(vnd).join(" + ")],
-                    ["Tổng dự định góp ban đầu", vnd(sharedPreview.result.requestedMonthlyVnd)],
-                    ["Khoản dư an toàn", vnd(sharedPreview.result.plan.safeSurplusVnd)],
-                    ["Tổng góp sau khi tính chung", vnd(sharedPreview.result.plan.plannedMonthlyVnd)],
-                  ]} />
+                  <h2 className="font-semibold">Gộp kế hoạch</h2>
+                  <p className="text-sm text-muted">Tổng mức góp dự định là {vnd(sharedPreview.result.requestedMonthlyVnd)}/tháng.</p>
+                  <PlannerDetails title="Mức góp của từng nguồn">
+                    <ul className="space-y-1 text-sm">
+                      {sharedPreview.result.sourceMonthlyVnd.map((amount, index) => (
+                        <li key={index}>Nguồn {index + 1} · {vnd(amount)}/tháng</li>
+                      ))}
+                    </ul>
+                  </PlannerDetails>
                   {sharedPreview.result.budgetShortfallVnd > 0 && (
                     <Notice tone="warn">
-                      Thiếu <strong>{vnd(sharedPreview.result.budgetShortfallVnd)}/tháng</strong> so với tổng dự định góp ban đầu.
-                      Xem phần phân bổ bên dưới trước khi lưu.
+                      Còn thiếu <strong>{vnd(sharedPreview.result.budgetShortfallVnd)}/tháng</strong> so với mức góp dự định.
                     </Notice>
                   )}
                   {active && !sharedPreview.request.includeActivePlan && (
-                    <Notice tone="info">Lưu kế hoạch chung sẽ thay thế kế hoạch v{active.version} đang dùng.</Notice>
+                    <Notice tone="info">Nếu lưu kế hoạch chung, kế hoạch hiện tại sẽ được thay thế.</Notice>
                   )}
                 </Card>
               )}
@@ -1074,8 +1092,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   <PiggyReaction expression={busy ? "thinking" : "default"} size={84} />
                   <h2 className="text-base font-semibold">{isPreviewMode ? "Chưa có bản xem thử" : "Chưa có kế hoạch đã lưu"}</h2>
                   <p className="max-w-sm text-xs leading-relaxed text-muted">
-                    {isPreviewMode ? "Thử bằng kế hoạch mẫu hoặc nhập mục tiêu trong chat."
-                      : "Lập một bản xem thử, rồi kiểm tra mục tiêu và lưu khi bạn sẵn sàng."}
+                    {isPreviewMode ? "Nhập mục tiêu hoặc thử một kế hoạch mẫu."
+                      : "Nhập mục tiêu để tính mức góp trước khi lưu."}
                   </p>
                   <Button
                     type="button"
@@ -1090,17 +1108,29 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 </Card>
               ) : (
                 <>
-                  <section className={cn("space-y-2.5 rounded-card border p-4", planNeedsAttention ? "border-warn-50 bg-warn-50" : isPreviewMode ? "border-visor-200 bg-visor-50" : "border-success-50 bg-success-50")}>
+                  <section className="space-y-3 rounded-card border border-visor-200 bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold">{isPreviewMode ? previewTitle : "Kế hoạch đã lưu"} ({displayGoals.length} mục tiêu)</h2>
-                      <Tag tone={isPreviewMode ? "white" : "success"}>{isPreviewMode ? "Mô phỏng" : `Đã lưu · v${active?.version}`}</Tag>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Tag tone={isPreviewMode ? "white" : "success"}>{isPreviewMode ? "Mô phỏng" : `Đã lưu · v${active?.version}`}</Tag>
+                        {tab === "saved" && active && (
+                          <Button type="button" size="sm" variant="secondary" fullWidth={false}
+                            disabled={solveAction.pending || sendChat.pending}
+                            onClick={() => {
+                              const previousEdit = structuredPreviews.saved;
+                              setEditor(previousEdit?.input.expectedActivePlanId === activePlanId ? previousEdit : savedPlanEdit());
+                            }}>
+                            Sửa kế hoạch
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="w-full text-xs text-muted">Mức góp dài hạn mỗi tháng</p>
                       <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
-                    <div className="rounded-field bg-white/75 px-3">
+                    <div className="rounded-field bg-visor-50/60 px-3">
                       <Values rows={[
                         ["Cần góp dài hạn để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
                         ["Ngân sách dài hạn dùng để tính", vnd(displayPlan.budgetVnd)],
@@ -1112,25 +1142,61 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       contributedVnd={state.data?.currentPeriodContributedVnd}
                       proposal={displayPeriodProposal} />
                     {periodExtra > 0 && <div className="space-y-2">
-                      <p>Còn {vnd(periodExtra)} có thể góp kỳ này. {displayPlan.skipEmergencyFund ? "Bạn đã chọn bỏ qua trích quỹ." : "Mặc định Piggy sẽ trích phần dư vào quỹ khẩn cấp khi đủ mức giao dịch tối thiểu. Bạn sẽ thấy số tiền trên phiếu trước khi xác nhận."}</p>
-                      <Button variant="secondary" disabled={displayGoals.length >= 20} onClick={() => {
-                        const edit = savedPlanEdit();
-                        if (edit) setEditor({ ...edit, input: { ...edit.input, goals: [...edit.input.goals,
-                          { goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0 }] } });
-                      }}>Đặt mục tiêu mới</Button>
-                      <Button href="/app/debit?surplus=accelerate">Đẩy nhanh mục tiêu hiện có</Button>
+                      <p className="text-xs text-muted">Còn {vnd(periodExtra)} có thể góp kỳ này. {displayPlan.skipEmergencyFund ? "Bạn đã chọn bỏ qua trích quỹ." : "Mặc định Piggy sẽ trích phần dư vào quỹ khẩn cấp khi đủ mức giao dịch tối thiểu. Bạn sẽ thấy số tiền trên phiếu trước khi xác nhận."}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" fullWidth={false} disabled={displayGoals.length >= 20} onClick={() => {
+                          const baseEdit = savedPlanEdit();
+                          if (baseEdit) setEditor({ ...baseEdit, input: { ...baseEdit.input, goals: [...baseEdit.input.goals,
+                            { goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0 }] } });
+                        }}>Đặt mục tiêu mới</Button>
+                        <Button size="sm" fullWidth={false} href="/app/debit?surplus=accelerate">Đẩy nhanh mục tiêu hiện có</Button>
+                      </div>
                     </div>}
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
-                      <Notice tone="warn"><strong>Còn thiếu {vnd(displayPlan.feasibility.gapVnd)} mỗi tháng.</strong> Bạn có thể thử một cách điều chỉnh bên dưới.</Notice>
+                      <Notice tone="warn">Cần thêm <strong>{vnd(displayPlan.feasibility.gapVnd)}/tháng</strong> để đạt mục tiêu đúng hạn.</Notice>
                     )}
                     {displayPlan.feasibility.status === "NO_SURPLUS" && (
-                      <Notice tone="warn">Khoản dư an toàn hiện là {vnd(0)}. <Link href="/app/cash-flow" className="font-semibold underline">Kiểm tra thu chi</Link>.</Notice>
+                      <Notice tone="warn">Chưa còn tiền để góp. <Link href="/app/cash-flow" className="font-semibold underline">Xem lại thu chi</Link>.</Notice>
+                    )}
+                    {periodBudgetConstrained && cash.data?.periodBudgetVnd != null && (
+                      <Notice tone="warn">Kỳ này chỉ có thể góp tối đa <strong>{vnd(cash.data.periodBudgetVnd)}</strong>.</Notice>
                     )}
                     <p className="text-xs text-muted">
                       Mức rủi ro áp dụng {displayPlan.effectiveRiskLevel}/5
                       {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && " · Giới hạn vì quỹ khẩn cấp chưa đủ"}
                     </p>
                   </section>
+
+                  {displayGoals.length > 0 && (
+                    <section className="rounded-card border border-line bg-white p-4">
+                      <h3 className="text-sm font-semibold">Mục tiêu của bạn</h3>
+                      <ul className="mt-1 divide-y divide-line">
+                        {displayGoals.map((goal) => {
+                          const allocation = displayPlan.goalAllocations?.find((item) => item.goalId === goal.goalId);
+                          const completion = allocation?.expectedCompletionMonth ??
+                            displayPlan.goalProjections?.find((item) => item.goalId === goal.goalId)?.expectedCompletionMonth;
+                          return (
+                            <li key={goal.goalId} className="space-y-1.5 py-2.5 last:pb-0">
+                              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">{goal.title}</h4>
+                                <strong className="text-sm wrap-anywhere tnum">{vnd(goal.targetAmountVnd)}</strong>
+                              </div>
+                              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted">
+                                <span>Hạn {goal.horizonMonths} tháng</span>
+                                {completion != null && completion !== goal.horizonMonths && (
+                                  <span>Dự kiến đạt ở tháng {completion}</span>
+                                )}
+                                {allocation && (displayGoals.length > 1 || allocation.plannedMonthlyVnd !== displayPlan.plannedMonthlyVnd) && (
+                                  <span>Góp {vnd(allocation.plannedMonthlyVnd)}/tháng</span>
+                                )}
+                                {goal.existingSavingsVnd > 0 && <span>Đã có {vnd(goal.existingSavingsVnd)}</span>}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  )}
 
                   {displayGoals.length > 0 && (
                     <PlanEvolutionPanel
@@ -1141,6 +1207,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       displayPlan={displayPlan}
                       onRunEvolve={evolveAction.submit}
                       onRunRecalculate={recalculateAction.submit}
+                      onRefreshInputs={() => { cash.reload(); state.reload(); }}
                       pending={evolveAction.pending}
                       recalcPending={recalculateAction.pending}
                       error={evolveAction.error}
@@ -1148,103 +1215,76 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     />
                   )}
 
-                  {displayGoals.length > 0 && unusedSurplus >= 500_000 && (
-                    <Card className="space-y-2.5 border border-visor-200 bg-visor-50/70">
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-visor-800">
-                          Còn dư {vnd(unusedSurplus)}/tháng chưa phân bổ
-                        </h3>
-                        <p className="text-xs leading-relaxed text-muted">
-                          Bạn muốn đặt thêm mục tiêu mới hay dùng phần tiền dư này góp thêm để về đích sớm hơn?
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          fullWidth={false}
-                          disabled={busy}
-                          onClick={() =>
-                            openChatWithPrompt(
-                              `Mình vẫn còn dư khoảng ${unusedSurplus} VND mỗi tháng, mình muốn thêm một mục tiêu nữa: `,
-                            )
-                          }
-                        >
-                          Đặt thêm mục tiêu
-                        </Button>
-                        {!sharedPreview &&
-                          edit &&
-                          acceleratableGoal &&
-                          suggestedFasterMonths !== null &&
-                          suggestedFasterMonths < acceleratableGoal.horizonMonths && (
+                  {canShowPlanActions && (
+                    <PlannerDetails title="Điều chỉnh kế hoạch">
+                      {canShowPlanActions && planActions}
+                      {displayGoals.length > 0 && unusedSurplus >= 500_000 && (
+                        <div className="space-y-2 border-t border-line pt-3 first:border-0 first:pt-0">
+                          <p className="text-sm">Còn {vnd(unusedSurplus)} trong ngân sách góp mỗi tháng.</p>
+                          <div className="flex flex-wrap gap-2">
                             <Button
                               type="button"
                               size="sm"
+                              variant="secondary"
                               fullWidth={false}
                               disabled={busy}
-                              onClick={async () => {
-                                const baseEdit = edit;
-                                const nextGoals = baseEdit.input.goals.map((g) =>
-                                  g.goalId === acceleratableGoal.goalId
-                                    ? { ...g, horizonMonths: suggestedFasterMonths }
-                                    : g,
-                                );
-                                const nextInput: SolveInput = {
-                                  ...baseEdit.input,
-                                  goals: nextGoals,
-                                  expectedActivePlanId: activePlanId,
-                                };
-                                const res = await solveAction.submit(nextInput, true);
-                                if (res?.status === "PREVIEW") {
-                                  showStructuredPreview({
-                                    origin: isPreviewMode ? baseEdit.origin : "saved",
-                                    input: nextInput,
-                                    plan: res,
-                                  });
-                                }
-                              }}
+                              onClick={() =>
+                                openChatWithPrompt(
+                                  `Mình vẫn còn dư khoảng ${unusedSurplus} VND mỗi tháng, mình muốn thêm một mục tiêu nữa: `,
+                                )
+                              }
                             >
-                              Đẩy nhanh «{acceleratableGoal.title}» còn {suggestedFasterMonths} tháng
+                              Đặt thêm mục tiêu
                             </Button>
-                          )}
-                      </div>
-                    </Card>
-                  )}
-
-                  {displayGoals.length > 0 && (
-                    <section className="space-y-2">
-                      <h3 className="px-1 text-sm font-semibold">Mục tiêu <span className="text-xs text-muted">· {displayGoals.length}</span></h3>
-                      {displayGoals.map((goal) => {
-                        const allocation = displayPlan.goalAllocations?.find((item) => item.goalId === goal.goalId);
-                        const completion = allocation?.expectedCompletionMonth ?? displayPlan.goalProjections?.find((item) => item.goalId === goal.goalId)?.expectedCompletionMonth;
-                        return <Card key={goal.goalId} className="space-y-3 border border-line">
-                          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-                            <h4 className="min-w-0 text-base leading-tight font-semibold wrap-anywhere">{goal.title}</h4>
-                            <p className="ml-auto text-right">
-                              <span className="block text-[11px] text-muted">Số tiền mục tiêu</span>
-                              <strong className="block text-lg leading-tight whitespace-nowrap tnum">{vnd(goal.targetAmountVnd)}</strong>
-                            </p>
+                            {!sharedPreview &&
+                              edit &&
+                              acceleratableGoal &&
+                              suggestedFasterMonths !== null &&
+                              suggestedFasterMonths < acceleratableGoal.horizonMonths && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  fullWidth={false}
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    const baseEdit = edit;
+                                    const nextGoals = baseEdit.input.goals.map((g) =>
+                                      g.goalId === acceleratableGoal.goalId
+                                        ? { ...g, horizonMonths: suggestedFasterMonths }
+                                        : g,
+                                    );
+                                    const nextInput: SolveInput = {
+                                      ...baseEdit.input,
+                                      goals: nextGoals,
+                                      expectedActivePlanId: activePlanId,
+                                    };
+                                    const res = await solveAction.submit(nextInput, true);
+                                    if (res?.status === "PREVIEW") {
+                                      showStructuredPreview({
+                                        origin: isPreviewMode ? baseEdit.origin : "saved",
+                                        input: nextInput,
+                                        plan: res,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Thử đạt mục tiêu trong {suggestedFasterMonths} tháng
+                                </Button>
+                              )}
                           </div>
-                          <dl className="grid grid-cols-2 items-start gap-2 border-t border-line pt-2.5 text-xs">
-                            <div><dt className="text-muted">Kỳ hạn</dt><dd className="mt-0.5 font-semibold">{goal.horizonMonths} tháng</dd></div>
-                            {allocation && <div><dt className="text-muted">Góp dài hạn mỗi tháng</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(allocation.plannedMonthlyVnd)}</dd></div>}
-                            {completion != null && <div><dt className="text-muted">Dự kiến đạt</dt><dd className="mt-0.5 font-semibold">Tháng {completion}</dd></div>}
-                            {goal.existingSavingsVnd > 0 && <div><dt className="text-muted">Vốn ban đầu</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(goal.existingSavingsVnd)}</dd></div>}
-                          </dl>
-                        </Card>;
-                      })}
-                    </section>
+                        </div>
+                      )}
+                    </PlannerDetails>
                   )}
 
                     {totalEfSurplus > 0 &&
                       (maxApplyAmount > 0 || emergencyAllocation) &&
                       (displayPlan.feasibility.status === "OVER_BUDGET" || allocatedEfVnd > 0) && (
-                        <PlannerDetails title="Dùng phần dư quỹ khẩn cấp">
+                        <PlannerDetails title="Dùng phần dư quỹ dự phòng">
                         <div className="space-y-2.5 text-xs leading-relaxed">
                           <div className="space-y-1">
                             <p>
-                              Dư {vnd(totalEfSurplus)} so với mục tiêu quỹ. Bạn có thể thử dùng một phần làm vốn ban đầu.
+                              Quỹ dư {vnd(totalEfSurplus)} so với mức cần giữ.
                             </p>
                           </div>
 
@@ -1284,7 +1324,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                 </div>
                                 <input
                                   type="range"
-                                  aria-label="Số tiền trích từ phần dư Quỹ khẩn cấp"
+                                  aria-label="Số tiền dùng từ phần dư quỹ dự phòng"
                                   min={sliderMin}
                                   max={maxApplyAmount}
                                   step={sliderStep}
@@ -1298,7 +1338,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                   <span className="tnum">Tối đa {vnd(maxApplyAmount)}</span>
                                 </div>
                                 <p className="text-[11px] text-muted">
-                                  Quỹ khẩn cấp còn lại sau trích:{" "}
+                                  Quỹ còn lại sau khi trích{" "}
                                   <strong className="tnum">
                                     {vnd(cash.data.emergencyFund.currentVnd - allocatedEfVnd - effectiveApplyAmount)}
                                   </strong>{" "}
@@ -1341,15 +1381,14 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   {/* 3-OPTION TRADEOFF CARDS */}
                   {displayPlan.feasibility.status === "OVER_BUDGET" &&
                     (displayPlan.tradeoffExplanations?.length ?? 0) > 0 && (
-                      <PlannerDetails title="Cách giảm khoản thiếu" open>
+                      <PlannerDetails title="Cách giảm khoản thiếu">
                         <div className="space-y-2.5">
-                          {displayPlan.tradeoffExplanations?.map((item, idx) => {
+                          {displayPlan.tradeoffExplanations?.map((item) => {
                             const option = displayPlan.feasibility.options[item.optionIndex];
                             return (
                               <div key={`${item.optionIndex}-${item.optionType}`} className="rounded-field border border-line bg-canvas p-3 space-y-2">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                   <div>
-                                    <span className="text-xs font-bold text-visor-700">Phương án {idx + 1}</span>
                                     <h4 className="text-sm font-semibold">{item.title}</h4>
                                   </div>
                                   {option && (option.type === "CUT_LEAKS" ? isPreviewMode && !localPreview && !sharedPreview : edit) && (
@@ -1387,132 +1426,129 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       </PlannerDetails>
                     )}
 
-                  {/* GOAL x BUCKET ALLOCATION MATRIX */}
-                  {(displayPlan.goalAllocations?.length ?? 0) > 0 && (
-                    <PlannerDetails title="Phân bổ theo mục tiêu">
-                      <div className="space-y-2.5">
-                        {displayPlan.goalAllocations?.map((ga) => {
-                          const goalInfo = displayGoals.find((g) => g.goalId === ga.goalId);
-                          return (
-                            <div key={ga.goalId} className="space-y-2.5 rounded-field border border-line bg-canvas p-3">
-                              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-                                <h4 className="min-w-0 text-base leading-tight font-semibold wrap-anywhere">{ga.title}</h4>
-                                <p className="ml-auto text-right">
-                                  <span className="block text-[11px] text-muted">Góp mỗi tháng</span>
-                                  <strong className="block text-lg leading-tight whitespace-nowrap tnum">{vnd(ga.plannedMonthlyVnd)}</strong>
-                                </p>
+                  <PlannerDetails title="Chi tiết kế hoạch">
+                    <Values rows={[
+                      ["Ngân sách dành để góp", vnd(displayPlan.budgetVnd)],
+                      ["Mức rủi ro áp dụng", `${displayPlan.effectiveRiskLevel}/5`],
+                    ]} />
+                    {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && (
+                      <p className="text-xs text-muted">Mức rủi ro được giảm vì quỹ dự phòng chưa đủ.</p>
+                    )}
+                    {(displayPlan.goalAllocations?.length ?? 0) > 0 && (
+                      <PlannerDetails title="Tiền góp theo mục tiêu">
+                        <div className="space-y-2.5">
+                          {displayPlan.goalAllocations?.map((ga) => {
+                            return (
+                              <div key={ga.goalId} className="space-y-2.5 rounded-field border border-line bg-canvas p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+                                  <h4 className="min-w-0 text-base leading-tight font-semibold wrap-anywhere">{ga.title}</h4>
+                                  <p className="ml-auto text-right">
+                                    <span className="block text-[11px] text-muted">Góp mỗi tháng</span>
+                                    <strong className="block text-lg leading-tight whitespace-nowrap tnum">{vnd(ga.plannedMonthlyVnd)}</strong>
+                                  </p>
+                                </div>
+                                {ga.requiredMonthlyVnd > ga.plannedMonthlyVnd && (
+                                  <p className="text-xs text-muted">Cần góp {vnd(ga.requiredMonthlyVnd)}/tháng để đạt đúng hạn.</p>
+                                )}
+                                <ul className="divide-y divide-line rounded-lg bg-white px-2.5">
+                                  {ga.buckets.map((bucket) => (
+                                    <li key={bucket.productId} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 py-2 text-xs">
+                                      <span className="min-w-0 wrap-anywhere" title={bucket.productName}>{compactProductName(bucket.productId, bucket.productName)}</span>
+                                      <strong className="text-right whitespace-nowrap tnum">{vnd(bucket.monthlyVnd)}</strong>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
-                              <p className="text-xs text-muted">Mức cần góp mỗi tháng <strong className="whitespace-nowrap text-ink tnum">{vnd(ga.requiredMonthlyVnd)}</strong></p>
-                              {goalInfo && goalInfo.existingSavingsVnd > 0 && (
-                                <p className="text-[11px] font-medium text-visor-700">
-                                  Vốn ban đầu: <strong className="tnum">{vnd(goalInfo.existingSavingsVnd)}</strong>
-                                </p>
-                              )}
-                              <ul className="divide-y divide-line rounded-lg bg-white px-2.5">
-                                {ga.buckets.map((bucket) => (
-                                  <li key={bucket.productId} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 py-2 text-xs">
-                                    <span className="min-w-0 wrap-anywhere" title={bucket.productName}>{compactProductName(bucket.productId, bucket.productName)}</span>
-                                    <strong className="text-right whitespace-nowrap tnum">{vnd(bucket.monthlyVnd)}</strong>
-                                  </li>
-                                ))}
-                              </ul>
-                              {ga.expectedCompletionMonth != null && (
-                                <p className="text-[11px] text-muted">
-                                  Dự kiến hoàn thành vào tháng thứ {ga.expectedCompletionMonth}.
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </PlannerDetails>
-                  )}
-
-                  {/* 6 GENERIC PRODUCT GROUPS SUMMARY + LEGAL NOTICE */}
-                  {displayPlan.allocationsByProduct.length > 0 && (
-                    <PlannerDetails title="Phân bổ theo nhóm sản phẩm">
-                      <ul className="divide-y divide-line text-sm">
-                        {displayPlan.allocationsByProduct.map((item) => (
-                          <li key={item.productId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                            <div className="min-w-0">
-                              <span className="block font-medium">{compactProductName(item.productId, item.name)}</span>
-                            </div>
-                            <span className="min-w-0 font-semibold wrap-anywhere tnum">
-                              {vnd(item.monthlyVnd)} · {pct(item.ratio)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      <details className="text-xs text-muted">
-                        <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">Xem điều kiện sản phẩm</summary>
-                        <ul className="space-y-1">
-                          {displayPlan.allocationsByProduct.map((item) => <li key={item.productId}>{productNames[item.productId] ?? item.name}{isFundProduct(item.productId) && ` · ${FUND_PARTNER_BADGE}`}</li>)}
-                        </ul>
-                        {displayPlan.allocationsByProduct.some((item) => isFundProduct(item.productId)) && <p className="mt-2">Khi đầu tư thật, bạn xem bản cáo bạch và đặt lệnh ở đối tác được cấp phép.</p>}
-                      </details>
-                    </PlannerDetails>
-                  )}
-
-                  {/* PROJECTION CHART */}
-                  {selectedPoint && (
-                    <PlannerDetails title="Giá trị ước tính theo tháng">
-                      <label className="block text-sm font-semibold">
-                        <span className="flex flex-wrap justify-between gap-1">Tháng dự phóng <strong className="text-visor-700">{selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}</strong></span>
-                        <input type="range" min={0} max={displayPlan.projectionSeries.length - 1} step={1}
-                          value={displayPlan.projectionSeries.indexOf(selectedPoint)}
-                          aria-valuetext={selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
-                          onChange={(event) => setSelectedMonth(displayPlan.projectionSeries[Number(event.target.value)].month)}
-                          className="h-10 w-full accent-visor-700" />
-                      </label>
-                      <SimulationChart
-                        points={displayPlan.projectionSeries}
-                        selectedMonth={selectedPoint.month}
-                        goalProjections={displayPlan.goalProjections}
-                        onSelect={setSelectedMonth}
-                      />
-                      <Values
-                        rows={[
-                          ["Tổng gốc dự kiến", vnd(selectedPoint.principalVnd)],
-                          ["Giá trị kỳ vọng", vnd(selectedPoint.expectedVnd)],
-                          ["Kịch bản bất lợi", vnd(selectedPoint.pessimisticVnd)],
-                        ]}
-                      />
-                      {(selectedPoint.goalValues?.length ?? 0) > 0 && (
-                        <div className="space-y-2 rounded-field border border-line bg-canvas p-3">
-                          <h4 className="text-xs font-semibold text-ink">
-                            Tiến độ từng mục tiêu tại {selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
-                          </h4>
-                          <ul className="space-y-2">
-                            {selectedPoint.goalValues?.map((gv) => (
-                              <li key={gv.goalId} className="space-y-1 text-xs">
-                                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                  <span className="font-medium text-ink">{gv.title}</span>
-                                  <span className="tnum text-muted">
-                                    <strong className="text-ink">{vnd(gv.accumulatedVnd)}</strong> / {vnd(gv.targetAmountVnd)} ({pct(gv.progressRatio)})
-                                  </span>
-                                </div>
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-visor-100">
-                                  <div
-                                    className="h-full rounded-full bg-visor-700 transition-all"
-                                    style={{ width: `${Math.min(100, Math.round(gv.progressRatio * 100))}%` }}
-                                  />
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
+                            );
+                          })}
                         </div>
-                      )}
-                      <PlannerDetails title="Giả định dự phóng">
-                        <p className="text-xs leading-relaxed text-muted">Piggy ước tính từ số vốn ban đầu, lịch góp và mức sinh lời giả định của các nhóm sản phẩm. Giá trị thực tế có thể thay đổi.</p>
-                        {displayPlan.allocationsByProduct.some((item) => item.annualReturn != null) && (
-                          <Values rows={displayPlan.allocationsByProduct.flatMap((item): [string, string][] => item.annualReturn == null ? [] : [[productNames[item.productId] ?? item.name, `${pct(item.annualReturn)} / năm`]])} />
-                        )}
                       </PlannerDetails>
-                    </PlannerDetails>
-                  )}
+                    )}
+
+                    {displayPlan.allocationsByProduct.length > 0 && (
+                      <PlannerDetails title="Tiền góp theo sản phẩm">
+                        <ul className="divide-y divide-line text-sm">
+                          {displayPlan.allocationsByProduct.map((item) => (
+                            <li key={item.productId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                              <div className="min-w-0">
+                                <span className="block font-medium">{compactProductName(item.productId, item.name)}</span>
+                              </div>
+                              <span className="min-w-0 font-semibold wrap-anywhere tnum">
+                                {vnd(item.monthlyVnd)} · {pct(item.ratio)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <details className="text-xs text-muted">
+                          <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">Xem điều kiện sản phẩm</summary>
+                          <ul className="space-y-1">
+                            {displayPlan.allocationsByProduct.map((item) => <li key={item.productId}>{productNames[item.productId] ?? item.name}{isFundProduct(item.productId) && ` · ${FUND_PARTNER_BADGE}`}</li>)}
+                          </ul>
+                          {displayPlan.allocationsByProduct.some((item) => isFundProduct(item.productId)) && <p className="mt-2">Khi đầu tư thật, bạn xem bản cáo bạch và đặt lệnh ở đối tác được cấp phép.</p>}
+                        </details>
+                      </PlannerDetails>
+                    )}
+
+                    {selectedPoint && (
+                      <PlannerDetails title="Số tiền dự kiến theo tháng">
+                        <label className="block text-sm font-semibold">
+                          <span className="flex flex-wrap justify-between gap-1">Chọn tháng <strong className="text-visor-700">{selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}</strong></span>
+                          <input type="range" min={0} max={displayPlan.projectionSeries.length - 1} step={1}
+                            value={displayPlan.projectionSeries.indexOf(selectedPoint)}
+                            aria-valuetext={selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
+                            onChange={(event) => setSelectedMonth(displayPlan.projectionSeries[Number(event.target.value)].month)}
+                            className="h-10 w-full accent-visor-700" />
+                        </label>
+                        <SimulationChart
+                          points={displayPlan.projectionSeries}
+                          selectedMonth={selectedPoint.month}
+                          goalProjections={displayPlan.goalProjections}
+                          onSelect={setSelectedMonth}
+                        />
+                        <Values
+                          rows={[
+                            ["Tiền gốc đã góp", vnd(selectedPoint.principalVnd)],
+                            ["Số tiền dự kiến", vnd(selectedPoint.expectedVnd)],
+                            ["Nếu kết quả thấp hơn", vnd(selectedPoint.pessimisticVnd)],
+                          ]}
+                        />
+                        {(selectedPoint.goalValues?.length ?? 0) > 0 && (
+                          <div className="space-y-2 rounded-field border border-line bg-canvas p-3">
+                            <h4 className="text-xs font-semibold text-ink">
+                              Tiến độ mục tiêu {selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}
+                            </h4>
+                            <ul className="space-y-2">
+                              {selectedPoint.goalValues?.map((gv) => (
+                                <li key={gv.goalId} className="space-y-1 text-xs">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="font-medium text-ink">{gv.title}</span>
+                                    <span className="tnum text-muted">
+                                      <strong className="text-ink">{vnd(gv.accumulatedVnd)}</strong> / {vnd(gv.targetAmountVnd)} ({pct(gv.progressRatio)})
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-visor-100">
+                                    <div
+                                      className="h-full rounded-full bg-visor-700 transition-all"
+                                      style={{ width: `${Math.min(100, Math.round(gv.progressRatio * 100))}%` }}
+                                    />
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        <PlannerDetails title="Cách ước tính">
+                          <p className="text-xs leading-relaxed text-muted">Ước tính dựa trên tiền đã có, mức góp và lợi suất giả định.</p>
+                          {displayPlan.allocationsByProduct.some((item) => item.annualReturn != null) && (
+                            <Values rows={displayPlan.allocationsByProduct.flatMap((item): [string, string][] => item.annualReturn == null ? [] : [[productNames[item.productId] ?? item.name, `${pct(item.annualReturn)} / năm`]])} />
+                          )}
+                        </PlannerDetails>
+                      </PlannerDetails>
+                    )}
+                  </PlannerDetails>
                   {isPreviewMode && !localPreview && !sharedPreview && displayGoals.length > 0 && (
-                    <PlannerDetails title="Thử điều chỉnh">
-                      <p className="text-xs text-muted">Chọn một gợi ý rồi sửa nội dung trong chat trước khi gửi.</p>
+                    <PlannerDetails title="Hỏi Piggy về cách điều chỉnh">
+                      <p className="text-xs text-muted">Chọn câu hỏi để mở trong phần trò chuyện.</p>
                       <div className="flex flex-wrap gap-2">
                         {adjustmentOptions.map((option) => <Button key={option.label} size="sm" variant="secondary" fullWidth={false} disabled={busy} onClick={() => {
                           setEntry(option.prompt);
@@ -1586,15 +1622,15 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   <label className="col-span-2 text-xs">Số tiền cần có (₫)
                     <input className={inputClass} name={`amount-${goal.goalId}`} defaultValue={goal.targetAmountVnd} inputMode="numeric" required />
                   </label>
-                  <label className="text-xs">Kỳ hạn (tháng)
+                  <label className="text-xs">Thời hạn (tháng)
                     <input className={inputClass} name={`months-${goal.goalId}`} defaultValue={goal.horizonMonths} inputMode="numeric" required />
                   </label>
-                  <label className="text-xs">Vốn sẵn có (₫)
+                  <label className="text-xs">Đã dành được (₫)
                     <input className={inputClass} name={`savings-${goal.goalId}`} defaultValue={goal.existingSavingsVnd} inputMode="numeric" required />
                   </label>
                 </fieldset>
               ))}
-              <label className="block text-xs">Mức rủi ro yêu cầu
+              <label className="block text-xs">Mức rủi ro bạn chấp nhận
                 <select className={inputClass} name="risk" defaultValue={editor.input.riskLevel}>
                   {RISK_LEVELS.map((pill) => <option key={pill.level} value={pill.level}>{pill.label}</option>)}
                 </select>
