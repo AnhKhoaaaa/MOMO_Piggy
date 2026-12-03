@@ -114,10 +114,13 @@ export function SimulationChart({
   const monthX = (month: number) => 4 + (width - 8) * month / Math.max(1, months);
   const valueY = (value: number) => height - 8 - (height - 16) * value / max;
   const series = [
-    { key: "principalVnd", label: "Gốc", color: "#6856ba", style: "bg-[#6856ba]", dash: "" },
-    { key: "expectedVnd", label: "Kỳ vọng", color: "#b71967", style: "bg-[#b71967]", dash: "" },
+    { key: "principalVnd", label: "Vốn gốc dự kiến", color: "#6856ba", style: "bg-[#6856ba]", dash: "" },
+    { key: "expectedVnd", label: "Tổng dự kiến", color: "#b71967", style: "bg-[#b71967]", dash: "" },
     { key: "pessimisticVnd", label: "Bất lợi", color: "#655878", style: "border-[#655878]", dash: "5 4" },
   ] as const;
+  const visibleSeries = series.filter((line) =>
+    line.key !== "pessimisticVnd" || points.some((point) => point.pessimisticVnd !== point.expectedVnd),
+  );
   const selected = points.find((point) => point.month === selectedMonth);
   const ticks = [...new Set([0, ...points.filter((_, i) => i % Math.max(1, Math.ceil((points.length - 1) / 5)) === 0).map((point) => point.month), months])];
 
@@ -129,9 +132,9 @@ export function SimulationChart({
     onSelect(points.reduce((near, point) => Math.abs(point.month - month) < Math.abs(near.month - month) ? point : near).month);
   }
   return <div className="space-y-2">
-    <Legend items={series.map((line) => ({ label: line.label, className: line.style, dashed: !!line.dash }))} />
+    <Legend items={visibleSeries.map((line) => ({ label: line.label, className: line.style, dashed: !!line.dash }))} />
     <div className="relative">
-    <svg role="img" aria-label="Biểu đồ tổng gốc, giá trị kỳ vọng và kịch bản bất lợi theo tháng"
+    <svg role="img" aria-label="Biểu đồ vốn gốc và tổng giá trị dự kiến theo tháng"
       onPointerMove={onSelect ? selectAt : undefined} onPointerDown={onSelect ? selectAt : undefined}
       onPointerEnter={onSelect ? (event) => setHovering(event.pointerType === "mouse") : undefined}
       onPointerLeave={onSelect ? () => setHovering(false) : undefined}
@@ -139,10 +142,10 @@ export function SimulationChart({
       {[0, 0.5, 1].map((ratio) => <line key={ratio} x1={4} x2={width - 4} y1={valueY(max * ratio)}
         y2={valueY(max * ratio)} stroke="#ddd8e8" />)}
       <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={6} y2={height - 8} stroke="#ccc3db" />
-      {series.map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
+      {visibleSeries.map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
         strokeDasharray={line.dash || undefined}
         points={points.map((p) => `${monthX(p.month)},${valueY(p[line.key])}`).join(" ")} />)}
-      {selected && series.map((line) => <circle key={line.key} cx={monthX(selected.month)} cy={valueY(selected[line.key])} r={3} fill={line.color} stroke="white" />)}
+      {selected && visibleSeries.map((line) => <circle key={line.key} cx={monthX(selected.month)} cy={valueY(selected[line.key])} r={3} fill={line.color} stroke="white" />)}
     </svg>
     {hovering && selected && <div aria-hidden="true" className={cn("pointer-events-none absolute top-1 z-10 w-60 max-w-[82%] rounded-field border border-visor-200 bg-white/95 p-2.5 text-[11px] shadow-bubble", selectedMonth <= months / 2 ? "right-1" : "left-1")}>
       <div className="flex items-center justify-between gap-2">
@@ -150,12 +153,12 @@ export function SimulationChart({
         <span className="text-[10px] font-semibold text-visor-700 tnum">{vnd(selected.expectedVnd)}</span>
       </div>
       <div className="mt-1 space-y-0.5 text-[10px] text-muted">
-        <p className="flex justify-between gap-2"><span>Gốc đã góp</span><strong className="text-ink tnum">{vnd(selected.principalVnd)}</strong></p>
-        <p className="flex justify-between gap-2"><span>Kỳ vọng</span><strong className="text-[#b71967] tnum">{vnd(selected.expectedVnd)}</strong></p>
+        <p className="flex justify-between gap-2"><span>Vốn gốc dự kiến ở mốc này</span><strong className="text-ink tnum">{vnd(selected.principalVnd)}</strong></p>
+        <p className="flex justify-between gap-2"><span>Tổng dự kiến</span><strong className="text-[#b71967] tnum">{vnd(selected.expectedVnd)}</strong></p>
       </div>
       {(selected.goalValues?.length ?? 0) > 0 && (
         <div className="mt-1.5 space-y-1.5 border-t border-line pt-1.5">
-          <p className="text-[10px] font-semibold text-ink">Tiến độ hoàn thành mục tiêu</p>
+          <p className="text-[10px] font-semibold text-ink">Tiến độ dự kiến</p>
           {selected.goalValues?.map((gv) => {
             const done = gv.progressRatio >= 0.99;
             return (
@@ -184,21 +187,30 @@ export function SimulationChart({
 }
 
 /* ---------- Mức góp mục tiêu theo tháng khi gặp biến cố (Idea #15) ---------- */
+export function simulatedGoalContribution(point: EvolutionMonthlyTracePoint) {
+  return point.actualContributionVnd ?? point.plannedContributionVnd;
+}
+
 export function StressTrajectoryChart({
   baselineTrace,
   recommendedTrace,
   scenarioTitle,
+  startMonth,
 }: {
   baselineTrace: EvolutionMonthlyTracePoint[];
   recommendedTrace?: EvolutionMonthlyTracePoint[] | null;
   safetyTargetVnd: number;
   scenarioTitle: string;
+  startMonth?: number;
 }) {
-  const contribOf = (pt: EvolutionMonthlyTracePoint) =>
-    pt.actualContributionVnd ?? pt.plannedContributionVnd ?? 0;
+  const contribOf = simulatedGoalContribution;
+  const baselineLabel = "Giữ kế hoạch gốc";
+  const recommendationLabel = "Sau điều chỉnh";
 
   const [selectedIdx, setSelectedIdx] = useState<number>(() => {
     if (!baselineTrace.length) return 0;
+    const eventIdx = baselineTrace.findIndex((point) => point.monthIndex === startMonth);
+    if (eventIdx >= 0) return eventIdx;
     let worst = 0;
     baselineTrace.forEach((pt, idx) => {
       if (contribOf(pt) < contribOf(baselineTrace[worst])) worst = idx;
@@ -244,8 +256,8 @@ export function StressTrajectoryChart({
     <div className="space-y-2">
       <Legend
         items={[
-          { label: "Kế hoạch hiện tại", className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
-          ...(recommendedTrace ? [{ label: "Phương án mô phỏng", className: "bg-[#16a34a]" }] : []),
+          { label: baselineLabel, className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
+          ...(recommendedTrace ? [{ label: recommendationLabel, className: "bg-[#16a34a]" }] : []),
           { label: "Tháng biến cố", className: "bg-[#b71967]" },
         ]}
       />
@@ -287,8 +299,9 @@ export function StressTrajectoryChart({
             />
           )}
           {baselineTrace.map((pt, i) => {
-            const isShock = pt.unexpectedExpenseVnd > 0 || (pt.monthIndex > 1 && pt.incomeVnd < maxIncome);
-            const yVal = recPt && recommendedTrace ? contribOf(recommendedTrace[i]) : contribOf(pt);
+            const isShock = pt.monthIndex === startMonth || pt.unexpectedExpenseVnd > 0 || (pt.monthIndex > 1 && pt.incomeVnd < maxIncome);
+            const recommendationPoint = recommendedTrace?.[i];
+            const yVal = contribOf(recommendationPoint ?? pt);
             if (isShock) {
               return (
                 <circle
@@ -302,12 +315,12 @@ export function StressTrajectoryChart({
                 />
               );
             }
-            if (recommendedTrace && contribOf(recommendedTrace[i]) > contribOf(pt)) {
+            if (recommendationPoint && yVal > contribOf(pt)) {
               return (
                 <circle
                   key={`catchup-${pt.monthIndex}`}
                   cx={xAt(i)}
-                  cy={yAt(contribOf(recommendedTrace[i]))}
+                  cy={yAt(yVal)}
                   r={3.2}
                   fill="#16a34a"
                   stroke="white"
@@ -330,7 +343,7 @@ export function StressTrajectoryChart({
       </div>
       <div className="space-y-2 rounded-field border border-line bg-white p-3 text-xs">
         <label className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold">Mức góp tháng {basePt.monthIndex}</span>
+          <span className="font-semibold">Mô phỏng tháng {basePt.monthIndex}</span>
           <select className="rounded-field border border-line bg-white px-2 py-1.5"
             aria-label="Chọn tháng xem biểu đồ biến cố" value={safeIdx} onChange={(event) => setSelectedIdx(Number(event.target.value))}>
             {baselineTrace.map((point, index) => <option key={point.monthIndex} value={index}>Tháng {point.monthIndex}</option>)}
@@ -344,17 +357,21 @@ export function StressTrajectoryChart({
         )}
         <dl className="grid gap-x-4 gap-y-2 min-[350px]:grid-cols-2">
           <div className="min-w-0">
-            <dt className="text-muted">Kế hoạch hiện tại</dt>
+            <dt className="text-muted">Mức góp theo kế hoạch gốc</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(basePt.plannedContributionVnd)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted">Góp được khi giữ kế hoạch gốc</dt>
             <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(contribOf(basePt))}</dd>
           </div>
           {recPt && (
             <div className="min-w-0">
-              <dt className="text-muted">Phương án mô phỏng</dt>
+              <dt className="text-muted">Góp được sau điều chỉnh</dt>
               <dd className="mt-0.5 font-semibold text-success-700 wrap-anywhere tnum">{vnd(contribOf(recPt))}</dd>
             </div>
           )}
           <div className="min-w-0">
-            <dt className="text-muted">Tiền còn dùng</dt>
+            <dt className="text-muted">Tiền còn dùng cuối tháng</dt>
             <dd className="mt-0.5 font-semibold wrap-anywhere tnum">
               {(recPt?.closingAvailableCashVnd ?? basePt.closingAvailableCashVnd) == null
                 ? "—"

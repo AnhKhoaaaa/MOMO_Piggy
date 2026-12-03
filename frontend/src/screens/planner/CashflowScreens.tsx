@@ -466,8 +466,12 @@ function CashflowAmounts({ data, detail, headingRef }: {
 export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps & { detail?: boolean }) {
   const scheduleOnly = useQueryParam("view") === "schedule" && !detail;
   const from = useQueryParam("from");
-  const returnPath = from === "contribution" ? "/app/debit" : from === "cashflow" ? "/app/cash-flow" : "/app/expense";
-  const returnLabel = from === "contribution" ? "Quay lại kỳ góp" : from === "cashflow" ? "Quay lại dòng tiền" : "Quay lại khoản chi gấp";
+  const caseId = useQueryParam("caseId");
+  const expensePath = caseId ? `/app/expense?caseId=${encodeURIComponent(caseId)}` : "/app/expense";
+  const returnPath = from === "contribution" ? "/app/debit" : from === "cashflow" ? "/app/cash-flow"
+    : from === "chat" ? "/app/plan?view=chat" : expensePath;
+  const returnLabel = from === "contribution" ? "Quay lại kỳ góp" : from === "cashflow" ? "Quay lại dòng tiền"
+    : from === "chat" ? "Quay lại trò chuyện" : "Quay lại khoản chi gấp";
   const api = plannerApi(sessionId);
   const cash = useApi(api.cashflow, [sessionId]);
   const review = usePlannerAction(api.reviewCashflow);
@@ -492,9 +496,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
     <CashflowSchedule
       sessionId={sessionId}
       schedule={data.schedule}
-      onSaved={() => {
-        void cash.reload();
-      }}
+      onSaved={cash.setData}
     />
   );
 
@@ -578,11 +580,11 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
           {schedule}
 
           <Card className="space-y-1.5">
-            <h2 className="text-sm font-semibold">Quỹ dự phòng hiện có</h2>
+            <h2 className="text-sm font-semibold">Quỹ dự phòng khả dụng</h2>
             <p className="text-lg font-semibold wrap-anywhere tnum">{vnd(data.emergencyFund.currentVnd)}</p>
-            <p className="text-xs leading-relaxed text-muted">
-              Mức quỹ dự phòng an toàn sẽ được kiểm thử theo các tình huống rủi ro thực tế ở bước Lập kế hoạch.
-            </p>
+            {!!data.emergencyFund.earmarkedVnd && (
+              <Values rows={[["Đã dành riêng cho mục tiêu", vnd(data.emergencyFund.earmarkedVnd)]]} />
+            )}
           </Card>
 
           {data.leaks.length > 0 && (

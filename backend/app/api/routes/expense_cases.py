@@ -13,9 +13,9 @@ from app.services.expense_case_service import (
     ExpenseContextView,
     ExpenseView,
     confirm_expense,
-    expense_view,
     read_case,
     read_expense_context,
+    read_expense_view,
     refresh_recovery,
     save_review,
 )
@@ -115,7 +115,7 @@ def preview(session_id: str, payload: ExpenseTerms, db: Database,
 
 @router.get("/{case_id}", response_model=ExpenseView)
 def restore(session_id: str, case_id: str, db: Database):
-    return expense_view(read_case(db,session_id,case_id))
+    return read_expense_view(db, session_id, case_id)
 
 
 @router.put("/{case_id}", response_model=ExpenseView)

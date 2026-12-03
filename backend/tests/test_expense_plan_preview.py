@@ -72,7 +72,7 @@ def test_defer_preserves_money_and_saved_plan(planned,api_client):
     assert api_client.post(ROOT+'/expense-cases/'+view['case_id']+'/confirm',json={'expected_revision':view['revision'],'confirm':True}).status_code==409
     assert state(api_client)==before
 
-@pytest.mark.parametrize('terms',[{'calendar_reviewed':False},{'amount_vnd':100*M}])
+@pytest.mark.parametrize('terms',[{'protected_bill_ids': ["missing-bill"]},{'amount_vnd':100*M}])
 def test_incomplete_or_insufficient_source_cannot_produce_plan(planned,api_client,terms):
     assert project(api_client,create(api_client,**terms)).status_code==409
     assert state(api_client)['current_period_contributed_vnd']==0

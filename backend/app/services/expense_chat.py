@@ -7,6 +7,7 @@ from app.services.expense_case_service import (
     ExpenseView,
     read_case,
     read_expense_context,
+    read_expense_view,
     save_review,
 )
 from app.services.expense_decision import ExpenseTerms
@@ -25,21 +26,19 @@ def active_expense_summary(db: Session, session_id: str) -> dict | None:
     if not case_id:
         return None
     try:
-        case = read_case(db, session_id, case_id)
+        view = read_expense_view(db, session_id, case_id)
     except (ServiceNotFoundError, CashflowNotConfiguredError):
         return None
-    if case.receipt is not None or (case.terms or {}).get('deferred'):
+    if view.receipt is not None or view.terms.deferred:
         return None
-    terms = case.terms or {}
-    funding = (case.review or {}).get("funding") or {}
     return {
-        "case_id": case.id,
-        "revision": case.revision,
-        "amount_vnd": terms.get("amount_vnd"),
-        "due_date": terms.get("due_date"),
-        "allow_reserve": terms.get("allow_reserve"),
-        "status": funding.get("status"),
-        "missing_vnd": funding.get("missing_vnd"),
+        "case_id": view.case_id,
+        "revision": view.revision,
+        "amount_vnd": view.terms.amount_vnd,
+        "due_date": view.terms.due_date.isoformat(),
+        "allow_reserve": view.terms.allow_reserve,
+        "status": "STALE" if view.requires_refresh else view.review.funding.status,
+        "missing_vnd": None if view.requires_refresh else view.review.funding.missing_vnd,
     }
 
 

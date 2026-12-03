@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 from fractions import Fraction
+from math import ceil
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -79,17 +80,55 @@ def cashflow_calculation_context(
     )
 
 
+def _annuity_factors(rate: Decimal, months: int) -> tuple[Decimal, Decimal]:
+    """Return the growth and end-of-month payment factors without subtracting near-equal values."""
+    if not rate:
+        return ONE, Decimal(months)
+    growth, payments = ONE, ZERO
+    block_growth, block_payments = ONE + rate, ONE
+    while months > 0:
+        if months % 2:
+            payments += growth * block_payments
+            growth *= block_growth
+        months //= 2
+        if months:
+            block_payments *= ONE + block_growth
+            block_growth *= block_growth
+    return growth, payments
+
+
+def _exact_annuity_factors(annual_rate: Decimal, months: int) -> tuple[Fraction, Fraction]:
+    rate = Fraction(annual_rate) / 12
+    growth = (1 + rate) ** months
+    return growth, (growth - 1) / rate
+
+
+def _integer_boundary_tolerance(exponent: int) -> Decimal:
+    # With 64 significant digits, leave a margin for compounding and cancellation
+    # before using exact arithmetic to decide which side of a whole đồng we are on.
+    return ONE.scaleb(max(0, exponent) - 52)
+
+
+def _projected_vnd(value: Decimal) -> int:
+    return max(0, int(value.to_integral_value(rounding=ROUND_FLOOR)))
+
+
 def future_value(
     initial_vnd: int, monthly_vnd: int, annual_rate: Decimal, months: int
 ) -> Decimal:
     """End-of-month annuity, including existing capital exactly once."""
     with localcontext() as context:
         context.prec = 64
-        r = annual_rate / 12
-        growth = (1 + r) ** months
-        return Decimal(initial_vnd) * growth + Decimal(monthly_vnd) * (
-            (growth - 1) / r if r else months
-        )
+        growth, payments = _annuity_factors(annual_rate / 12, months)
+        value = Decimal(initial_vnd) * growth + Decimal(monthly_vnd) * payments
+        rate_affects_value = initial_vnd or (months > 1 and monthly_vnd)
+        if (annual_rate and months > 0 and rate_affects_value
+                and abs(value - value.to_integral_value()) <= _integer_boundary_tolerance(value.adjusted())):
+            exact_growth, exact_payments = _exact_annuity_factors(annual_rate, months)
+            exact = Fraction(initial_vnd) * exact_growth + Fraction(monthly_vnd) * exact_payments
+            context.rounding = ROUND_FLOOR
+            return Decimal(exact.numerator) / Decimal(exact.denominator)
+        return value
 
 
 def monthly_payment(
@@ -103,11 +142,14 @@ def monthly_payment(
         raise DomainValidationError("Rounding unit must be positive")
     with localcontext() as context:
         context.prec = 64
-        r = annual_rate / 12
-        growth = (1 + r) ** months
-        gap = max(ZERO, Decimal(target) - Decimal(initial) * growth)
-        raw = gap / months if (not r or months == 1) else gap * r / (growth - 1)
-        return int((raw / unit).to_integral_value(rounding=ROUND_CEILING)) * unit
+        growth, payments = _annuity_factors(annual_rate / 12, months)
+        raw = (Decimal(target) - Decimal(initial) * growth) / payments / unit
+        tolerance = _integer_boundary_tolerance(max(Decimal(target).adjusted(), Decimal(initial).adjusted()))
+        if annual_rate and raw >= -tolerance and abs(raw - raw.to_integral_value()) <= tolerance:
+            exact_growth, exact_payments = _exact_annuity_factors(annual_rate, months)
+            exact = (Fraction(target) - Fraction(initial) * exact_growth) / exact_payments / unit
+            return max(0, ceil(exact)) * unit
+        return max(0, int(raw.to_integral_value(rounding=ROUND_CEILING))) * unit
 
 
 @dataclass
@@ -892,19 +934,22 @@ class PortfolioSolver:
         series = []
         completion: dict[str, int] = {}
         for month in range(max(s.goal.horizon_months for s in schedules) + 1):
-            principal, expected, pessimistic = 0, ZERO, ZERO
+            principal = expected = pessimistic = 0
             goal_slices: list[GoalProjectionSlice] = []
             for state, monthly, rate, drawdown in assumptions:
                 elapsed = min(month, state.goal.horizon_months)
                 value = future_value(state.initial, monthly, rate, elapsed)
-                if value >= state.goal.target_amount_vnd:
+                acc_vnd = _projected_vnd(value)
+                if acc_vnd >= state.goal.target_amount_vnd:
                     completion.setdefault(state.goal.goal_id, month)
                 principal += state.initial + monthly * elapsed
-                expected += value
-                adverse = value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
-                pessimistic += adverse
+                expected += acc_vnd
+                if drawdown:
+                    adverse = value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
+                    pessimistic += _projected_vnd(adverse)
+                else:
+                    pessimistic += acc_vnd
                 if state.goal.goal_id != EMERGENCY_GOAL_ID:
-                    acc_vnd = max(0, int(value.to_integral_value(rounding=ROUND_FLOOR)))
                     ratio = min(1.0, acc_vnd / state.goal.target_amount_vnd) if state.goal.target_amount_vnd > 0 else 1.0
                     goal_slices.append(
                         GoalProjectionSlice(
@@ -919,12 +964,8 @@ class PortfolioSolver:
                 ProjectionPoint(
                     month=month,
                     principal_vnd=principal,
-                    expected_vnd=max(
-                        0, int(expected.to_integral_value(rounding=ROUND_FLOOR))
-                    ),
-                    pessimistic_vnd=max(
-                        0, int(pessimistic.to_integral_value(rounding=ROUND_FLOOR))
-                    ),
+                    expected_vnd=expected,
+                    pessimistic_vnd=pessimistic,
                     goal_values=goal_slices,
                 )
             )
@@ -935,7 +976,10 @@ class PortfolioSolver:
             if goal.goal_id in completion or not monthly or goal.goal_id == EMERGENCY_GOAL_ID:
                 continue
             months = range(goal.horizon_months + 1, MAX_MONTHS + 1)
-            index = bisect_left(months, goal.target_amount_vnd, key=lambda m: future_value(state.initial, monthly, rate, m))
+            index = bisect_left(
+                months, goal.target_amount_vnd,
+                key=lambda m: _projected_vnd(future_value(state.initial, monthly, rate, m)),
+            )
             if index < len(months):
                 completion[goal.goal_id] = months[index]
         return series, [

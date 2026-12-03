@@ -38,17 +38,36 @@ def test_funding_settled_bill_and_overdue_bill():
 
 
 @pytest.mark.parametrize("changes", [
-    {"due_date": date(2027,1,1)}, {"due_date": date(2026,12,1)}, {"calendar_reviewed": False}
+    {"due_date": date(2027,1,1)}, {"due_date": date(2026,12,1)}
 ])
 def test_funding_incomplete_calendar(changes):
     assert evaluate(**changes).status == "NEEDS_INPUT"
 
 
 def test_funding_uncertain_income_and_existing_deficit():
-    assert evaluate(item("PAYDAY", 1, 8*M)).status == "NEEDS_INPUT"
+    old_payday = evaluate(item("PAYDAY", 1, 8*M))
+    assert old_payday.status == "FEASIBLE"
+    assert old_payday.wallet_capacity_vnd == 4*M
     assert evaluate(item("BILL", 5, M, None)).status == "NEEDS_INPUT"
     r = evaluate(item("BILL", 2, 5*M), item("PAYDAY",3,6*M))
     assert r.baseline_shortfall_vnd == M and r.status == "SHORTFALL"
+
+
+@pytest.mark.parametrize("rent_day, wallet_part, reserve_part, missing", [
+    (4, 13_500_000, 8*M, 2_500_000),
+    (8, 20*M, 4*M, 0),
+])
+def test_emergency_uses_only_opening_wallet_and_preserves_bills_by_date(rent_day, wallet_part, reserve_part, missing):
+    income = item("PAYDAY", 6, 12*M)
+    rent = item("BILL", rent_day, 6_500_000)
+    utilities = item("BILL", 10, M)
+    r = evaluate(income, rent, utilities, due_date=NOW, wallet=20*M, reserve=8*M,
+                 amount_vnd=24*M, calendar_reviewed=False)
+    assert (r.from_wallet_vnd, r.from_reserve_vnd, r.missing_vnd) == (wallet_part, reserve_part, missing)
+    assert r.status == ("SHORTFALL" if missing else "FEASIBLE")
+    assert {event.id: event.status for event in r.schedule_events} == {
+        income.id: "EXPECTED", rent.id: "EXPECTED", utilities.id: "EXPECTED",
+    }
 
 def test_funding_same_day_income_cannot_cover_earlier_payment():
     r = evaluate(item("PAYDAY", 4, 3*M), wallet=M)

@@ -104,6 +104,13 @@ export function CashflowSchedule(props: ScheduleProps) {
   const [activeId, setActiveId] = useState<string>();
   const [showAll, setShowAll] = useState(false);
   const { schedule } = props;
+  const record = usePlannerAction((itemId: string) => plannerApi(props.sessionId).recordSchedule(schedule.month, itemId));
+  async function recordItem(itemId: string) {
+    const result = await record.submit(itemId);
+    if (!result) return;
+    setActiveId(undefined);
+    props.onSaved(result);
+  }
   const pending = schedule.items.filter((item) => item.settled == null);
   const upcoming = schedule.items.filter((item) => item.settled === false);
   const recorded = schedule.items.filter((item) => item.settled === true);
@@ -120,16 +127,24 @@ export function CashflowSchedule(props: ScheduleProps) {
     </>;
     const rowClass = "grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5 py-3 text-left text-sm";
     return <div key={item.id} className="rounded-card border border-line px-3">
-      {item.settledOn ? <div className={rowClass}>{contents}</div> : <>
+      {item.settled === true ? <div className={rowClass}>{contents}</div> : <>
         <button type="button" aria-expanded={open} onClick={() => setActiveId(open ? undefined : item.id)}
           className={rowClass}>{contents}</button>
-        {open && <div className="border-t border-line pb-3"><ScheduleEditor {...props} item={item} onCancel={() => setActiveId(undefined)} /></div>}
+        {open && <div className="space-y-2 border-t border-line pb-3">
+          {item.settled === false && item.dueDate && (
+            <Button size="sm" variant="secondary" disabled={record.pending} onClick={() => void recordItem(item.id)}>
+              {item.kind === "PAYDAY" ? "Mô phỏng nhận khoản thu" : "Mô phỏng trả khoản này"}
+            </Button>
+          )}
+          <ErrorNotice error={record.error} />
+          <ScheduleEditor {...props} item={item} onCancel={() => setActiveId(undefined)} />
+        </div>}
       </>}
     </div>;
   }
   return <Card className="flex flex-col gap-3">
     <div><h2 className="font-semibold">Lịch thu chi tháng {schedule.month.slice(5, 7)}/{schedule.month.slice(0, 4)}</h2>
-      <p className="mt-1 text-xs text-muted">Piggy tự đối chiếu các khoản với lịch sử giao dịch.</p></div>
+      {schedule.asOf && <p className="mt-1 text-xs text-muted">Đối chiếu giao dịch đến {dateInVietnamese(schedule.asOf)}.</p>}</div>
     {upcoming.length > 0 && <>
       <h3 className="text-sm font-semibold">Chưa thấy giao dịch</h3>
       {upcoming.map(itemRow)}

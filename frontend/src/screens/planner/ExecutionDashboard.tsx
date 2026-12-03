@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BottomBar, PiggyReaction } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,7 @@ import {
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { ContributionBudget } from "./ContributionBudget";
+import { concertExpense } from "./expensePresets";
 import {
   compactProductName,
   ErrorNotice,
@@ -29,8 +31,6 @@ import {
   Values,
 } from "./shared";
 
-const CONCERT_SHOCK_MEMO = "CK mua ve concert";
-const CONCERT_SHOCK_AMOUNT = 3_000_000;
 const REPLAN_CHAT = "/app/plan?view=chat&from=spending";
 
 const shareBarColors = [
@@ -158,8 +158,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
   // Sandbox shock transaction state
   const [direction, setDirection] = useState<"OUTFLOW" | "INFLOW">("OUTFLOW");
-  const [shockAmount, setShockAmount] = useState("3000000");
-  const [shockMemo, setShockMemo] = useState(CONCERT_SHOCK_MEMO);
+  const [shockAmount, setShockAmount] = useState("");
+  const [shockMemo, setShockMemo] = useState("");
   const [shockOneOff, setShockOneOff] = useState(true);
 
   const [surplusMode, setSurplusMode] = useState<"accelerate" | "reserve">(() =>
@@ -197,7 +197,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   });
 
   const advanceAction = usePlannerAction(async () => {
-    const res = await api.advancePeriod();
+    const res = await api.advancePeriod(false);
     setAdvanceBanner(res);
     setSurplusMode("reserve");
     window.history.replaceState(null, "", window.location.pathname);
@@ -284,16 +284,15 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const isEmergencyOnlyBucket = (bucket: (typeof bucketBreakdowns)[number]) =>
     bucket.productId === "TUI_THAN_TAI" &&
     bucket.goalShares.length > 0 &&
-    bucket.goalShares.every(
-      (s) => s.goalId === "__emergency_fund__" || s.title.toLowerCase().includes("quỹ khẩn cấp"),
-    );
+    bucket.goalShares.every((share) => share.goalId === "__emergency_fund__");
   const goalBuckets = bucketBreakdowns.filter((b) => !isEmergencyOnlyBucket(b));
   const reserveBuckets = bucketBreakdowns.filter((b) => isEmergencyOnlyBucket(b));
 
+  const numericAmount = Number(shockAmount.replace(/[^\d]/g, ""));
+  const canSimulate = Number.isSafeInteger(numericAmount) && numericAmount > 0 && Boolean(shockMemo.trim());
   const handleCustomSimulate = (event: React.FormEvent) => {
     event.preventDefault();
-    const numericAmount = Number(shockAmount.replace(/[^\d]/g, ""));
-    if (!Number.isSafeInteger(numericAmount) || numericAmount <= 0 || !shockMemo.trim()) return;
+    if (!canSimulate) return;
     void simulateAction.submit(direction, numericAmount, shockMemo.trim(), direction === "OUTFLOW" ? shockOneOff : undefined);
   };
 
@@ -320,7 +319,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
                 <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
                 {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
                   <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-                    {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
+                    {advanceAction.pending ? "Đang chuyển kỳ…" : "Sang đầu kỳ tiếp theo"}
                   </Button>
                 )}
               </div>
@@ -331,7 +330,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             )
           ) : (
             <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-              {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
+              {advanceAction.pending ? "Đang chuyển kỳ…" : "Sang đầu kỳ tiếp theo"}
             </Button>
           )}
         </BottomBar>
@@ -349,8 +348,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
       {advanceBanner && (
         <Notice tone="info" role="status">
           <strong>Đã sang kỳ {advanceBanner.currentPeriod}</strong>
-          <ul>{advanceBanner.movements?.map(m => <li key={m.transactionId}>{m.label}: {m.direction === "INFLOW" ? "+" : "−"}{vnd(m.amountVnd)}</li>)}</ul>
-          Số dư ví sau thu chi: {vnd(advanceBanner.newWalletBalanceVnd)}.
+          <p>Số dư ví đầu kỳ {vnd(advanceBanner.newWalletBalanceVnd)}. Chưa ghi thu chi của kỳ mới.</p>
+          <Link href="/app/cash-flow?view=schedule&from=contribution" className="font-semibold underline">Xem lịch thu chi kỳ này</Link>
         </Notice>
       )}
       {postContributionSpending > 0 && (
@@ -437,7 +436,10 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             <h2 ref={receiptHeading} tabIndex={-1} className="min-w-0 text-sm font-semibold text-success-700">Đã góp kỳ {currentPeriod} trên ví mô phỏng</h2>
           </div>
           <PlannerDetails title="Chi tiết biên nhận">
-            <Values rows={[["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)]]} />
+            <Values rows={[
+              ["Số dư ví trước khi góp", vnd(receipt.newWalletBalanceVnd + receipt.debitedWalletVnd)],
+              ["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)],
+            ]} />
             <p className="text-xs break-all text-muted">Mã phiếu {receipt.draftId}</p>
             <ul className="divide-y divide-line">
               {receipt.transactions.map((tx) => (
@@ -464,8 +466,12 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             </div>
             <ProgressBar value={Math.min(1, goal.progressRatio)} />
             <p className="text-xs text-muted">
-              <strong className="text-ink tnum">{vnd(goal.totalFundedVnd)}</strong> / {vnd(goal.targetAmountVnd)}
+              Vốn gốc tích lũy <strong className="text-ink tnum">{vnd(goal.totalFundedVnd)}</strong> / {vnd(goal.targetAmountVnd)}
             </p>
+            <Values rows={[
+              ["Đã góp qua Piggy", vnd(goal.contributedVnd)],
+              ...(goal.existingSavingsVnd > 0 ? [["Đã có ban đầu", vnd(goal.existingSavingsVnd)] as [string, string]] : []),
+            ]} />
             <details className="text-xs text-muted">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">Mức góp và phân bổ</summary>
               <Values rows={[
@@ -509,7 +515,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         ))}
         {reserveBuckets.length > 0 && (
           <div className="border-t border-line pt-2">
-            <h3 className="text-sm font-semibold">Quỹ khẩn cấp</h3>
+            <h3 className="text-sm font-semibold">Quỹ dự phòng khả dụng</h3>
             {reserveBuckets.map((bucket) => <details key={bucket.productId} className="text-xs text-muted">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">
                 {compactProductName(bucket.productId, bucket.name)} · {vnd(bucket.totalBalanceVnd)}
@@ -528,24 +534,18 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         )}
 
         <div className="grid gap-4">
+          <Button
+            href={concertExpense.href}
+            variant="secondary"
+            size="sm"
+            disabled={busy || !!uncertain}
+          >
+            Thử mua vé concert · {vnd(concertExpense.amountVnd)}
+          </Button>
+
           {/* Sandbox Shock Tx */}
           <form onSubmit={handleCustomSimulate} className="space-y-3 rounded-xl border border-line bg-bg/50 p-3">
             <h3 className="text-sm font-semibold">Thêm giao dịch mô phỏng</h3>
-
-            <button
-              type="button"
-              disabled={busy || !!uncertain}
-              onClick={() => {
-                setDirection("OUTFLOW");
-                setShockAmount(String(CONCERT_SHOCK_AMOUNT));
-                setShockMemo(CONCERT_SHOCK_MEMO);
-                setShockOneOff(true);
-                void simulateAction.submit("OUTFLOW", CONCERT_SHOCK_AMOUNT, CONCERT_SHOCK_MEMO, true);
-              }}
-              className="min-h-11 w-full rounded-field border border-visor-200 bg-visor-50 px-3 py-2 text-left text-xs font-semibold hover:bg-visor-200 disabled:opacity-60"
-            >
-              Thử chi một lần {vnd(CONCERT_SHOCK_AMOUNT)} mua vé concert
-            </button>
 
             <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
               <select
@@ -571,7 +571,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               aria-label="Nội dung giao dịch"
               value={shockMemo}
               onChange={(e) => setShockMemo(e.target.value)}
-              placeholder="Ví dụ: CK mua ve concert"
+              placeholder="Ví dụ: Mua đồ gia dụng"
               className={inputClass}
             />
 
@@ -581,7 +581,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               </span>
             </Checkbox>}
 
-            <Button type="submit" size="sm" variant="secondary" disabled={busy || !!uncertain}>
+            <Button type="submit" size="sm" variant="secondary" disabled={busy || !!uncertain || !canSimulate}>
               {simulateAction.pending ? "Đang ghi…" : "Ghi vào ví mô phỏng"}
             </Button>
             {simulatedNotice && <Notice tone={budgetOverrun > 0 ? "warn" : "success"} role="status">
@@ -619,9 +619,12 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             {reviewDraft.transfers.some((transfer) => isFundProduct(transfer.productId)) && (
               <p className="text-xs text-muted">{FUND_PARTNER_BADGE}</p>
             )}
-            {availableNowVnd != null && (
-              <Values rows={[["Còn có thể góp sau lần này", vnd(Math.max(0, availableNowVnd - reviewDraft.totalVnd))]]} />
-            )}
+            <Values rows={[
+              ["Số dư ví trước khi góp", vnd(data.walletBalanceVnd)],
+              ...(cap?.remainingMonthlyVnd != null
+                ? [["Ngân sách góp còn dư sau lần này", vnd(Math.max(0, cap.remainingMonthlyVnd - reviewDraft.totalVnd))] as [string, string]]
+                : []),
+            ]} />
             {networkUncertain ? (
               <Notice tone="warn" role="alert">Chưa nhận được kết quả. Bạn có thể kiểm tra lại bằng phiếu này.</Notice>
             ) : <ErrorNotice error={executeAction.error} />}

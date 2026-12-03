@@ -123,6 +123,7 @@ class EmergencyFundStatus(PlannerModel):
     target_vnd: Vnd
     current_vnd: Vnd
     is_sufficient: bool
+    earmarked_vnd: Vnd = 0
 
 
 class UncategorizedReviewItem(PlannerModel):
@@ -245,6 +246,12 @@ class CashflowScheduleItem(PlannerModel):
 class CashflowSchedule(PlannerModel):
     month: date
     items: list[CashflowScheduleItem] = Field(default_factory=list)
+    as_of: date | None = None
+
+
+class CashflowSchedulePosting(PlannerModel):
+    month: date
+    item_id: Identifier
 
 
 @dataclass(frozen=True)

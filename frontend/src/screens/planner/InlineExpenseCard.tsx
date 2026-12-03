@@ -7,6 +7,7 @@ import { Checkbox, Notice, Tag } from "@/components/ui/primitives";
 import { expenseApi, hasDifferentExpenseSources, type ExpenseAlternative, type ExpenseTerms, type ExpenseView } from "@/core/api/expense";
 import { dateInVietnamese, vnd } from "@/core/format";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
+import { ExpenseFundingSchedule } from "./ExpenseFundingSchedule";
 import { PlannerDetails } from "./shared";
 
 function OptionTile({
@@ -74,14 +75,18 @@ export function InlineExpenseCard({
   sessionId,
   caseId,
   revision,
+  expenseContextKey,
+  originalExplanation,
   onConfirmed,
 }: {
   sessionId: string;
   caseId: string;
   revision?: number;
+  expenseContextKey: string;
+  originalExplanation?: string;
   onConfirmed?: () => void;
 }) {
-  const requestKey = `${sessionId}:${caseId}:${revision ?? ""}`;
+  const requestKey = `${sessionId}:${caseId}:${revision ?? ""}:${expenseContextKey}`;
   const [loadedKey, setLoadedKey] = useState("");
   const [view, setView] = useState<ExpenseView | null>(null);
   const [mutating, setMutating] = useState(false);
@@ -90,41 +95,25 @@ export function InlineExpenseCard({
 
   useEffect(() => {
     let active = true;
-    expenseApi(sessionId)
-      .read(caseId)
-      .then(async (saved) => {
+    function reload() {
+      expenseApi(sessionId).read(caseId).then((saved) => {
         if (!active) return;
-        const needsScheduleSync =
-          saved.receipt === null &&
-          saved.review.scheduleNeedsConfirmation === true;
-        if (needsScheduleSync) {
-          try {
-            const ctx = await expenseApi(sessionId).context();
-            if (active && ctx.scheduleReady) {
-              const refreshed = await expenseApi(sessionId).preview(saved.terms, saved);
-              if (active) {
-                setView(refreshed);
-                setError("");
-                setLoadedKey(requestKey);
-                return;
-              }
-            }
-          } catch {
-            // Fall back to saved view if background refresh fails
-          }
-        }
-        setView(saved);
+        setView((current) => current?.caseId === saved.caseId &&
+          (current.revision > saved.revision || (current.receipt && !saved.receipt)) ? current : saved);
         setError("");
         setLoadedKey(requestKey);
-      })
-      .catch(() => {
+      }).catch(() => {
         if (!active) return;
         setView(null);
         setError("Chưa tải được khoản chi.");
         setLoadedKey(requestKey);
       });
+    }
+    reload();
+    window.addEventListener("focus", reload);
     return () => {
       active = false;
+      window.removeEventListener("focus", reload);
     };
   }, [sessionId, caseId, requestKey]);
 
@@ -143,7 +132,7 @@ export function InlineExpenseCard({
   }
 
   async function requestPlanPreview() {
-    if (!view || busy) return;
+    if (!view || busy || view.requiresRefresh) return;
     setMutating(true);
     setError("");
     try {
@@ -157,13 +146,13 @@ export function InlineExpenseCard({
   }
 
   async function handleConfirm() {
-    if (!view || busy) return;
+    if (!view || busy || view.requiresRefresh) return;
     setMutating(true);
     setError("");
     try {
       const next = await expenseApi(sessionId).confirm(view);
       setView(next);
-      onConfirmed?.();
+      if (next.receipt) onConfirmed?.();
     } catch {
       setError("Chưa nhận được kết quả. Mở khoản chi để kiểm tra trạng thái hoặc thử lại.");
     } finally {
@@ -172,6 +161,7 @@ export function InlineExpenseCard({
   }
 
   const detailHref = `/app/expense?caseId=${encodeURIComponent(caseId)}`;
+  const scheduleHref = `/app/cash-flow?view=schedule&from=chat&caseId=${encodeURIComponent(caseId)}`;
 
   if (loadedKey !== requestKey) {
     return <p className="rounded-field border border-line bg-canvas p-2.5 text-xs text-muted">Đang tải khoản chi…</p>;
@@ -191,6 +181,16 @@ export function InlineExpenseCard({
   const availableAfter = view.receipt ? view.receipt.availableAfterVnd : f.availableAfterPaymentVnd;
 
   if (view.terms.deferred) return <Notice tone="info">Đã hoãn khoản chi {vnd(view.terms.amountVnd)}. Ví, quỹ và kế hoạch đã lưu giữ nguyên.</Notice>;
+
+  if (view.requiresRefresh && !view.receipt) return (
+    <Notice tone="warn" role="alert" className="space-y-2 text-xs">
+      <p>Phiếu chi {vnd(view.terms.amountVnd)} hết hiệu lực vì dữ liệu đã thay đổi.</p>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void updateTerms({ planAdjustmentRequested: view.terms.planAdjustmentRequested })}>
+        Tính lại phiếu chi
+      </Button>
+      {error && <p>{error}</p>}
+    </Notice>
+  );
 
   if (view.receipt) {
     return (
@@ -228,6 +228,11 @@ export function InlineExpenseCard({
         </Link>
       </div>
       <p className="text-muted">Ngày dự kiến: {dateInVietnamese(view.terms.dueDate)}</p>
+      {view.revision === revision && originalExplanation && (
+        <PlannerDetails title="Giải thích khi lập phiếu">
+          <p className="whitespace-pre-line text-muted">{originalExplanation}</p>
+        </PlannerDetails>
+      )}
 
       {f.status !== "NEEDS_INPUT" && alternatives && hasDifferentExpenseSources(alternatives) ? (
         <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-2">
@@ -258,7 +263,7 @@ export function InlineExpenseCard({
             {f.fromReserveVnd === 0 && <p className="text-[10px] text-success-700">Giữ nguyên quỹ</p>}
           </div>
           <div className="rounded-field border border-line bg-white p-2.5">
-            <p className="text-[11px] text-muted">Ví còn lại sau chi</p>
+            <p className="text-[11px] text-muted">Số tiền có thể dùng sau chi</p>
             <p className="mt-0.5 text-sm font-semibold text-ink tnum">
               {availableAfter != null ? vnd(availableAfter) : "—"}
             </p>
@@ -280,15 +285,27 @@ export function InlineExpenseCard({
         </div>
       )}
 
+      {f.status !== "NEEDS_INPUT" && (
+        <div className="space-y-1 tnum text-muted">
+          <p>Số dư ví <strong>{vnd(r.walletVnd)}</strong></p>
+          {r.today === view.terms.dueDate && (
+            <p>Chừa trong ví theo lịch <strong>{vnd(Math.max(0, r.walletVnd - f.walletCapacityVnd))}</strong></p>
+          )}
+          <p>Tiền dùng được từ ví <strong>{vnd(f.walletCapacityVnd)}</strong></p>
+        </div>
+      )}
       {f.status === "FEASIBLE" && availableAfter != null && capacityShort && (
         <Notice tone="warn" className="text-xs leading-relaxed">
-          Nếu chi hôm nay, bạn vẫn còn <strong className="tnum">{vnd(availableAfter)}</strong> tiền mặt nhưng kỳ này chỉ còn{" "}
-          <strong className="tnum">{vnd(r.currentCapacityAfterVnd)}</strong> để góp mục tiêu.
+          Nếu chi, kỳ này có thể góp <strong className="tnum">{vnd(r.currentCapacityAfterVnd)}</strong>. Mức góp theo kế hoạch là {vnd(r.currentCommittedVnd)}.
         </Notice>
       )}
 
       {r.planId && (
         <PlannerDetails title="Tùy chọn điều chỉnh">
+          <Checkbox disabled={busy} checked={view.terms.keepCurrentContributions}
+            onChange={(checked) => void updateTerms({ keepCurrentContributions: checked })}>
+            Giữ đủ mức góp kế hoạch kỳ này
+          </Checkbox>
           <label className="block space-y-1 font-semibold">Mục tiêu cho phép giảm góp
             <select aria-label="Mục tiêu cho phép giảm góp" className="min-h-11 w-full rounded-field border border-line bg-white px-2" value={view.terms.flexibleGoalId ?? ""} disabled={busy}
               onChange={(event) => void updateTerms({ flexibleGoalId: event.target.value || null })}>
@@ -305,29 +322,17 @@ export function InlineExpenseCard({
         </Notice>
       )}
 
-      {f.bills.length > 0 && (
-        <PlannerDetails title="Các hóa đơn đã chừa tiền">
-          <ul>
-            {f.bills.map((bill) => <li key={bill.id}>{bill.name} · {vnd(bill.amountVnd)}</li>)}
-          </ul>
-        </PlannerDetails>
-      )}
-
-      <Checkbox
-        disabled={busy}
-        checked={view.terms.calendarReviewed}
-        onChange={(checked) => void updateTerms({ calendarReviewed: checked })}
-        className="text-xs"
-      >
-        Tôi đã kiểm tra lịch thu chi.
-      </Checkbox>
-
-      {f.questions.length > 0 && !view.terms.calendarReviewed && (
+      <ExpenseFundingSchedule
+        events={f.scheduleEvents}
+        dependsOnExpectedIncome={f.status === "FEASIBLE" && f.dependsOnExpectedIncome}
+        scheduleHref={scheduleHref}
+      />
+      {f.questions.length > 0 && (
         <Notice tone="info" className="text-xs">
           <span>{f.questions[0]}</span>
-          {(f.questions.some((q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"))) && (
+          {r.scheduleNeedsConfirmation && (
             <Link
-              href="/app/cash-flow?view=schedule"
+              href={scheduleHref}
               className="mt-1.5 inline-block font-semibold text-visor-700 underline"
             >
               Mở lịch thu chi →

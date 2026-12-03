@@ -17,15 +17,14 @@ from app.schemas.evolution import (
     PlanningSnapshot,
     StressProfileContext,
 )
-from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, ProductId, SimulationResult, SolverGoal
+from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, SimulationResult, SolverGoal
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
-from app.services.execution_service import ExecutionService
 from app.services.ledger_service import ServiceNotFoundError
 from app.services.planner_contracts import CashflowNotConfiguredError, PlanVersionConflictError
 from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
-from app.services.sandbox_adapter import SandboxAdapter, get_planning_config, month_start, planning_date
+from app.services.sandbox_adapter import get_planning_config, month_start, planning_date
 from app.services.suitability_service import get_session_suitability_cap
 
 EVOLUTION_CONFIG_VERSION = "2026.12.e3"
@@ -369,22 +368,6 @@ def build_planning_snapshot(
     paid_bills = sum(item.amount_vnd for item in confirmed_current if item.kind == "BILL")
     received = sum(item.amount_vnd for item in confirmed_current if item.kind == "PAYDAY")
     initial_ef_vnd = cashflow.emergency_fund.current_vnd
-    if initial_ef_vnd and plan_row is not None:
-        attribution_plan = plan_row if plan_row.is_active else db.scalar(
-            select(FinancialPlan).where(FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active)
-        )
-        if attribution_plan is not None:
-            # Use the same read-only attribution as ExpenseCase funding. Named goals
-            # in the liquid product remain earmarked and cannot pay other expenses.
-            _, _, buckets = ExecutionService(db)._two_way_tracking(
-                session_id, attribution_plan, SandboxAdapter(db).bucket_balances(session_id),
-            )
-            for bucket in buckets:
-                if bucket.product_id == ProductId.TUI_THAN_TAI:
-                    initial_ef_vnd = min(initial_ef_vnd, sum(
-                        share.balance_vnd for share in bucket.goal_shares if share.goal_id == EMERGENCY_GOAL_ID
-                    ))
-                    break
     ef_soft_target_vnd = (
         request.ef_soft_target_override_vnd
         if request.ef_soft_target_override_vnd is not None

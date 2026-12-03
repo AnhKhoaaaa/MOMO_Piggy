@@ -55,12 +55,13 @@ def build_schedule(
     rows: list[ObservedTransaction] | None = None,
     categories: dict[str, CashflowCategory] | None = None,
     *, observed_rows: list[ObservedTransaction] | None = None,
+    linked_postings: dict[str, ObservedTransaction] | None = None,
 ) -> CashflowSchedule:
     month = month_start(today)
     saved = config.get("cashflow_schedule", {})
     decisions = saved.get("items", {}) if saved.get("month") == month.isoformat() else {}
     entries = {
-        item_id: CashflowScheduleItem(id=item_id, **(entry | {"settled": entry.get("settled") is True}))
+        item_id: CashflowScheduleItem(id=item_id, **(entry | {"settled": False}))
         for item_id, entry in decisions.items()
         if entry is not None
     }
@@ -151,7 +152,25 @@ def build_schedule(
         else:
             (items if known else needs_review).append(item)
     items.extend(sorted(needs_review, key=lambda item: (-item.amount_vnd, item.id))[:3])
-    return CashflowSchedule(month=month, items=items)
+    explicit = linked_postings or {}
+    return CashflowSchedule(month=month, as_of=today, items=[
+        _record_payment(item, explicit[item.id]) if item.id in explicit else item for item in items
+    ])
+
+
+def carry_unpaid_bills(schedule: CashflowSchedule | None, current_month: date) -> dict:
+    if schedule is None or schedule.month != current_month:
+        return {}
+    return {
+        item.id if item.id.startswith("overdue-") else (
+            "overdue-" + sha256(f"{item.id}:{item.due_date.isoformat()}".encode()).hexdigest()
+        ): {
+            "kind": "BILL", "name": item.name, "amount_vnd": item.amount_vnd,
+            "due_date": item.due_date.isoformat(),
+        }
+        for item in schedule.items
+        if item.kind == "BILL" and item.settled is False and item.due_date is not None
+    }
 
 
 def withdrawal_capacity(

@@ -683,7 +683,8 @@ def test_http_statement_batch_and_monthly_schedule_confirmation(api_client, monk
     items = restored.json()["schedule"]["items"]
     restored_by_id = {item["id"]: item for item in items}
     assert restored_by_id[salary["id"]]["due_date"] == "2026-11-07"
-    assert restored_by_id[salary["id"]]["settled"] is True
+    assert restored_by_id[salary["id"]]["settled"] is False
+    assert restored_by_id[salary["id"]]["settled_on"] is None
     assert restored_by_id[bill["id"]]["due_date"] == "2026-11-20"
     assert restored_by_id[bill["id"]]["settled"] is False
     assert [item["name"] for item in items].count("Học phí") == 1
