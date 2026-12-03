@@ -60,7 +60,7 @@ số dư do backend thực hiện. LangGraph hỗ trợ điều phối tác vụ
 | Giao diện | Next.js 16.4.6, React 19.3.0, TypeScript, Tailwind CSS 4.3.3 |
 | Backend | Python 3.12, FastAPI, Pydantic, HTTPX, LangGraph |
 | Database | PostgreSQL 16, SQLAlchemy, Alembic; SQLite cho phát triển local |
-| AI trên bản public | OpenAI API, model `gpt-5.4-mini` |
+| AI | OpenAI `gpt-5.4-mini`; Gemini `gemini-3.5-flash-lite` dự phòng khi được cấu hình |
 | Triển khai | Docker Compose, Caddy 2, AWS EC2 Ubuntu 24.04 |
 
 ## Cài đặt và chạy mã nguồn
@@ -76,7 +76,9 @@ cp .env.example .env
 ```
 
 Mở `.env`, điền OpenAI API key vào `OPENAI_API_KEY`; giữ `LLM_PROVIDER=openai`
-và `OPENAI_MODEL_NAME=gpt-5.4-mini`. Sau đó chạy:
+và `OPENAI_MODEL_NAME=gpt-5.4-mini`. Để sử dụng model dự phòng, điền `GEMINI_API_KEY`,
+đặt `GEMINI_MODEL_NAME=gemini-3.5-flash-lite` và `LLM_GEMINI_FALLBACK_ENABLED=true`.
+Cả hai tài khoản cần còn hạn mức/số dư để phục vụ khi được gọi. Sau đó chạy:
 
 ```bash
 docker compose up -d --build --wait

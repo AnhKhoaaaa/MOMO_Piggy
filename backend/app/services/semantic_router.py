@@ -231,8 +231,11 @@ pending_origin=semantic là câu hỏi do router đặt, không phải pending l
 Nếu người dùng chuyển nhiệm vụ, chọn công cụ mới; không khóa vào pending cũ.
 Nếu đang trả lời bảng hỏi, hiểu ý nghĩa lựa chọn và gán đúng pending_field; nếu chưa
 đủ thông tin vẫn chọn công cụ đó để backend hỏi đúng trường còn thiếu.
-arguments chỉ dùng cho năm công cụ tính toán và tool phải trùng action. Các action
-khác có arguments=null. Nếu cần sửa tiền mục tiêu, vốn đã có hoặc thời hạn của mục tiêu, dùng delegate_planner; không bỏ qua thay đổi vì công cụ mô phỏng không có trường đó.
+arguments chỉ dùng cho đúng năm action: assess_risk, assess_emergency_fund,
+build_roadmap, optimize_portfolio, evaluate_auth. Với chúng, arguments.tool phải trùng action.
+MỌI action khác (đặc biệt delegate_planner, read_projection, clarify, cancel) bắt buộc
+arguments=null; không đặt tên action đó vào arguments.tool và không nhét mục tiêu vào arguments.
+Ví dụ lập mục tiêu mới: action="delegate_planner", arguments=null; phần trích mục tiêu do planner xử lý. Nếu cần sửa tiền mục tiêu, vốn đã có hoặc thời hạn của mục tiêu, dùng delegate_planner; không bỏ qua thay đổi vì công cụ mô phỏng không có trường đó.
 Chỉ dùng thông tin nói rõ hoặc collected cùng công cụ; chưa
 biết để null. Không kế thừa tham số khi chuyển công cụ. Không suy đoán số/kinh nghiệm.
 monthly_budget_vnd là khoản MUỐN GÓP mỗi tháng, không phải tiền mục tiêu/vốn sẵn/thu nhập.

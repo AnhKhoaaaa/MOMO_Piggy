@@ -161,7 +161,8 @@ async def test_gemini_request_is_schema_constrained(monkeypatch: pytest.MonkeyPa
     assert len(requests) == 1
     request = json.loads(requests[0].content)
     assert request["response_format"]["mime_type"] == "application/json"
-    assert request["response_format"]["schema"] == GoalExtractionResult.model_json_schema()
+    from app.services.llm_gateway import _gemini_schema
+    assert request["response_format"]["schema"] == _gemini_schema(GoalExtractionResult.model_json_schema())
     assert request["store"] is False
 
 
@@ -384,3 +385,83 @@ async def test_bedrock_does_not_use_gemini_without_explicit_opt_in():
     with pytest.raises(LLMGatewayError, match="bedrock: LLMGatewayError"):
         await generate(gateway)
     gateway._gemini.assert_not_awaited()
+
+
+async def test_openai_auth_error_uses_gemini_and_records_actual_provider(monkeypatch):
+    from app.services.turn_trace import CURRENT_TRACE, TurnTrace
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+    client_type = httpx.AsyncClient
+    requests = []
+    def rejected(request):
+        requests.append(request)
+        return httpx.Response(401, json={"error": {"message": "private upstream detail"}})
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(transport=httpx.MockTransport(rejected), **kwargs))
+    trace = TurnTrace()
+    token = CURRENT_TRACE.set(trace)
+    try:
+        assert (await generate(gateway)).intent == "CREATE_PLAN"
+    finally:
+        CURRENT_TRACE.reset(token)
+    assert len(requests) == 1
+    gateway._gemini.assert_awaited_once()
+    call = trace.calls[0]
+    assert call['provider'] == 'gemini' and call['fallback_used'] is True
+    assert [(a['provider'], a['status']) for a in call['attempts']] == [('openai', 'failed'), ('gemini', 'ok')]
+
+
+async def test_both_providers_unavailable_reports_failure_without_private_details(monkeypatch):
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(lambda request: httpx.Response(401, json={"error": {"message": "private detail"}})), **kwargs))
+    response = httpx.Response(402, request=httpx.Request('POST', 'https://example.com/gemini'))
+    gateway._gemini = AsyncMock(side_effect=httpx.HTTPStatusError('private detail', request=response.request, response=response))
+    with pytest.raises(LLMGatewayError, match='openai: HTTP 401, gemini: HTTP 402') as error:
+        await generate(gateway)
+    assert 'private' not in str(error.value)
+    gateway._gemini.assert_awaited_once()
+
+
+def test_gemini_schema_removes_grammar_bounds_without_losing_named_properties():
+    from copy import deepcopy
+    from app.services.llm_gateway import _gemini_schema
+    original = {"type": "object", "properties": {
+        "title": {"type": "string", "maxLength": 200},
+        "amount": {"type": "integer", "minimum": 1, "maximum": 10**15},
+    }, "required": ["title", "amount"], "$defs": {"title": {"type": "string", "pattern": "[a-z]+"}}}
+    before = deepcopy(original)
+    adapted = _gemini_schema(original)
+    assert adapted['properties'] == {'title': {'type': 'string'}, 'amount': {'type': 'integer'}}
+    assert adapted['required'] == ['title', 'amount']
+    assert adapted['$defs'] == {'title': {'type': 'string'}}
+    assert original == before
+
+
+async def test_original_numeric_validation_still_rejects_invalid_gemini_money():
+    from pydantic import BaseModel, Field, StrictInt
+    class Amount(BaseModel):
+        amount: StrictInt = Field(gt=0, le=100)
+    gateway = make_gateway(llm_provider='gemini', gemini_api_key='test-key')
+    gateway._gemini = AsyncMock(return_value='{"amount":-1}')
+    with pytest.raises(LLMGatewayError, match='ValidationError'):
+        await gateway.generate_structured(system='Extract amount', prompt='Test', response_model=Amount)
+    assert gateway._gemini.await_count == 2
+
+
+def test_gemini_discriminated_tool_tags_are_enforced_as_single_value_enums():
+    from app.services.llm_gateway import _gemini_schema
+    from app.services.semantic_router import ARGUMENT_MODELS, SemanticDecision
+    schema = _gemini_schema(SemanticDecision.model_json_schema())
+    for name, model in ARGUMENT_MODELS.items():
+        tag = schema['$defs'][model.__name__]['properties']['tool']
+        assert tag['enum'] == [name]
+        assert 'const' not in tag
+
+
+def test_unknown_planner_argument_tag_is_rejected_not_silently_discarded():
+    from pydantic import ValidationError
+    from app.services.semantic_router import SemanticDecision
+    with pytest.raises(ValidationError, match='union_tag_invalid'):
+        SemanticDecision.model_validate({'action':'delegate_planner', 'arguments':{'tool':'delegate_planner'}})
+    assert SemanticDecision.model_validate({'action':'delegate_planner','arguments':None}).arguments is None

@@ -37,11 +37,13 @@ Hai bộ ITN do nhóm tự viết. Phần tham khảo Zalo AI Challenge trong re
 | Codex | Hỗ trợ lập trình, kiểm tra, rà soát, tài liệu và tài sản hình ảnh |
 | Claude Code | Hỗ trợ phát triển mã nguồn và tài sản của sản phẩm |
 | OpenAI API — `gpt-5.4-mini` | Model đang dùng cho hội thoại và xử lý yêu cầu trên bản public |
+| Gemini API — `gemini-3.5-flash-lite` | Provider dự phòng cho lời gọi structured khi OpenAI lỗi và có key/cờ cấu hình |
 | AWS EC2/EBS | Máy chủ ứng dụng và lưu trữ |
 | Docker Compose, Caddy, PostgreSQL | Đóng gói, HTTPS và database |
 
 Mã gateway có hỗ trợ cấu hình provider tùy chọn qua `boto3` và `google-genai`.
-Bản public dùng OpenAI; các dependency provider tùy chọn vẫn được khai báo trong danh mục dependency.
+OpenAI là provider chính; `google-genai` hỗ trợ Gemini dự phòng. Các dependency
+provider đều được khai báo trong danh mục dependency.
 
 ## 4. Thư viện mã nguồn mở
 
@@ -60,14 +62,14 @@ Các phiên bản chính của frontend:
 | --- | --- | --- |
 | alembic | 1.20.1 | MIT |
 | boto3 | 1.44.18 | Apache-2.0 |
-| fastapi | 0.165.0 | MIT |
+| fastapi | 0.165.1 | MIT |
 | google-genai | 3.7.0 | Apache-2.0 |
 | httpx | 0.29.0 | BSD-3-Clause |
 | langgraph | 1.2.25 | MIT |
 | psycopg | 3.3.9 | LGPL-3.0-only |
 | psycopg-binary | 3.3.9 | LGPL-3.0-only |
 | pydantic | 2.14.4 | MIT |
-| pydantic-settings | 2.16.3 | MIT |
+| pydantic-settings | 2.16.4 | MIT |
 | PyYAML | 6.0.4 | MIT |
 | SQLAlchemy | 2.1.9 | MIT |
 | uvicorn | 0.55.0 | BSD-3-Clause |
