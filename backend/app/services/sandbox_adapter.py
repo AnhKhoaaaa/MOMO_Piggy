@@ -349,11 +349,18 @@ def get_planning_config(db: Session, session_id: str) -> dict:
         )
         .execution_options(populate_existing=True)
     )
-    return dict(row.configuration_json or {}) if row else {}
+    config = dict(row.configuration_json or {}) if row else {}
+    from app.services.turn_transaction import active_transaction
+    tx = active_transaction(db, session_id)
+    return tx.overlay(config) if tx else config
 
 
 def update_planning_config(db: Session, session_id: str, **updates) -> dict:
     """Upsert session-scoped planning settings on ConsentRecord(PLANNING)."""
+    from app.services.turn_transaction import active_transaction
+    tx = active_transaction(db, session_id)
+    if tx is not None and not tx.writing:
+        return tx.stage(updates, get_planning_config(db, session_id))
     SandboxAdapter(db).ensure_session(session_id)
     lock_session(db, session_id)
     row = db.scalar(

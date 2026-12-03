@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SimulationChart } from "@/components/charts";
@@ -28,7 +28,9 @@ import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
+import { AnswerText } from "./AnswerText";
 import { InlineExpenseCard } from "./InlineExpenseCard";
+import { ContributionBudget } from "./ContributionBudget";
 import {
   compactProductName,
   ErrorNotice,
@@ -99,9 +101,11 @@ function AssistantMessage({
 }) {
   let message = content;
   let trace;
+  let clarification = false;
   const expenseMeta = extractExpenseMeta(content);
   try {
     const result = JSON.parse(content);
+    clarification = Boolean(result?.clarification_question || result?.clarificationQuestion);
     message =
       result?.clarification_question ||
       result?.clarificationQuestion ||
@@ -120,10 +124,14 @@ function AssistantMessage({
   }
   const normalized = message.replace(/(\d)[ \u00a0]+(?:VND|₫)(?![\p{L}\p{N}])/giu, "$1\u00a0₫");
   const paragraphs = normalized.trim().split(/\n\s*\n/);
-  const collapsed = normalized.length > 420 && paragraphs.length > 2;
+  const summaryIndex = paragraphs.length > 1 && paragraphs[0].startsWith("Đây là bản xem thử.")
+    ? 1 : 0;
+  const summary = paragraphs[summaryIndex];
+  const explanation = paragraphs.filter((_, index) => index !== summaryIndex).join("\n\n");
+  const collapsed = !clarification && explanation.length > 0;
   return (
     <div className="space-y-2">
-      <p className="whitespace-pre-line text-sm leading-relaxed">{collapsed ? paragraphs.slice(0, 2).join("\n\n") : normalized}</p>
+      <AnswerText text={collapsed ? summary : normalized} summary={!clarification} />
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
@@ -134,7 +142,7 @@ function AssistantMessage({
       )}
       {collapsed ? (
         <PlannerDetails title="Xem phần giải thích">
-          <p className="whitespace-pre-line text-sm leading-relaxed">{paragraphs.slice(2).join("\n\n")}</p>
+          <AnswerText text={explanation} />
           <PlannerTraceDetails trace={trace} />
         </PlannerDetails>
       ) : <PlannerTraceDetails trace={trace} />}
@@ -193,7 +201,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const tabsId = useId();
 
   const [tabOverride, setTabOverride] = useState<WorkspaceTab>();
-  const tab = tabOverride ?? (view === "plan" ? "saved" : initialTab);
+  const tab = tabOverride ?? (view === "plan" ? "saved" : view === "chat" ? "chat" : initialTab);
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
   const [localTurn, setLocalTurn] = useState<{
@@ -219,6 +227,19 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   const transcriptRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const resize = () => {
+      input.style.height = "auto";
+      input.style.height = `${Math.min(input.scrollHeight, 144)}px`;
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [text, tab, cash.loading, state.loading]);
+
   const followTranscript = useRef(true);
 
   const active = state.data?.activePlan;
@@ -326,7 +347,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     storedCombineSources.reload();
   }
 
-  const chatPreview = chatResult?.status === "PREVIEW" ? chatResult : undefined;
+  const restoredPreview = chat.data?.preview;
+  const chatPreview = chatResult?.status === "PREVIEW" ? chatResult
+    : !chatResult && restoredPreview && restoredPreview.reviewedActivePlanId === (active?.planId ?? null) ? restoredPreview : undefined;
   const previewSources = (["saved", "sample", "chat", "combined"] as const).filter((source) =>
     source === "combined" ? Boolean(combinedPreview) : Boolean(structuredPreviews[source] || (source === "chat" && chatPreview)),
   );
@@ -341,6 +364,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     : active?.goals ?? [];
   const effectiveReviewedId = localPreview || sharedPreview ? undefined : chatPreview?.previewId;
   const activePlanId = active?.planId ?? null;
+  const periodProposal = isPreviewMode
+    ? (!localPreview && !sharedPreview ? chatPreview?.installmentProposal : undefined)
+    : state.data?.installmentProposal;
+  const displayPeriodProposal = periodProposal?.planId === active?.planId && periodProposal?.planVersion === active?.version
+    ? periodProposal : undefined;
   const staleLocalPreview = Boolean(
     (localPreview && localPreview.input.expectedActivePlanId !== activePlanId)
     || (sharedPreview && sharedPreview.request.expectedActivePlanId !== activePlanId),
@@ -537,7 +565,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const lastPoint = displayPlan?.projectionSeries.at(-1);
   const selectedPoint =
     displayPlan?.projectionSeries.find((pt) => pt.month === selectedMonth) ?? lastPoint;
-  const hasCashflow = !!cash.data && !cash.error;
+  const outstanding = cash.data?.uncategorizedReviewItems.length ?? 0;
+  const hasCashflow = !!cash.data && !cash.error && outstanding === 0;
+  const periodExtra = !isPreviewMode && active?.status === "DRAFT" && displayPlan
+    ? Math.max(0, Math.min(state.data?.withdrawalCapacity?.availableNowVnd ?? 0, displayPlan.budgetVnd) - displayPlan.plannedMonthlyVnd)
+    : 0;
   const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
   const echo = localTurn && (localTurn.failed || chat.data === localTurn.snapshot) ? localTurn : undefined;
@@ -565,7 +597,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <BottomBar>
           <Button
             disabled={busy || state.loading ||
-              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0)}
+              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
@@ -582,7 +614,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <RequestStatus loading={cash.loading && !cash.data} error={cash.error} retry={cash.reload} />
       )}
 
-      {cash.data && !cash.error && (
+      {outstanding > 0 && <Card>
+        <p>Còn {outstanding} giao dịch cần phân loại trước khi lập kế hoạch.</p>
+        <Button href="/app/cash-flow">Phân loại giao dịch</Button>
+      </Card>}
+      {hasCashflow && cash.data && (
         <>
           <RequestStatus loading={state.loading && !state.data} error={state.error} retry={state.reload} />
           <PillTabs
@@ -641,7 +677,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 {!chat.loading && !chat.error && !chat.data?.messages.length && !echo && (
                   <AiBubble>
                     <div className="space-y-2 text-sm">
-                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản sắp chi gấp?</p>
+                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản bạn đang cân nhắc chi?</p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
@@ -661,7 +697,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           disabled={busy || !state.data}
                           onClick={() => void submitMessage("Mai cần 3 triệu sửa laptop, giữ tiền học.", { clarify: false })}
                         >
-                          Thử chi gấp 3tr sửa laptop
+                          Thử cân đối khoản sửa laptop 3 triệu
                         </Button>
                       </div>
                     </div>
@@ -695,7 +731,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           sessionId={sessionId}
                           showExpenseCard={showCard}
                           onExpenseConfirmed={() => {
-                            void Promise.all([state.reload(), cash.reload()]);
+                            void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                           }}
                         />
                       </AiBubble>
@@ -712,7 +748,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         sessionId={sessionId}
                         showExpenseCard={Boolean(echo.response.status === "PRODUCT_QA" && echo.response.expenseCase)}
                         onExpenseConfirmed={() => {
-                          void Promise.all([state.reload(), cash.reload()]);
+                          void Promise.all([state.reload(), cash.reload(), chat.reload()]);
                         }}
                       />
                     </AiBubble>
@@ -806,8 +842,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     void submitMessage(text);
                   }}
                 >
-                  <div className="grid min-w-0 flex-1">
-                    <div aria-hidden className="invisible col-start-1 row-start-1 min-h-11 max-h-28 overflow-hidden px-3 py-2.5 text-base leading-6 wrap-anywhere whitespace-pre-wrap">{text}{" "}</div>
+                  <div className="min-w-0 flex-1">
                     <textarea
                     ref={inputRef}
                     aria-label="Nhắn cho Piggy AI"
@@ -820,8 +855,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       }
                     }}
                     rows={1}
-                    placeholder="Nhập mục tiêu hoặc tên bản muốn tiếp tục…"
-                    className="col-start-1 row-start-1 min-h-11 max-h-28 w-full resize-none rounded-field bg-visor-50 px-3 py-2.5 text-base leading-6 focus:ring-2 focus:ring-visor-400"
+                    placeholder="Nhắn cho Piggy AI…"
+                    className="block min-h-12 max-h-36 w-full resize-none overflow-x-hidden overflow-y-auto rounded-field bg-visor-50 py-3 pr-10 pl-3 text-base leading-6 wrap-anywhere focus:ring-2 focus:ring-visor-400"
                     />
                   </div>
                   <Button
@@ -935,15 +970,30 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       <Tag tone={isPreviewMode ? "white" : "success"}>{isPreviewMode ? "Mô phỏng" : `Đã lưu · v${active?.version}`}</Tag>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="w-full text-xs text-muted">Mức góp dài hạn mỗi tháng</p>
                       <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
                     <div className="rounded-field bg-white/75 px-3">
                       <Values rows={[
-                        ["Cần góp để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
-                        ["Ngân sách dùng để tính", vnd(displayPlan.budgetVnd)],
+                        ["Cần góp dài hạn để đạt mục tiêu", vnd(displayPlan.totalMonthlyRequiredVnd)],
+                        ["Ngân sách dài hạn dùng để tính", vnd(displayPlan.budgetVnd)],
                       ]} />
                     </div>
+                    <p className="text-xs text-muted">Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh.</p>
+                    <ContributionBudget periodBudgetVnd={state.data?.periodBudgetVnd ?? cash.data?.periodBudgetVnd}
+                      availableNowVnd={state.data?.withdrawalCapacity?.availableNowVnd}
+                      contributedVnd={state.data?.currentPeriodContributedVnd}
+                      proposal={displayPeriodProposal} />
+                    {periodExtra > 0 && <div className="space-y-2">
+                      <p>Còn {vnd(periodExtra)} có thể góp kỳ này. {displayPlan.skipEmergencyFund ? "Bạn đã chọn bỏ qua trích quỹ." : "Mặc định Piggy sẽ trích phần dư vào quỹ khẩn cấp khi đủ mức giao dịch tối thiểu. Bạn sẽ thấy số tiền trên phiếu trước khi xác nhận."}</p>
+                      <Button variant="secondary" disabled={displayGoals.length >= 20} onClick={() => {
+                        const edit = savedPlanEdit();
+                        if (edit) setEditor({ ...edit, input: { ...edit.input, goals: [...edit.input.goals,
+                          { goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0 }] } });
+                      }}>Đặt mục tiêu mới</Button>
+                      <Button href="/app/debit?surplus=accelerate">Đẩy nhanh mục tiêu hiện có</Button>
+                    </div>}
                     {displayPlan.feasibility.status === "OVER_BUDGET" && (
                       <Notice tone="warn"><strong>Còn thiếu {vnd(displayPlan.feasibility.gapVnd)} mỗi tháng.</strong> Bạn có thể thử một cách điều chỉnh bên dưới.</Notice>
                     )}
@@ -972,7 +1022,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           </div>
                           <dl className="grid grid-cols-2 items-start gap-2 border-t border-line pt-2.5 text-xs">
                             <div><dt className="text-muted">Kỳ hạn</dt><dd className="mt-0.5 font-semibold">{goal.horizonMonths} tháng</dd></div>
-                            {allocation && <div><dt className="text-muted">Dự kiến góp mỗi tháng</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(allocation.plannedMonthlyVnd)}</dd></div>}
+                            {allocation && <div><dt className="text-muted">Góp dài hạn mỗi tháng</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(allocation.plannedMonthlyVnd)}</dd></div>}
                             {completion != null && <div><dt className="text-muted">Dự kiến đạt</dt><dd className="mt-0.5 font-semibold">Tháng {completion}</dd></div>}
                             {goal.existingSavingsVnd > 0 && <div><dt className="text-muted">Vốn ban đầu</dt><dd className="mt-0.5 font-semibold whitespace-nowrap tnum">{vnd(goal.existingSavingsVnd)}</dd></div>}
                           </dl>

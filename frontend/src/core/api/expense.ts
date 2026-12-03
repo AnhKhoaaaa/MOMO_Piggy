@@ -1,6 +1,9 @@
 import { request } from "./client";
+import { commandRequest } from "./command-retry";
 
 export interface ExpenseTerms {
+  planAdjustmentRequested?: boolean;
+  deferred?: boolean;
   amountVnd: number;
   dueDate: string;
   walletFloorVnd: number;
@@ -70,7 +73,12 @@ export interface ExpenseView {
   revision: number;
   terms: ExpenseTerms;
   review: {
+    planId?: string | null;
+    planVersion?: number | null;
+    longTermMonthlyVnd?: number;
+    planPreview?: ExpensePlanPreview | null;
     today: string;
+    scheduleNeedsConfirmation?: boolean;
     walletVnd: number;
     reserveVnd: number;
     efTargetVnd?: number;
@@ -111,6 +119,28 @@ export interface ExpenseView {
   receipt: { expenseTxId: string; paidVnd: number; reserveUsedVnd: number; walletAfterVnd: number; reserveAfterVnd: number } | null;
 }
 
+export interface ExpensePlanPreview {
+  planId: string;
+  planVersion: number;
+  previousMonthlyVnd: number;
+  currentMonthlyVnd: number;
+  currentBudgetVnd: number;
+  alreadyContributedVnd: number;
+  protectedGoalId: string | null;
+  changes: { goalId: string; title: string; previousVnd: number; proposedVnd: number; isProtected: boolean }[];
+  nextMonthlyVnd: number | null;
+  nextChanges: { goalId: string; title: string; previousVnd: number; proposedVnd: number }[];
+  nextStatus: string;
+  effectiveRiskLevel: number;
+  assumptions: string;
+}
+
+export function hasDifferentExpenseSources(alternatives: ExpenseView["review"]["alternatives"]) {
+  if (!alternatives) return false;
+  return alternatives.keepReserve.fromWalletVnd !== alternatives.useReserve.fromWalletVnd
+    || alternatives.keepReserve.fromReserveVnd !== alternatives.useReserve.fromReserveVnd;
+}
+
 export interface Suggestion {
   amountVnd: number | null;
   dueDate: string | null;
@@ -133,8 +163,10 @@ export function expenseApi(sessionId: string) {
     suggest: (text: string) => request<Suggestion>("POST", base + "/interpret", { body: { text } }),
     preview: (terms: ExpenseTerms, old: ExpenseView | null) =>
       old ? request<ExpenseView>("PUT", url(old.caseId), { body: { terms, expectedRevision: old.revision } })
-        : request<ExpenseView>("POST", base, { body: terms }),
+        : commandRequest<ExpenseView>(sessionId, base, { body: terms }),
     confirm: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/confirm",
       { body: { confirm: true, expectedRevision: view.revision } }),
+    planPreview: (view: ExpenseView) => request<ExpenseView>("POST", url(view.caseId) + "/plan-preview",
+      { body: { expectedRevision: view.revision } }),
   };
 }

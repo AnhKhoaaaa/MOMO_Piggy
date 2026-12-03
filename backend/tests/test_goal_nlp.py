@@ -504,6 +504,7 @@ async def test_clear_single_goal_uses_exact_rule_extraction(gateway):
 
 
 @pytest.mark.parametrize("text", [
+    "Mình muốn tích lũy 400 triệu đồng trong 5 năm để mua nhà. Dùng khoản dư hàng tháng để lập kế hoạch giúp mình.",
     "Không muốn mua xe 45 củ trong 12 tháng",
     "Tôi có sẵn 45 củ mua xe trong 12 tháng",
     "Mua xe 45 củ trong 12 tháng và laptop 20 củ trong 6 tháng",

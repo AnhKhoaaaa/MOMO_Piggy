@@ -1,3 +1,4 @@
+import { commandRequest } from "./command-retry";
 import { ApiError, request } from "./client";
 import { simulateWithReceipt } from "./sandbox-retry";
 
@@ -402,6 +403,7 @@ export interface BucketGoalBreakdown {
 }
 
 export interface AdvancePeriodResponse {
+  movements?: { direction: "INFLOW" | "OUTFLOW"; label: string; amountVnd: number; transactionId: string }[];
   currentPeriod: number;
   simulatedMonth: string;
   creditedVnd: number;
@@ -468,6 +470,13 @@ export interface InstallmentChange {
   impactNote?: string;
 }
 
+export interface InstallmentBudgetContext {
+  regularSurplusVnd: number;
+  recordedPeriodBudgetVnd: number;
+  additionalPlannedExpenseVnd: number;
+  scenarioPeriodBudgetVnd: number;
+}
+
 export interface InstallmentProposal {
   proposalId: string;
   planId: string;
@@ -479,6 +488,7 @@ export interface InstallmentProposal {
   availableNowVnd: number;
   shockAmountVnd?: number;
   impactSummary?: string;
+  budgetContext?: InstallmentBudgetContext | null;
   changes: InstallmentChange[];
 }
 
@@ -493,6 +503,7 @@ export type PlanningResult =
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
 export interface ChatState {
+  preview?: Extract<PlanningResult, { status: "PREVIEW" }> | null;
   messages: { role: "USER" | "ASSISTANT"; content: string }[];
   clarification: Clarification | null;
 }
@@ -503,6 +514,8 @@ interface Transfer {
 }
 
 export interface Draft {
+  surplusMode?: "reserve" | "accelerate" | null;
+  extraAllocations?: { goalId: string; title: string; amountVnd: number }[];
   draftId: string;
   planId: string;
   planVersion: number;
@@ -608,7 +621,7 @@ export function plannerApi(sessionId: string) {
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
     generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
-      request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
+      commandRequest<PlanningResult>(sessionId, base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
     combineSources: () => request<{ previewId: string; title: string }[]>("GET", base + "/plan/combine-sources"),
@@ -633,8 +646,8 @@ export function plannerApi(sessionId: string) {
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
       simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",
         { direction, amountVnd, memo, oneOff: direction === "OUTFLOW" ? oneOff : undefined }),
-    draft: (planId: string, proposalId?: string) =>
-      request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId } }),
+    draft: (planId: string, proposalId?: string, surplusMode: "reserve" | "accelerate" = "reserve") =>
+      request<Draft>("POST", base + plan(planId) + "/execution-draft", { query: { proposalId, surplusMode } }),
     authPolicy: (draft: Draft) => request<AuthPolicy>("POST", "/planner/auth-policy/evaluate", {
       body: {
         sessionId, amountVnd: draft.totalVnd,

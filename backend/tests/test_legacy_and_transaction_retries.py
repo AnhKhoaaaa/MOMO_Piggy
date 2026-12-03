@@ -1,4 +1,5 @@
 """Financial retries and legacy reads through real HTTP, migrated SQL and Core."""
+from reviewed_history import reviewed_history
 import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +26,7 @@ PAYLOAD = {"direction":"OUTFLOW", "amount_vnd":100_000, "memo":"Sửa xe riêng"
 def setup(client, sid="compat", *, manual=False):
     base="/api/v1/planner/sessions/"+sid
     source={"manual_cashflow":{"income_stable_vnd":13_000_000,"expense_fixed_vnd":5_000_000,"expense_var_avg_vnd":3_000_000}} if manual else {"persona_id":"tuan_kiet","consent_granted":True}
-    client.post(base+"/cashflow/analyze",json=source).raise_for_status()
+    reviewed_history(client, base+"/cashflow/analyze",json=source).raise_for_status()
     if manual:
         client.post(base+"/sandbox/transactions/simulate",json={"direction":"INFLOW","amount_vnd":10_000_000}).raise_for_status()
     return base

@@ -1,4 +1,5 @@
 """Independent regressions for validation, repair, and pending trust boundaries."""
+from reviewed_history import reviewed_history
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -72,7 +73,7 @@ def test_failed_repair_does_not_promote_unreviewed_budget_into_pending(
     api_client,db,boundary_gateway,monkeypatch,
 ):
     base = "/api/v1/planner/sessions/validation-boundary"
-    api_client.post(base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
+    reviewed_history(api_client, base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     api_client.post(base+"/plan/solve",json={"goals":[{
         "goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12}]}).raise_for_status()
     text = "Chia các chặng cho xe, góp 2 triệu mỗi tháng, mức rủi ro 2."
@@ -108,7 +109,7 @@ def test_failed_money_candidate_cannot_make_an_explicitly_replaced_inherited_ris
     api_client,db,boundary_gateway,monkeypatch,
 ):
     base = "/api/v1/planner/sessions/validation-inherited-residual"
-    api_client.post(base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
+    reviewed_history(api_client, base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     api_client.post(base+"/plan/solve",json={"risk_level":5,"goals":[
         {"goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12},
         {"goal_id":"house","title":"Mua nhà","target_amount_vnd":500_000_000,"horizon_months":72},

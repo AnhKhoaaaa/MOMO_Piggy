@@ -1,5 +1,6 @@
 """Core execution integration and adversarial state tests; no live LLM is required."""
 
+from reviewed_history import reviewed_history
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,6 +8,7 @@ from shutil import which
 from subprocess import run
 from threading import Barrier
 
+from reviewed_history import review_service_history
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -46,6 +48,7 @@ def prepare(db, session="a", *, budget=None, months=12, initial=0):
     cashflow = CashflowService(db).configure(
         session, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
+    cashflow = review_service_history(CashflowService(db), session, cashflow)
     save_session_suitability_cap(db, session, 3)
     goals = [
         SolverGoal(
@@ -81,12 +84,13 @@ def test_full_execution_balanced_ledger_audit_receipt_and_reload(db, db_engine):
     plan_id, goals, simulation, _ = prepare(db)
     draft = draft_for(db, plan_id)
     assert SandboxAdapter(db).wallet_balance("a") == 20_000_000  # draft never debits
-    assert len(draft.transfers) == 2
+    assert len(draft.transfers) == 3
+    assert draft.extra_allocations[0].goal_id == "__emergency_fund__"
     receipt = ExecutionService(db).execute(
         "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
     )
     db.commit()
-    assert receipt.debited_wallet_vnd == simulation.planned_monthly_vnd
+    assert receipt.debited_wallet_vnd == simulation.planned_monthly_vnd + draft.extra_allocations[0].amount_vnd
     assert receipt.new_wallet_balance_vnd == 20_000_000 - receipt.debited_wallet_vnd
     with Session(db_engine) as fresh:
         service = ExecutionService(fresh)
@@ -99,7 +103,7 @@ def test_full_execution_balanced_ledger_audit_receipt_and_reload(db, db_engine):
         state = service.state("a")
         assert state.active_plan.status == "EXECUTED"
         assert state.active_plan.progress_ratio == pytest.approx(
-            receipt.debited_wallet_vnd / goals[0].target_amount_vnd
+            simulation.planned_monthly_vnd / goals[0].target_amount_vnd
         )
         assert state.wallet_balance_vnd == receipt.new_wallet_balance_vnd
         buckets = {b.product_id: b.balance_vnd for b in state.buckets}
@@ -132,7 +136,7 @@ def test_full_execution_balanced_ledger_audit_receipt_and_reload(db, db_engine):
                 .select_from(Transaction)
                 .where(Transaction.status == "SUCCESS")
             )
-            == 2
+            == len(draft.transfers)
         )
 
 
@@ -165,7 +169,7 @@ def test_two_drafts_only_one_can_debit_and_receipt_retry_survives_new_version(db
         == receipt
     )
     assert service.state("a").active_plan.progress_ratio == pytest.approx(
-        receipt.debited_wallet_vnd / 63_000_000
+        simulation.planned_monthly_vnd / 63_000_000
     )
 
 
@@ -217,9 +221,10 @@ def test_insufficient_and_exact_wallet_balance(db, funding):
         db.rollback()
         assert db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
     else:
-        receipt = ExecutionService(db).execute(
-            "a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True)
-        )
+        with pytest.raises(PlanVersionConflictError, match="phiếu góp mới"):
+            ExecutionService(db).execute("a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True))
+        draft = draft_for(db, plan_id)
+        receipt = ExecutionService(db).execute("a", plan_id, PlanExecuteRequest(draft_id=draft.draft_id, confirm=True))
         assert receipt.new_wallet_balance_vnd == funding
 
 
@@ -284,7 +289,7 @@ def test_concurrent_confirmation_serializes_debits_on_real_database(
     with Session(db_engine) as fresh:
         assert (
             SandboxAdapter(fresh).wallet_balance("a")
-            == 20_000_000 - simulation.planned_monthly_vnd
+            == 20_000_000 - first.total_vnd
         )
         assert (
             fresh.scalar(
@@ -292,7 +297,7 @@ def test_concurrent_confirmation_serializes_debits_on_real_database(
                 .select_from(Transaction)
                 .where(Transaction.status == "SUCCESS")
             )
-            == 2
+            == len(first.transfers)
         )
         assert (
             fresh.scalar(
@@ -556,7 +561,7 @@ def test_first_chat_and_cashflow_can_concurrently_create_one_session(db_engine):
 def test_http_full_flow_preview_reload_shock_and_confirmation_validation(api_client):
     base = "/api/v1/planner/sessions/http"
     assert api_client.get(base + "/state").status_code == 404
-    cash = api_client.post(
+    cash = reviewed_history(api_client,
         base + "/cashflow/analyze",
         json={"consent_granted": True, "persona_id": "tuan_kiet"},
     )
@@ -820,6 +825,7 @@ def test_emergency_reserve_never_counts_as_goal_progress(db):
     cashflow = CashflowService(db).configure(
         "a", CashflowAnalyzeRequest(consent_granted=True, persona_id="minh_anh")
     )
+    cashflow = review_service_history(CashflowService(db), "a", cashflow)
     goals = [
         SolverGoal(
             goal_id="bike", title="Xe", target_amount_vnd=45_000_000, horizon_months=12
@@ -853,6 +859,7 @@ def test_contract_only_plan_restores_exact_multigoal_progress_from_saved_snapsho
         "a", CashflowAnalyzeRequest(consent_granted=True, persona_id=persona)
     )
     save_session_suitability_cap(db, "a", 5)
+    profile = review_service_history(CashflowService(db), "a", profile)
     goals = [
         SolverGoal(
             goal_id="bike",
@@ -963,6 +970,7 @@ def test_policy_change_revoked_consent_and_disabled_wallet_block_execution(db):
     CashflowService(db).configure(
         "a", CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
+    review_service_history(CashflowService(db), "a", CashflowService(db).analyze("a"))
     SandboxAdapter(db).account("a").enabled = False
     db.commit()
     with pytest.raises(LookupError):
@@ -1031,7 +1039,7 @@ def test_execution_migration_downgrade_preserves_executed_ledger_and_wallet(
         assert (
             SandboxAdapter(fresh).wallet_balance("a") == receipt.new_wallet_balance_vnd
         )
-        assert fresh.scalar(select(func.count()).select_from(LedgerEntry)) == 4
+        assert fresh.scalar(select(func.count()).select_from(LedgerEntry)) == 2 * len(draft.transfers)
         assert (
             fresh.scalar(
                 select(func.count())
@@ -1062,7 +1070,7 @@ def test_invalid_progress_attribution_cannot_replace_active_plan(db, contributio
 def test_shock_proposal_keeps_named_goal_and_requires_confirmation(api_client):
     root = "/api/v1/planner/sessions/shock-priority"
     state_path = root + "/state?include_withdrawal_capacity=true"
-    api_client.post(root + "/cashflow/analyze", json={
+    reviewed_history(api_client, root + "/cashflow/analyze", json={
         "consent_granted": True, "persona_id": "thao_vy",
     }).raise_for_status()
     plan = api_client.post(root + "/plan/solve", json={"goals": [
@@ -1101,7 +1109,7 @@ def test_shock_proposal_keeps_named_goal_and_requires_confirmation(api_client):
 
 def test_recorded_outflow_proposes_a_review_and_invalidates_the_old_draft(api_client):
     root = "/api/v1/planner/sessions/recorded-shock"
-    api_client.post(root + "/cashflow/analyze", json={
+    reviewed_history(api_client, root + "/cashflow/analyze", json={
         "consent_granted": True, "persona_id": "thao_vy",
     }).raise_for_status()
     plan = api_client.post(root + "/plan/solve", json={"goals": [

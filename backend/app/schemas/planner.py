@@ -255,6 +255,7 @@ class CashflowBasis:
     rounding_unit_vnd: int
     history_months: int | None = None
     shock_note: str = ""
+    hypothetical_expenses_vnd: int = 0
 
 
 class CashflowAnalyzeResponse(PlannerModel):
@@ -335,6 +336,12 @@ class GoalInputEvidence(PlannerModel):
     deadline_date: date | None = None
 
 
+class CapitalRoleEvidence(PlannerModel):
+    goal_id: str
+    scope: Literal['EXTERNAL_SAVINGS', 'TOTAL_CURRENT_CAPITAL']
+    quote: str = Field(min_length=1, max_length=500)
+
+
 class GoalExtractionResult(PlannerModel):
     intent: Literal[
         "CREATE_PLAN",
@@ -352,6 +359,7 @@ class GoalExtractionResult(PlannerModel):
         description="Chỉ mức rủi ro 1..5 người dùng nói rõ muốn áp dụng; không suy luận từ tính cách, nghề nghiệp hay mục tiêu.",
     )
     existing_savings_vnd: Vnd = 0  # Savings not yet assigned to a goal.
+    capital_roles: list[CapitalRoleEvidence] = Field(default_factory=list, max_length=20)
     shock_expense_vnd: Vnd = 0
     protected_goal_ids: list[str] = Field(default_factory=list, max_length=2)
     protection_quote: str | None = None
@@ -444,6 +452,11 @@ class ProjectionPoint(PlannerModel):
 
 
 class GoalProjection(PlannerModel):
+    # Compact inputs for goal-specific queries on this exact reviewed portfolio.
+    initial_vnd: Vnd | None = None
+    monthly_vnd: Vnd = 0
+    annual_rate: Decimal = Decimal(0)
+    drawdown: Decimal = Decimal(0)
     goal_id: Identifier
     title: str
     target_amount_vnd: PositiveVnd
@@ -476,6 +489,7 @@ class TradeoffExplanationItem(PlannerModel):
 
 
 class PlannerTrace(PlannerModel):
+    turn_id: str | None = None
     tools_used: list[str] = Field(default_factory=list)
     policy_version: str | None = None
     transaction_ids: list[Identifier] = Field(default_factory=list)
@@ -599,7 +613,31 @@ class InstallmentChange(PlannerModel):
     impact_note: str = ""
 
 
+class InstallmentBudgetContext(PlannerModel):
+    regular_surplus_vnd: Vnd
+    recorded_period_budget_vnd: Vnd
+    additional_planned_expense_vnd: Vnd
+    scenario_period_budget_vnd: Vnd
+
+
+class InstallmentGoalImpact(PlannerModel):
+    goal_id: Identifier
+    title: str
+    status: Literal["ON_TRACK", "SHORTFALL", "RECALCULATION_REQUIRED"]
+    deadline: date | None = None
+    remaining_installments: Vnd
+    expected_before_vnd: Vnd | None = None
+    expected_after_vnd: Vnd | None = None
+    target_vnd: Vnd | None = None
+    shortfall_vnd: Vnd = 0
+    regular_monthly_vnd: Vnd = 0
+    catch_up_monthly_vnd: Vnd | None = None
+    extra_monthly_vnd: Vnd = 0
+
+
 class InstallmentProposal(PlannerModel):
+    long_term_impacts: list[InstallmentGoalImpact] = Field(default_factory=list)
+    catch_up_fits_budget: bool | None = None
     proposal_id: Identifier
     plan_id: Identifier
     plan_version: PositiveInt
@@ -610,6 +648,7 @@ class InstallmentProposal(PlannerModel):
     available_now_vnd: Vnd
     shock_amount_vnd: Vnd = 0
     impact_summary: str = ""
+    budget_context: InstallmentBudgetContext | None = None
     changes: list[InstallmentChange]
 
 
@@ -716,6 +755,8 @@ class ChatMessage(PlannerModel):
 
 
 class PlannerChatResponse(PlannerModel):
+    preview: PlanPreviewResponse | None = None
+    next_cursor: str | None = None
     messages: list[ChatMessage]
     clarification: ClarificationResponse | None = None
 
@@ -751,6 +792,12 @@ class DraftTransfer(PlannerModel):
     amount_vnd: PositiveVnd
 
 
+class ExtraContribution(PlannerModel):
+    goal_id: Identifier
+    title: str
+    amount_vnd: PositiveVnd
+
+
 class ExecutionDraft(PlannerModel):
     draft_id: Identifier
     session_id: Identifier
@@ -759,6 +806,8 @@ class ExecutionDraft(PlannerModel):
     transfers: list[DraftTransfer] = Field(min_length=1)
     total_vnd: PositiveVnd
     proposal_id: Identifier | None = None
+    surplus_mode: Literal["reserve", "accelerate"] | None = None
+    extra_allocations: list[ExtraContribution] = Field(default_factory=list)
     requires_user_confirm: Literal[True] = True
 
     @model_validator(mode="after")
@@ -872,7 +921,15 @@ class BucketGoalBreakdown(PlannerModel):
     goal_shares: list[BucketGoalShare] = Field(default_factory=list)
 
 
+class PeriodMovement(PlannerModel):
+    direction: Direction
+    label: str
+    amount_vnd: PositiveVnd
+    transaction_id: Identifier
+
+
 class AdvancePeriodResponse(PlannerModel):
+    movements: list[PeriodMovement] = Field(default_factory=list)
     current_period: PositiveInt
     simulated_month: date
     credited_vnd: Vnd

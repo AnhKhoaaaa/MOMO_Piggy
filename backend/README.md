@@ -131,7 +131,7 @@ từ 1 đến 1.200 tháng.
 
 ## Execution và giao diện kiểm thử (issue #4)
 
-Chạy `alembic upgrade head` (hiện gồm `0005_sandbox_receipts`), khởi động API
+Chạy `alembic upgrade head` (hiện gồm `0007_command_receipts`), khởi động API
 và mở **http://localhost:8000/test-ui**. Cấu hình Persona, nhập tay hoặc CSV, rồi
 nhập mục tiêu và thử mức góp. Sau khi lưu kế hoạch, tạo draft và xác nhận kỳ
 góp đầu. Có thể giả lập giao dịch thu hoặc chi để tính lại kế hoạch. Khi tải
@@ -235,3 +235,49 @@ Kiểm thử nhiều nhiệm vụ dùng `scripts/audit_multi_task.py FRESH_OUTPU
 (lặp với shard 1/3 và 2/3). Thêm `--baseline` để chạy lại 46 ca cũ với chế độ nhiều
 nhiệm vụ bật. Xuất bằng chứng bằng `summarize_ai_release.py` như trên. Xem
 [thiết kế, phạm vi và kết quả nhiều nhiệm vụ](../docs/multi_task_2026-12-02/REPORT.md).
+
+
+## Authoritative planning context (develop remediation, 2026-12-03)
+
+Core solver, ledger arithmetic, financial policy and the LangGraph state machine
+remain in place. The application adapters now use:
+
+- `financial_context.py`: read-only SQL facts for posted capital, external savings,
+  absolute goal deadlines, effective sandbox period, recorded receipts and current
+  period budget. Solver inputs add posted capital once; saved external savings
+  are not overwritten. A total-current-capital update requires role evidence.
+- `turn_transaction.py`: committed read basis, deferred planning metadata, model
+  I/O without a writer lock, then a short writer phase with freshness validation.
+  Callers must commit source setup before starting an AI turn. A conflicting
+  financial/task change returns409; the caller must reload/recalculate.
+- Structured scenario and receipt-reference contracts. A saved-plan recalculation
+  after recorded spending must expose current-period capacity, even when the
+  model omits its optional receipt reference. A recurring hypothetical cut does
+  not update cashflow or transfer money.
+- `GET /state` does not acquire the session writer lock. Read-only analysis skips
+  classification-cache writes; explicit cashflow setup/review retains caching.
+- `GET /sessions/{id}/chat?limit=50&before=...` uses a scoped cursor independently
+  of the model's10-message window; `next_cursor` is null at the oldest page.
+  The current UI reloads the latest50 messages; it does not yet expose load-more.
+- Optional `Idempotency-Key` on chat generation and expense creation. Same key and
+  payload replays the original response; changed payload returns409. Responses
+  and business changes commit atomically. The web client retains unresolved IDs
+  after network errors/timeouts, and releases them on success or a definite4xx.
+- Per-turn structured logs include schema/stage, safe decision labels, elapsed
+  time and available OpenAI response usage. They do not log prompt contents.
+
+Run `alembic upgrade head` before starting this code (`0007_command_receipts`).
+This adds a command-receipt table; it does not modify financial ledger tables.
+Do not drop command receipts while retries remain unresolved. The configuration
+of authentication/ownership and expiry enforcement is unchanged by this feature.
+
+Regression entry point:
+
+```bash
+PYTHONPATH=. python -m pytest -q tests/test_authoritative_turn_context.py
+```
+
+The release also requires the full backend suite, frontend typecheck/lint/build,
+`npm run test:sandbox-retry`, `npm run test:commands`, and live-provider verification
+of the recurring-cut and post-recorded-expense conversations. SQLite results do
+not establish PostgreSQL concurrency behavior; validate that separately in CI.

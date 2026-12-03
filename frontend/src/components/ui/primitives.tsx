@@ -52,10 +52,10 @@ export function InfoDot({ symbol = "i", onClick, label, tone = "visor", size = 2
 }
 
 /* ---------- Checkbox ---------- */
-export function Checkbox({ checked, onChange, children, className, descriptionId }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; className?: string; descriptionId?: string }) {
+export function Checkbox({ checked, onChange, children, className, descriptionId, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; className?: string; descriptionId?: string; disabled?: boolean }) {
   return (
-    <label className={cn("flex cursor-pointer items-start gap-3", className)}>
-      <input type="checkbox" className="peer sr-only" checked={checked} aria-describedby={descriptionId} onChange={(e) => onChange(e.target.checked)} />
+    <label className={cn("flex cursor-pointer items-start gap-3", disabled && "cursor-wait opacity-60", className)}>
+      <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} aria-describedby={descriptionId} onChange={(e) => onChange(e.target.checked)} />
       <span
         aria-hidden
         className={cn(

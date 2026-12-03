@@ -1,4 +1,5 @@
 """Real HTTP/SQL/Core with scripted semantic choices; live language is tested separately."""
+from reviewed_history import reviewed_history
 import json
 from unittest.mock import AsyncMock, Mock
 
@@ -106,7 +107,7 @@ def multi_agent():
 
 def setup(client, sid="multi"):
     base = "/api/v1/planner/sessions/"+sid
-    client.post(base+"/cashflow/analyze", json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
+    reviewed_history(client, base+"/cashflow/analyze", json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     return base
 
 
@@ -590,7 +591,7 @@ def test_combined_drafts_require_a_fresh_review_when_cashflow_changes(api_client
     assert api_client.post(base + "/plan/combine", json={**request, "sources": [car, car]}).status_code == 422
     preview = api_client.post(base + "/plan/combine", json=request)
     assert preview.status_code == 200, preview.text
-    api_client.post(base + "/cashflow/analyze", json={"manual_cashflow": {
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"manual_cashflow": {
         "income_stable_vnd": 24_000_000, "expense_fixed_vnd": 9_000_000, "expense_var_avg_vnd": 7_000_000,
     }}).raise_for_status()
 

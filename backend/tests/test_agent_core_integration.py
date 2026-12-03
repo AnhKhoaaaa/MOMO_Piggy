@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, Mock
 
+from reviewed_history import review_service_history
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -106,6 +107,8 @@ async def test_provider_failure_after_draft_rolls_back_the_entire_turn(tmp_path)
                 AgentDecision(action={"name":"prepare_execution_draft"}),
                 LLMGatewayError("Simulated provider unavailable"),
             ])
+            review_service_history(cashflow, "rollback-session", cashflow.analyze("rollback-session"))
+            db.commit()
             execution = ExecutionService(db)
             initial_wallet = execution.state("rollback-session").wallet_balance_vnd
             agent = AgentOrchestrator(rule_routing=False,
@@ -139,6 +142,8 @@ async def test_negotiated_priority_changes_real_monthly_allocation(tmp_path):
             cashflow.configure("priority-session", CashflowAnalyzeRequest(
                 persona_id="tuan_kiet", consent_granted=True,
             ))
+            # AI turns read committed facts; setup is a separate transaction.
+            db.commit()
             nlp, gateway = Mock(), Mock()
             nlp.analyze = AsyncMock(return_value=GoalExtractionResult(
                 intent="CREATE_PLAN", goals=[

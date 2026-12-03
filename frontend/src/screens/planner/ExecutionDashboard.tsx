@@ -16,6 +16,7 @@ import {
 } from "@/core/api/planner";
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
+import { ContributionBudget } from "./ContributionBudget";
 import {
   compactProductName,
   ErrorNotice,
@@ -77,9 +78,8 @@ function BeforeAfterProposalCard({
 
       <div className="rounded-field border border-line bg-white px-3">
         <Values rows={[
-          ["Mức góp ban đầu", vnd(proposal.previousTotalVnd)],
-          ["Mức góp đề xuất", vnd(proposal.proposedTotalVnd)],
-          ["Có thể góp kỳ này", vnd(proposal.availableNowVnd)],
+          ["Mức góp dài hạn mỗi tháng", vnd(proposal.previousTotalVnd)],
+          ["Đề xuất chỉ cho kỳ này", vnd(proposal.proposedTotalVnd)],
         ]} />
       </div>
 
@@ -162,9 +162,11 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const [shockMemo, setShockMemo] = useState(CONCERT_SHOCK_MEMO);
   const [shockOneOff, setShockOneOff] = useState(true);
 
+  const [surplusMode, setSurplusMode] = useState<"accelerate" | "reserve">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("surplus") === "accelerate" ? "accelerate" : "reserve");
   const prepareAction = usePlannerAction(async (planId: string, proposalId?: string) => {
     try {
-      const draft = await api.draft(planId, proposalId);
+      const draft = await api.draft(planId, proposalId, surplusMode);
       setReviewDraft(draft);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) state.reload();
@@ -197,6 +199,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const advanceAction = usePlannerAction(async () => {
     const res = await api.advancePeriod();
     setAdvanceBanner(res);
+    setSurplusMode("reserve");
+    window.history.replaceState(null, "", window.location.pathname);
     setSimulatedNotice(undefined);
     setReceipt(undefined);
     sessionStorage.removeItem(draftKey);
@@ -266,7 +270,9 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     ? activeProposal.proposedTotalVnd
     : active.simulation.plannedMonthlyVnd;
 
-  const hasShortage = isDraft && plannedTotalVnd > availableNowVnd;
+  const scenarioAvailableVnd = activeProposal?.availableNowVnd ?? availableNowVnd;
+  const canFundReserve = !active.simulation.skipEmergencyFund && Math.min(availableNowVnd, active.simulation.budgetVnd) > 0;
+  const hasShortage = isDraft && plannedTotalVnd > scenarioAvailableVnd;
   const savedDraft = submittedDraft?.planId === active.planId && submittedDraft.planVersion === active.version ? submittedDraft : null;
   const uncertain = savedDraft && !receipt && isDraft;
   const networkUncertain = executeAction.error instanceof ApiError && executeAction.error.status === 0;
@@ -306,7 +312,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               {executeAction.pending ? "Đang kiểm tra kết quả…" : "Kiểm tra kết quả góp"}
             </Button>
           ) : isDraft ? (
-            hasShortage || plannedTotalVnd === 0 ? (
+            hasShortage || (plannedTotalVnd === 0 && !canFundReserve) ? (
               <div className="flex flex-wrap gap-2">
                 <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
                 {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
@@ -339,7 +345,9 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
       {advanceBanner && (
         <Notice tone="info" role="status">
-          Ví mô phỏng đã nhận {vnd(advanceBanner.creditedVnd)} thu nhập kỳ {advanceBanner.currentPeriod}.
+          <strong>Đã sang kỳ {advanceBanner.currentPeriod}</strong>
+          <ul>{advanceBanner.movements?.map(m => <li key={m.transactionId}>{m.label}: {m.direction === "INFLOW" ? "+" : "−"}{vnd(m.amountVnd)}</li>)}</ul>
+          Số dư ví sau thu chi: {vnd(advanceBanner.newWalletBalanceVnd)}.
         </Notice>
       )}
       {postContributionSpending > 0 && (
@@ -354,7 +362,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
       <Card tone="pink" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{isDraft ? "Dự kiến góp kỳ này" : "Ví mô phỏng"}</h2>
+          <h2 className="text-sm font-semibold">{isDraft ? (isProposalSelected ? "Mức góp đã chọn cho kỳ này" : "Mức góp dài hạn mỗi tháng") : "Ví mô phỏng"}</h2>
           <Tag tone={isDraft ? "white" : "success"}>{isDraft ? "Ví mô phỏng" : "Đã góp kỳ này"}</Tag>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -365,11 +373,20 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
           <div className="rounded-field bg-white/75 px-3">
             <Values rows={[
               ["Số dư ví mô phỏng", vnd(data.walletBalanceVnd)],
-              ["Còn có thể góp kỳ này", vnd(availableNowVnd)],
             ]} />
           </div>
         )}
         {isDraft ? <>
+            <ContributionBudget periodBudgetVnd={periodBudget} availableNowVnd={availableNowVnd}
+              contributedVnd={contributedVnd} proposal={activeProposal} />
+            {!activeProposal && Math.min(availableNowVnd, active.simulation.budgetVnd) > plannedTotalVnd && (
+              <label className="block space-y-1 text-sm">Dùng tiền dư kỳ này
+                <select className={inputClass} value={surplusMode} onChange={event => setSurplusMode(event.target.value === "accelerate" ? "accelerate" : "reserve")}>
+                  <option value="reserve">{active.simulation.skipEmergencyFund ? "Giữ trong ví" : "Góp vào quỹ khẩn cấp"}</option>
+                  <option value="accelerate">Chia đều để đẩy nhanh các mục tiêu</option>
+                </select>
+              </label>
+            )}
             {isProposalSelected && activeProposal && (
               <p className="text-xs text-muted">Đang dùng mức góp đã điều chỉnh cho kỳ này.</p>
             )}
@@ -377,7 +394,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               <Notice tone="info">Bạn đã xác nhận phiếu góp. Kiểm tra kết quả để biết số tiền đã ghi vào ví.</Notice>
             ) : hasShortage ? (
               <Notice tone="warn" className="space-y-2 text-xs">
-                <p><strong>Kỳ này còn thiếu {vnd(plannedTotalVnd - availableNowVnd)}.</strong> Bạn có thể chọn mức góp phù hợp hoặc xem lại kế hoạch.</p>
+                <p><strong>{activeProposal?.budgetContext?.additionalPlannedExpenseVnd ? "Sau chi dự kiến, kỳ này" : "Kỳ này"} còn thiếu {vnd(plannedTotalVnd - scenarioAvailableVnd)} so với mức góp dài hạn.</strong> Bạn có thể chọn mức góp phù hợp hoặc xem lại kế hoạch.</p>
                 <div className="flex flex-wrap gap-2">
                   {activeProposal && activeProposal.proposedTotalVnd > 0 && (
                     <Button
@@ -407,7 +424,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             ) : plannedTotalVnd === 0 ? (
               <Notice tone="info">Mức góp kỳ này là {vnd(0)}.</Notice>
             ) : (
-              <p className="text-xs text-success-700">Đủ tiền để góp kỳ này.</p>
+              <p className="text-xs text-success-700">{activeProposal?.budgetContext?.additionalPlannedExpenseVnd ? "Mức góp này nằm trong số còn lại sau chi dự kiến." : "Đủ tiền để góp kỳ này."}</p>
             )}
         </> : <p className="text-xs text-muted">Số dư hiện tại · Đã góp {executedPeriods} kỳ</p>}
       </Card>
@@ -451,7 +468,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             <details className="text-xs text-muted">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-visor-700">Mức góp và phân bổ</summary>
               <Values rows={[
-                ["Dự kiến góp mỗi tháng", vnd(goal.plannedMonthlyVnd)],
+                ["Góp dài hạn mỗi tháng", vnd(goal.plannedMonthlyVnd)],
                 ["Thời hạn mục tiêu", `${goal.horizonMonths} tháng`],
                 ...(goal.expectedCompletionMonth != null ? [["Dự kiến đạt", `Tháng ${goal.expectedCompletionMonth}`] as [string, string]] : []),
                 ...goal.buckets.map((bucket): [string, string] => [bucket.productName, vnd(bucket.balanceVnd)]),
@@ -593,6 +610,10 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               <p className="text-sm text-muted">Trích từ ví mô phỏng · Chỉ áp dụng kỳ này</p>
             </div>
             <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(reviewDraft.totalVnd)}</p>
+            {!!reviewDraft.extraAllocations?.length && <div>
+              <p className="font-semibold">Phân bổ tiền dư kỳ này</p>
+              <Values rows={reviewDraft.extraAllocations.map(a => [a.title, vnd(a.amountVnd)])} />
+            </div>}
             <Values rows={reviewDraft.transfers.map((transfer) => [productNames[transfer.productId] ?? transfer.productId, vnd(transfer.amountVnd)])} />
             {reviewDraft.transfers.some((transfer) => isFundProduct(transfer.productId)) && (
               <p className="text-xs text-muted">{FUND_PARTNER_BADGE}</p>

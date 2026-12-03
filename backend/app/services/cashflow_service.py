@@ -104,6 +104,11 @@ def _emergency_target_vnd(config: dict, fixed_expenses: int, default_months: int
     return round(fixed_expenses * Fraction(str(months)))
 
 
+def require_reviewed_cashflow(cashflow: CashflowAnalyzeResponse) -> None:
+    if cashflow.uncategorized_review_items:
+        raise PlanVersionConflictError("Hãy phân loại hết các giao dịch chưa rõ ở bước Dòng tiền trước khi lập kế hoạch hoặc góp tiền.")
+
+
 class CashflowService:
     def __init__(
         self,
@@ -338,8 +343,11 @@ class CashflowService:
         meta.needs_review = False
 
     def analyze(
-        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "",
+        self, session_id: str, shock_amount_vnd: int = 0, *, shock_text: str = "", persist: bool = True,
     ) -> CashflowAnalyzeResponse:
+        from app.services.turn_transaction import active_transaction
+        tx = active_transaction(self.db, session_id)
+        persist = persist and not (tx is not None and not tx.writing)
         require_vnd(shock_amount_vnd)
         consent = self.db.scalar(
             select(ConsentRecord).where(
@@ -429,16 +437,17 @@ class CashflowService:
                 additional_expenses_vnd=one_off,
                 rounding_unit_vnd=unit,
                 shock_note=shock_note,
+                hypothetical_expenses_vnd=extra,
             )
             return result
         if not consent.granted:
             raise CashflowNotConfiguredError("Read consent has been revoked")
         rows = self._statement_rows(session_id, config)
         model_names = dict(config.get("cashflow_model_names", {}))
-        categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")))
+        categories = self._classify(session_id, rows, model_names, allow_ai=bool(config.get("cashflow_ai_consent")), persist=persist)
         if self.categorizer is not None:
             model_names = {row.tx_id: model_names[row.tx_id] for row in rows if row.tx_id in model_names}
-            if model_names != config.get("cashflow_model_names", {}):
+            if persist and model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names
                 consent.configuration_json = config
         rows = self._with_reviewed_amounts(rows, config)
@@ -554,14 +563,15 @@ class CashflowService:
         }
         leaks = self._leaks(stable, averages)
         leaking = {leak.category for leak in leaks}
-        for meta in self.db.scalars(
-            select(CashflowTransactionMeta).where(
-                CashflowTransactionMeta.demo_session_id == session_id,
-                CashflowTransactionMeta.transaction_id.in_([row.tx_id for row in rows]),
-            )
-        ):
-            meta.is_overspending = CashflowCategory(meta.category) in leaking
-        self.db.flush()
+        if persist:
+            for meta in self.db.scalars(
+                select(CashflowTransactionMeta).where(
+                    CashflowTransactionMeta.demo_session_id == session_id,
+                    CashflowTransactionMeta.transaction_id.in_([row.tx_id for row in rows]),
+                )
+            ):
+                meta.is_overspending = CashflowCategory(meta.category) in leaking
+            self.db.flush()
         if month_offset > 0:
             for item in period_items:
                 expense_items.append(OneOffExpenseItem(
@@ -622,6 +632,7 @@ class CashflowService:
             additional_expenses_vnd=one_off, rounding_unit_vnd=unit,
             history_months=len(observed_months) or cfg.window_months,
             shock_note=shock_note,
+            hypothetical_expenses_vnd=extra,
         )
         return result
 

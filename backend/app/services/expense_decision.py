@@ -22,6 +22,8 @@ class ExpenseTerms(PlannerModel):
     future_budget_cap_vnd: InputCash | None = None
     flexible_goal_id: str | None = None
     periods: Annotated[StrictInt, Field(ge=1, le=12)] = 2
+    plan_adjustment_requested: StrictBool = False
+    deferred: StrictBool = False
 
 
 class DueBill(PlannerModel):

@@ -1,5 +1,6 @@
 """Regression tests for all P1 and P2 review findings before merging to develop."""
 
+from reviewed_history import reviewed_history
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from threading import Barrier
@@ -65,7 +66,7 @@ def _cf(
 
 def test_br09_non_ef_goal_in_tui_than_tai_never_counts_as_emergency_fund(api_client) -> None:
     sid = "br09-laptop-e2e"
-    cf0 = api_client.post(
+    cf0 = reviewed_history(api_client,
         f"/api/v1/planner/sessions/{sid}/cashflow/analyze",
         json={"persona_id": "minh_anh", "consent_granted": True},
     )
@@ -104,7 +105,7 @@ def test_br09_non_ef_goal_in_tui_than_tai_never_counts_as_emergency_fund(api_cli
     )
     exe.raise_for_status()
 
-    cf1 = api_client.post(
+    cf1 = reviewed_history(api_client,
         f"/api/v1/planner/sessions/{sid}/cashflow/analyze",
         json={"persona_id": "minh_anh", "consent_granted": True},
     )
@@ -130,7 +131,7 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
     suit.raise_for_status()
     assert suit.json()["final_risk_level"] == 1
 
-    cf = api_client.post(
+    cf = reviewed_history(api_client,
         f"/api/v1/planner/sessions/{sid}/cashflow/analyze",
         json={"persona_id": "tuan_kiet", "consent_granted": True},
     )
@@ -178,6 +179,7 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
         chat_sid, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
     save_session_suitability_cap(db, chat_sid, 1)
+    db.commit()  # Commit source configuration before model I/O.
     orch = AgentOrchestrator(
         cashflow=CashflowService(db),
         solver=PortfolioSolver(),
@@ -224,7 +226,7 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
 def test_suitability_downgrade_blocks_draft_and_first_transfer(api_client) -> None:
     sid = "suitability-downgrade"
     root = f"/api/v1/planner/sessions/{sid}"
-    api_client.post(
+    reviewed_history(api_client,
         root + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}
     ).raise_for_status()
     api_client.post(
@@ -358,7 +360,7 @@ def test_br05_br06_br07_unified_ef_target_and_skip_flag(api_client) -> None:
     ef.raise_for_status()
     assert ef.json()["target_vnd"] == 48_000_000
 
-    cf = api_client.post(
+    cf = reviewed_history(api_client,
         f"/api/v1/planner/sessions/{sid}/cashflow/analyze",
         json={"persona_id": "minh_anh", "consent_granted": True},
     )
@@ -554,7 +556,7 @@ def test_roadmap_splits_final_reserve_even_past_goal_and_resumes_after_skip() ->
 
 def test_roadmap_and_optimizer_honor_explicit_zero_budget(api_client) -> None:
     root = "/api/v1/planner/sessions/budget-zero"
-    api_client.post(
+    reviewed_history(api_client,
         root + "/cashflow/analyze", json={"persona_id": "minh_anh", "consent_granted": True}
     ).raise_for_status()
     goal = {"goal_id": "g", "title": "Laptop", "target_amount_vnd": 12_000_000, "horizon_months": 6}

@@ -1,5 +1,6 @@
 """HTTP integration over real Core services and scripted model decisions."""
 
+from reviewed_history import reviewed_history
 import json
 from unittest.mock import AsyncMock, Mock
 
@@ -61,7 +62,7 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
     app.dependency_overrides[get_agent] = override
     base = "/api/v1/planner/sessions/http-flow"
     try:
-        assert api_client.post(base + "/cashflow/analyze", json={
+        assert reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).status_code == 200
         first = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ trong 12 tháng"})
@@ -94,7 +95,7 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         assert api_client.post(path, json={"draft_id": draft["draft_id"], "confirm": True}).json() == receipt.json()
         state = api_client.get(base + "/state").json()
         assert before - state["wallet_balance_vnd"] == draft["total_vnd"]
-        assert state["active_plan"]["progress_ratio"] == pytest.approx(draft["total_vnd"] / 45_000_000)
+        assert state["active_plan"]["progress_ratio"] == pytest.approx((draft["total_vnd"] - sum(e["amount_vnd"] for e in draft["extra_allocations"])) / 45_000_000)
         assert state["active_plan"]["goals"][0]["horizon_months"] == 24
         db.expire_all()
         assert db.get(FinancialPlan, original.id).goals_json == goals_v1
@@ -174,7 +175,7 @@ def test_http_failure_rolls_back_plan_and_chat(api_client, db, scripted_agent, e
     app.dependency_overrides[get_agent] = override
     base = "/api/v1/planner/sessions/http-failure"
     try:
-        api_client.post(base + "/cashflow/analyze", json={
+        reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).raise_for_status()
         response = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe"})
@@ -202,7 +203,7 @@ def test_http_never_returns_a_fabricated_numeric_explanation(
     app.dependency_overrides[get_agent] = override
     base = "/api/v1/planner/sessions/http-grounding"
     try:
-        api_client.post(base + "/cashflow/analyze", json={
+        reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).raise_for_status()
         result = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ"})
@@ -295,7 +296,7 @@ def test_statement_one_off_only_affects_its_month_and_chat_reconciles(api_client
         assert result["status"] == "PREVIEW"
         assert result["planned_monthly_vnd"] == plan["planned_monthly_vnd"]
         assert result["projection_series"] == plan["projection_series"]
-        assert "Chi một lần trong kỳ là 3.000.000 VND" in result["ai_explanation"]
+        assert "Chi một lần đã ghi nhận trong tháng là 3.000.000 VND" in result["ai_explanation"]
         assert explanation in result["ai_explanation"]
 
     today = date(2026, 12, 1)
@@ -324,7 +325,7 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
     app.dependency_overrides[get_agent] = override
     base = "/api/v1/planner/sessions/rule-scenarios"
     try:
-        configured = api_client.post(base + "/cashflow/analyze", json={
+        configured = reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).json()
         original = api_client.post(base + "/plan/solve", json={"goals": [
@@ -342,7 +343,7 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         assert shock.json()["safe_surplus_vnd"] == configured["safe_surplus_vnd"]
         from app.services.grounding_validator import format_vnd
         expected_period = format_vnd(configured["safe_surplus_vnd"] - 3_000_000)
-        assert f"Ngân sách góp kỳ này trước khi trừ số đã góp là {expected_period}" in shock.json()["ai_explanation"]
+        assert f"Ngân sách còn lại sau chi dự kiến là {expected_period}" in shock.json()["ai_explanation"]
         cut = api_client.post(base + "/plan/generate?apply_changes=true", json={
             "raw_text": "Nếu mỗi tháng mình cắt bớt 1 triệu tiền mua sắm thì bao lâu mua được xe?",
             "risk_level": 2,
@@ -419,7 +420,7 @@ def test_chat_attributes_suggested_cut_to_observed_category(api_client, memo, la
 
 def test_allocate_ef_surplus_to_selected_goal_without_llm(api_client):
     base = "/api/v1/planner/sessions/ef-surplus-allocate"
-    cf = api_client.post(base + "/cashflow/analyze", json={
+    cf = reviewed_history(api_client, base + "/cashflow/analyze", json={
         "persona_id": "tuan_kiet", "consent_granted": True,
     }).raise_for_status().json()
     expected_surplus = cf["emergency_fund"]["current_vnd"] - cf["emergency_fund"]["target_vnd"]

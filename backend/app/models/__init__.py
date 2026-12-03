@@ -1,5 +1,6 @@
 """Register Sandbox core and all six planner tables on the shared Base."""
 
+from app.models.command_receipt import CommandReceipt
 from app.models.expense_case import ExpenseCase
 from app.models.account import Account
 from app.models.audit import AuditEvent

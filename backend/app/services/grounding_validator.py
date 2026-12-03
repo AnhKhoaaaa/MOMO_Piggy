@@ -8,6 +8,7 @@ from app.schemas.planner import (
     CashflowAnalyzeResponse,
     CashflowCategory,
     CutLeaksOption,
+    InstallmentProposal,
     SimulationResult,
     SolverGoal,
     TradeoffExplanationItem,
@@ -44,6 +45,7 @@ def _solver_explanation_clauses(simulation: SimulationResult) -> list[str]:
             f"Ngân sách khả dụng còn thiếu {format_vnd(simulation.feasibility.gap_vnd)}/tháng "
             "so với mức cần góp."
         )
+    clauses.append("Các mức góp trên thuộc kế hoạch dài hạn, chưa phải mức góp riêng của tháng này.")
     return clauses
 
 
@@ -51,8 +53,29 @@ def solver_explanation(simulation: SimulationResult) -> str:
     return " ".join(_solver_explanation_clauses(simulation))
 
 
+def installment_budget_explanation(proposal: InstallmentProposal) -> str:
+    """Separate persisted budget from an unpaid scenario, without inferring from chat."""
+    from app.services.installment_impact import impact_explanation
+    impact = impact_explanation(proposal)
+    context = proposal.budget_context
+    if context is None:
+        return f"Số có thể góp theo đề xuất kỳ này là {format_vnd(proposal.available_now_vnd)}."
+    parts = [
+        f"Ngân sách góp tháng này theo giao dịch đã ghi nhận là {format_vnd(context.recorded_period_budget_vnd)}."
+    ]
+    if context.additional_planned_expense_vnd:
+        parts.extend([
+            f"Khoản chi dự kiến thêm {format_vnd(context.additional_planned_expense_vnd)} chưa được ghi nhận hoặc trừ khỏi ví.",
+            f"Ngân sách còn lại sau chi dự kiến là {format_vnd(context.scenario_period_budget_vnd)}.",
+        ])
+    parts.append(
+        f"Sau khi xét số đã góp, số dư ví và lịch thu chi, có thể góp kỳ này {format_vnd(proposal.available_now_vnd)}."
+    )
+    return " ".join(parts) + ("\n\n" + impact if impact else "")
+
+
 def explain_plan_basis(
-    simulation: SimulationResult, cashflow: CashflowAnalyzeResponse,
+    simulation: SimulationResult, cashflow: CashflowAnalyzeResponse, *, cashflow_only: bool = False,
 ) -> str:
     """Render provenance from the inputs and allocations used by the Core services."""
     sections = []
@@ -71,16 +94,20 @@ def explain_plan_basis(
             f"Sau khi trừ các khoản chi và làm tròn xuống theo bước {format_vnd(basis.rounding_unit_vnd)}, "
             f"khoản dư an toàn là {format_vnd(cashflow.safe_surplus_vnd)}/tháng."
         )
-        if basis.additional_expenses_vnd and cashflow.period_budget_vnd is not None:
+        recorded_one_off = max(0, basis.additional_expenses_vnd - basis.hypothetical_expenses_vnd)
+        if recorded_one_off:
             section += (
-                f" Chi một lần trong kỳ là {format_vnd(basis.additional_expenses_vnd)}. "
-                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
+                f" Chi một lần đã ghi nhận trong tháng là {format_vnd(recorded_one_off)}."
             )
+        if basis.hypothetical_expenses_vnd:
+            section += f" Chi dự kiến thêm, chưa ghi nhận, là {format_vnd(basis.hypothetical_expenses_vnd)}."
         if cashflow.manual_period_spending_vnd and cashflow.period_budget_vnd is not None:
             section += (
                 f" Chi khác đã ghi trên ví mô phỏng trong kỳ là {format_vnd(cashflow.manual_period_spending_vnd)}. "
-                f"Ngân sách góp kỳ này trước khi trừ số đã góp là {format_vnd(cashflow.period_budget_vnd)}."
             )
+        if cashflow.period_budget_vnd is not None:
+            label = "Ngân sách còn lại sau chi dự kiến" if basis.hypothetical_expenses_vnd else "Ngân sách góp tháng này theo giao dịch đã ghi nhận"
+            section += f" {label} là {format_vnd(cashflow.period_budget_vnd)}, trước khi trừ số đã góp."
         if basis.shock_note:
             section += f" {basis.shock_note}"
         if simulation.safe_surplus_vnd != cashflow.safe_surplus_vnd:
@@ -94,6 +121,8 @@ def explain_plan_basis(
                 "hoặc lấy tháng thấp nhất khi có ít hơn 3 tháng."
             )
         sections.append(section)
+    if cashflow_only:
+        return "\n\n".join(sections)
 
     categories = {
         CashflowCategory.EXPENSE_DINING: "ăn uống ngoài",
@@ -158,7 +187,7 @@ def explain_plan_basis(
                 f"• «{title}» cần đạt {format_vnd(item.goal.target_amount_vnd)} trong "
                 f"{item.goal.horizon_months} tháng, đã dành {format_vnd(item.goal.existing_savings_vnd)}. "
                 f"Cần góp {format_vnd(item.required_vnd)}/tháng. "
-                f"Piggy phân bổ {format_vnd(item.planned_vnd)}/tháng."
+                f"Trong kế hoạch dài hạn, Piggy phân bổ {format_vnd(item.planned_vnd)}/tháng."
             )
             if item.planned_annual_rate is not None:
                 rate = format(item.planned_annual_rate * 100, ".2f").rstrip("0").rstrip(".").replace(".", ",")
