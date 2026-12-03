@@ -128,6 +128,9 @@ def _gemini_schema(schema: dict) -> dict:
         for key, item in value.items():
             if key in ("properties", "$defs", "definitions"):
                 result[key] = {name: visit(child) for name, child in item.items()}
+            elif key == "const":
+                # Gemini enforces enum reliably for discriminated tool tags.
+                result["enum"] = [item]
             elif key not in unsupported:
                 result[key] = visit(item)
         return result

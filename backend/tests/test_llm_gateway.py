@@ -447,3 +447,21 @@ async def test_original_numeric_validation_still_rejects_invalid_gemini_money():
     with pytest.raises(LLMGatewayError, match='ValidationError'):
         await gateway.generate_structured(system='Extract amount', prompt='Test', response_model=Amount)
     assert gateway._gemini.await_count == 2
+
+
+def test_gemini_discriminated_tool_tags_are_enforced_as_single_value_enums():
+    from app.services.llm_gateway import _gemini_schema
+    from app.services.semantic_router import ARGUMENT_MODELS, SemanticDecision
+    schema = _gemini_schema(SemanticDecision.model_json_schema())
+    for name, model in ARGUMENT_MODELS.items():
+        tag = schema['$defs'][model.__name__]['properties']['tool']
+        assert tag['enum'] == [name]
+        assert 'const' not in tag
+
+
+def test_unknown_planner_argument_tag_is_rejected_not_silently_discarded():
+    from pydantic import ValidationError
+    from app.services.semantic_router import SemanticDecision
+    with pytest.raises(ValidationError, match='union_tag_invalid'):
+        SemanticDecision.model_validate({'action':'delegate_planner', 'arguments':{'tool':'delegate_planner'}})
+    assert SemanticDecision.model_validate({'action':'delegate_planner','arguments':None}).arguments is None
