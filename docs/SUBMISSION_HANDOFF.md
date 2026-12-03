@@ -34,7 +34,9 @@ Ngày rà soát: **03/12/2026**. Phạm vi là code/config đang chạy trên AW
 - Probe gateway trong container AWS: OpenAI `gpt-5.4-mini`, status ok, fallback false.
   Không coi probe độc lập này là trace chứng minh từng bước chat đều gọi model thành công.
 - CI PostgreSQL ban đầu phát hiện một assertion chỉ dùng được với SQLite trong test đồng thời.
-  Đã sửa assertion theo driver SQLite/psycopg; không thay code runtime. Kết quả CI cuối xem trên PR.
+  Đã sửa test quan sát SQL ghi trước NLP thay vì giả định transaction đọc của PostgreSQL
+  giống SQLite; vẫn kiểm tra tác động đồng thời bị từ chối 409. Test này đạt trên cả hai DB;
+  không thay code runtime. Kết quả CI toàn bộ cuối xem trên PR.
 - Các kiểm thử trước deploy: backend 1035 test SQLite, 59 test trọng yếu PostgreSQL,
   frontend lint/typecheck/build và retry tests đạt. Kết quả CI đầy đủ của PR xem trên GitHub;
   không thay kết quả PR bằng những con số lịch sử này.
