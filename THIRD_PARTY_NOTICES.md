@@ -62,14 +62,14 @@ Các phiên bản chính của frontend:
 | --- | --- | --- |
 | alembic | 1.20.1 | MIT |
 | boto3 | 1.44.18 | Apache-2.0 |
-| fastapi | 0.165.0 | MIT |
+| fastapi | 0.165.1 | MIT |
 | google-genai | 3.7.0 | Apache-2.0 |
 | httpx | 0.29.0 | BSD-3-Clause |
 | langgraph | 1.2.25 | MIT |
 | psycopg | 3.3.9 | LGPL-3.0-only |
 | psycopg-binary | 3.3.9 | LGPL-3.0-only |
 | pydantic | 2.14.4 | MIT |
-| pydantic-settings | 2.16.3 | MIT |
+| pydantic-settings | 2.16.4 | MIT |
 | PyYAML | 6.0.4 | MIT |
 | SQLAlchemy | 2.1.9 | MIT |
 | uvicorn | 0.55.0 | BSD-3-Clause |
