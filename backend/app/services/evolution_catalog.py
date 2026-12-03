@@ -324,19 +324,15 @@ def format_event_summary_vi(snapshot: PlanningSnapshot, scenario: ScenarioSpec) 
     parts: list[str] = []
     for ev in scenario.events:
         amt = map_event_magnitude_vnd(snapshot, ev)
+        amount = f"{amt:,}".replace(",", ".") + " đ"
         if ev.event_type == "UNEXPECTED_EXPENSE":
-            parts.append(f"Tháng thứ {ev.start_month}: chi đột xuất {amt:,} đ".replace(",", "."))
-        elif ev.event_type == "TEMP_INCOME_DROP":
-            end_m = min(snapshot.horizon_months, ev.start_month + ev.duration_months - 1)
-            pct_drop = round((amt / snapshot.income_stable_vnd) * 100) if snapshot.income_stable_vnd > 0 else 0
-            span = f"Tháng thứ {ev.start_month}" if end_m == ev.start_month else f"Tháng thứ {ev.start_month}–{end_m}"
-            parts.append(
-                f"{span}: thu nhập giảm ~{pct_drop}% (-{amt:,} đ/tháng)".replace(",", ".")
-            )
-        elif ev.event_type == "ESSENTIAL_EXPENSE_RISE":
-            end_m = min(snapshot.horizon_months, ev.start_month + ev.duration_months - 1)
-            span = f"Tháng thứ {ev.start_month}" if end_m == ev.start_month else f"Tháng thứ {ev.start_month}–{end_m}"
-            parts.append(
-                f"{span}: chi thiết yếu tăng +{amt:,} đ/tháng".replace(",", ".")
-            )
+            parts.append(f"Tháng {ev.start_month} chi thêm {amount}")
+        else:
+            end_month = min(snapshot.horizon_months, ev.start_month + ev.duration_months - 1)
+            span = f"Tháng {ev.start_month}" if end_month == ev.start_month else f"Tháng {ev.start_month}–{end_month}"
+            per_month = " mỗi tháng" if end_month > ev.start_month else ""
+            if ev.event_type == "TEMP_INCOME_DROP":
+                parts.append(f"{span} thu nhập giảm {amount}{per_month}")
+            elif ev.event_type == "ESSENTIAL_EXPENSE_RISE":
+                parts.append(f"{span} chi phí thiết yếu tăng {amount}{per_month}")
     return "; ".join(parts) + "."

@@ -369,45 +369,29 @@ export function StressTrajectoryChart({
           {recPt && <circle cx={xAt(safeIdx)} cy={yAt(recPt.efBalanceVnd)} r={3.8} fill="#16a34a" stroke="white" />}
         </svg>
       </div>
-      <div className="flex justify-between text-[10px] text-muted">
-        {baselineTrace.map((pt, i) => (
-          <button
-            key={pt.monthIndex}
-            type="button"
-            onClick={() => setSelectedIdx(i)}
-            className={cn(
-              "rounded px-1 py-0.5",
-              i === safeIdx ? "bg-visor-100 font-semibold text-visor-800" : "",
-            )}
-          >
-            T{pt.monthIndex}
-          </button>
-        ))}
-      </div>
-      <div className="rounded-lg bg-white px-2.5 py-2 text-xs space-y-1 border border-line">
-        <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-          <span>Tháng {basePt.monthIndex}</span>
-          {basePt.unexpectedExpenseVnd > 0 && (
-            <span className="text-[11px] font-medium text-danger-700">
-              Chi đột xuất -{vnd(basePt.unexpectedExpenseVnd)}
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Quỹ dự phòng khả dụng · Kế hoạch hiện tại</span>
-          <strong className={cn("tnum", basePt.efBalanceVnd < safetyTargetVnd ? "text-danger-700" : "text-ink")}>
-            {vnd(basePt.efBalanceVnd)}
-          </strong>
-        </div>
-        {recPt && (
-          <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-            <span>Quỹ dự phòng khả dụng · Phương án đề xuất</span>
-            <strong className="text-success-700 tnum">
-              {vnd(recPt.efBalanceVnd)}
-              {recPt.efBalanceVnd > basePt.efBalanceVnd && ` (+${vnd(recPt.efBalanceVnd - basePt.efBalanceVnd)})`}
-            </strong>
-          </div>
+      <div className="space-y-2 rounded-field border border-line bg-white p-3 text-xs">
+        <label className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">Quỹ dự phòng khả dụng</span>
+          <select className="rounded-field border border-line bg-white px-2 py-1.5"
+            aria-label="Chọn tháng xem quỹ dự phòng" value={safeIdx} onChange={(event) => setSelectedIdx(Number(event.target.value))}>
+            {baselineTrace.map((point, index) => <option key={point.monthIndex} value={index}>Tháng {point.monthIndex}</option>)}
+          </select>
+        </label>
+        {basePt.unexpectedExpenseVnd > 0 && (
+          <p className="text-danger-700">Chi đột xuất {vnd(basePt.unexpectedExpenseVnd)}</p>
         )}
+        <dl className="grid gap-x-4 gap-y-2 min-[350px]:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-muted">Kế hoạch hiện tại</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(basePt.efBalanceVnd)}</dd>
+          </div>
+          {recPt && (
+            <div className="min-w-0">
+              <dt className="text-muted">Phương án mô phỏng</dt>
+              <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(recPt.efBalanceVnd)}</dd>
+            </div>
+          )}
+        </dl>
       </div>
     </div>
   );
@@ -431,7 +415,7 @@ export function PhasedContributionChart({ points }: { points: MonthlySchedulePoi
         ]}
       />
       <div
-        className="grid items-end gap-1.5 pt-2"
+        className="grid items-end gap-0.5 pt-2"
         style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}
       >
         {points.map((pt, idx) => {
@@ -449,9 +433,6 @@ export function PhasedContributionChart({ points }: { points: MonthlySchedulePoi
               )}
               aria-label={`Tháng ${pt.monthIndex}: góp quỹ ${vnd(pt.efContributionVnd)}, góp mục tiêu ${vnd(pt.goalContributionVnd)}`}
             >
-              <span className="text-[9px] font-semibold text-muted tnum">
-                {compactAmount.format(pt.totalContributionVnd)}
-              </span>
               <span
                 className="flex w-full max-w-5 flex-col justify-end overflow-hidden rounded-t bg-visor-50"
                 style={{ height: chartHeight }}
@@ -472,21 +453,21 @@ export function PhasedContributionChart({ points }: { points: MonthlySchedulePoi
       </div>
       <div className="rounded-lg border border-line bg-white px-2.5 py-2 text-xs space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-          <span>Lịch góp Tháng {active.monthIndex}</span>
-          <span className="text-visor-800 tnum">Tổng {vnd(active.totalContributionVnd)}</span>
+          <span>Tổng góp tháng {active.monthIndex}</span>
+          <span className="text-visor-800 tnum">{vnd(active.totalContributionVnd)}</span>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Đóng quỹ dự phòng</span>
+          <span>Góp quỹ dự phòng</span>
           <strong className={cn("tnum", active.efContributionVnd > 0 ? "text-success-700" : "text-ink")}>
             {vnd(active.efContributionVnd)}
           </strong>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Góp cho mục tiêu</span>
+          <span>Góp mục tiêu</span>
           <strong className="text-visor-800 tnum">{vnd(active.goalContributionVnd)}</strong>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Quỹ dự phòng khả dụng (điều kiện bình thường)</span>
+          <span>Quỹ dự phòng khả dụng cuối tháng</span>
           <strong className="text-ink tnum">{vnd(active.efBalanceBaseVnd)}</strong>
         </div>
       </div>

@@ -1513,8 +1513,10 @@ def test_final_f6_spendable_reserve_labels_cover_panel_and_chart():
     frontend = Path(__file__).resolve().parents[2] / "frontend" / "src"
     panel = (frontend / "screens" / "planner" / "PlanEvolutionPanel.tsx").read_text(encoding="utf-8")
     chart = (frontend / "components" / "charts" / "index.tsx").read_text(encoding="utf-8")
-    assert "Quỹ dự phòng khả dụng</th>" in panel
-    assert panel.count("Quỹ dự phòng khả dụng thấp nhất") == 2
+    assert '{ label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd }' in panel
+    assert '{ label: "Tiền còn dùng", amount: point.closingAvailableCashVnd }' in panel
+    assert 'label: "Chưa trả", amount: unpaid' in panel
+    assert "min-w-[320px]" not in panel
     assert "Diễn biến quỹ dự phòng khả dụng" in chart
 
 

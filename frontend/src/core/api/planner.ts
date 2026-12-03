@@ -534,6 +534,7 @@ export interface EvolutionMonthlyTracePoint {
   unpaidExpenseVnd?: number;
   efWithdrawalVnd?: number;
   outstandingExpenseVnd?: number;
+  contributionReasons?: Record<string, string>;
   monthIndex: number;
   startingLiquidVnd: number;
   incomeVnd: number;
