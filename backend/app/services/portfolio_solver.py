@@ -20,6 +20,7 @@ from app.schemas.planner import (
     GoalBucketAllocation,
     GoalFundingBasis,
     GoalProjection,
+    GoalProjectionSlice,
     LeakCut,
     PlanCashflowInputs,
     PlannerTrace,
@@ -892,6 +893,7 @@ class PortfolioSolver:
         completion: dict[str, int] = {}
         for month in range(max(s.goal.horizon_months for s in schedules) + 1):
             principal, expected, pessimistic = 0, ZERO, ZERO
+            goal_slices: list[GoalProjectionSlice] = []
             for state, monthly, rate, drawdown in assumptions:
                 elapsed = min(month, state.goal.horizon_months)
                 value = future_value(state.initial, monthly, rate, elapsed)
@@ -901,6 +903,18 @@ class PortfolioSolver:
                 expected += value
                 adverse = value * (ONE + drawdown * Decimal(min(elapsed, 12)) / 12)
                 pessimistic += adverse
+                if state.goal.goal_id != EMERGENCY_GOAL_ID:
+                    acc_vnd = max(0, int(value.to_integral_value(rounding=ROUND_FLOOR)))
+                    ratio = min(1.0, acc_vnd / state.goal.target_amount_vnd) if state.goal.target_amount_vnd > 0 else 1.0
+                    goal_slices.append(
+                        GoalProjectionSlice(
+                            goal_id=state.goal.goal_id,
+                            title=state.goal.title,
+                            accumulated_vnd=acc_vnd,
+                            target_amount_vnd=state.goal.target_amount_vnd,
+                            progress_ratio=ratio,
+                        )
+                    )
             series.append(
                 ProjectionPoint(
                     month=month,
@@ -911,6 +925,7 @@ class PortfolioSolver:
                     pessimistic_vnd=max(
                         0, int(pessimistic.to_integral_value(rounding=ROUND_FLOOR))
                     ),
+                    goal_values=goal_slices,
                 )
             )
         # Show a later milestone only if the currently allocated payment could

@@ -49,7 +49,9 @@ def recent_confirmed_expense(db: Session, session_id: str) -> dict | None:
     return summary if isinstance(summary, dict) else None
 
 
-def _expense_explanation(view: ExpenseView, *, matched_names: list[str], ambiguous_names: list[str]) -> str:
+def _expense_explanation(
+    view: ExpenseView, *, matched_names: list[str], ambiguous_names: list[str], protected_quote: str | None,
+) -> str:
     parts = [view.review.grounded_summary] if view.review.grounded_summary else []
     if preview := view.review.plan_preview:
         from app.services.grounding_validator import format_vnd
@@ -58,18 +60,14 @@ def _expense_explanation(view: ExpenseView, *, matched_names: list[str], ambiguo
                 if preview.next_monthly_vnd is not None else "Cần xem lại thời hạn hoặc lịch bù quỹ trước khi chốt mức góp kỳ tới. ")
             + "Bản tính lại nằm trên thẻ bên dưới; chưa chi tiền hay sửa kế hoạch đã lưu.")
     if matched_names:
-        parts.append(f"Piggy đã gắn tự động hóa đơn cần giữ: {', '.join(matched_names)}.")
+        parts.append(f"Đã chừa tiền cho {', '.join(matched_names)}.")
     elif ambiguous_names:
-        parts.append(
-            f"Có nhiều hóa đơn khớp với lời dặn của bạn ({', '.join(ambiguous_names)}). "
-            "Hãy đánh dấu đúng khoản cần giữ trên thẻ bên dưới."
-        )
+        parts.append("Có nhiều hóa đơn khớp. Piggy chừa tiền cho mọi hóa đơn trong lịch.")
+    elif protected_quote:
+        parts.append(f"Chưa tìm thấy «{protected_quote}» trong lịch. Mở phiếu để nhập số tiền cần chừa.")
     if view.review.risk_lock_warning:
         parts.append(view.review.risk_lock_warning)
-    parts.append(
-        "Phiếu xem thử này chưa chuyển tiền hay thay đổi kế hoạch đã lưu. "
-        "Bạn có thể đổi nguồn tiền, xác nhận lịch và thực thi thử ngay trên thẻ bên dưới."
-    )
+    parts.append("Đây là bản xem thử, chưa chi tiền.")
     return "\n\n".join(part for part in parts if part)
 
 
@@ -215,6 +213,7 @@ async def handle_urgent_expense_chat(
             status="PRODUCT_QA",
             ai_explanation=_expense_explanation(
                 view, matched_names=matched_names, ambiguous_names=ambiguous_names,
+                protected_quote=suggestion.protected_quote,
             ),
             sources=[
                 AnswerSource(

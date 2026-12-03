@@ -55,7 +55,7 @@ def test_slack_absorbs_reduction_and_posted_period_not_counted_twice(api_client)
         json={"persona_id": "tuan_kiet", "consent_granted": True}).json()
     plan = api_client.post(base + "/plan/solve", json={"goals": [
         {"goal_id":"jp","title":"Đi Nhật","target_amount_vnd":24_000_000,"horizon_months":12,"priority":"HIGH"},
-        {"goal_id":"house","title":"Mua nhà","target_amount_vnd":400_000_000,"horizon_months":60}], "risk_level":3}).json()
+        {"goal_id":"house","title":"Mua nhà","target_amount_vnd":400_000_000,"horizon_months":60}], "risk_level":3, "skip_emergency_fund":True}).json()
     path = base + "/plan/" + plan["plan_id"]
     draft = api_client.post(path + "/execution-draft").json()
     api_client.post(path + "/execute", json={"draft_id": draft["draft_id"], "confirm":True}).raise_for_status()

@@ -45,9 +45,12 @@ from app.services.suitability_service import save_session_suitability_cap
 
 
 def prepare(db, session="a", *, budget=None, months=12, initial=0):
-    cashflow = CashflowService(db).configure(
+    CashflowService(db).configure(
         session, CashflowAnalyzeRequest(persona_id="tuan_kiet", consent_granted=True)
     )
+    SandboxAdapter(db).account(session, "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.flush()
+    cashflow = CashflowService(db).analyze(session)
     cashflow = review_service_history(CashflowService(db), session, cashflow)
     save_session_suitability_cap(db, session, 3)
     goals = [

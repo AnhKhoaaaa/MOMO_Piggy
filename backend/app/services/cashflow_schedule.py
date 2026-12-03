@@ -1,6 +1,7 @@
-"""Review candidates for the current month's cashflow calendar."""
+"""Current-month cashflow calendar and reconciliation with posted transactions."""
 
 import calendar
+import re
 from collections import Counter, defaultdict
 from datetime import date
 from hashlib import sha256
@@ -9,6 +10,7 @@ from app.schemas.planner import (
     CashflowCategory,
     CashflowSchedule,
     CashflowScheduleItem,
+    ScheduleKind,
     WithdrawalBill,
     WithdrawalCapacity,
 )
@@ -33,36 +35,54 @@ def _inferred_date(rows: list[ObservedTransaction], month: date) -> date | None:
     return month.replace(day=min(latest.day, last_day))
 
 
+def _payment_key(kind: ScheduleKind, memo: str, amount_vnd: int) -> tuple[ScheduleKind, str, int]:
+    signature = recurring_signature(memo)
+    signature = re.sub(r"^(?:(?:ck|tt|chuyen khoan|chuyen tien|thanh toan)\s+)+", "", signature)
+    return kind, signature, amount_vnd
+
+
+def _kind(row: ObservedTransaction) -> ScheduleKind:
+    return "PAYDAY" if row.direction == "INFLOW" else "BILL"
+
+
+def _record_payment(item: CashflowScheduleItem, row: ObservedTransaction) -> CashflowScheduleItem:
+    return item.model_copy(update={"settled": True, "settled_on": row.date, "amount_vnd": row.amount_vnd})
+
+
 def build_schedule(
     today: date,
     config: dict,
     rows: list[ObservedTransaction] | None = None,
     categories: dict[str, CashflowCategory] | None = None,
+    *, observed_rows: list[ObservedTransaction] | None = None,
 ) -> CashflowSchedule:
     month = month_start(today)
     saved = config.get("cashflow_schedule", {})
     decisions = saved.get("items", {}) if saved.get("month") == month.isoformat() else {}
-    items = [
-        CashflowScheduleItem(id=item_id, **entry)
+    entries = {
+        item_id: CashflowScheduleItem(id=item_id, **(entry | {"settled": entry.get("settled") is True}))
         for item_id, entry in decisions.items()
         if entry is not None
-    ]
-    if not rows or categories is None:
-        return CashflowSchedule(month=month, items=items)
-
+    }
+    posted = {
+        row.tx_id: row for row in (observed_rows if observed_rows is not None else rows or [])
+        if not row.internal and month <= row.date <= today
+    }
+    categories = categories or {}
     groups = defaultdict(list)
-    for row in rows:
-        if not row.internal:
+    for row in rows or []:
+        if not row.internal and row.date <= today:
             memo_key = recurring_signature(row.memo)
-            if not memo_key or categories[row.tx_id] == CashflowCategory.UNCATEGORIZED:
+            if not memo_key or categories.get(row.tx_id) == CashflowCategory.UNCATEGORIZED:
                 memo_key = row.tx_id
             groups[(row.direction, row.counterparty_number, memo_key)].append(row)
 
     model_names = config.get("cashflow_model_names", {})
-    needs_review = []
+    suggestions = []
+    matches: dict[str, ObservedTransaction] = {}
     for key, group in groups.items():
         latest = group[-1]
-        category = categories[latest.tx_id]
+        category = categories.get(latest.tx_id)
         uncertain = category == CashflowCategory.UNCATEGORIZED or latest.tx_id in model_names
         known = category in {CashflowCategory.INCOME_STABLE, CashflowCategory.EXPENSE_FIXED}
         if not known and not uncertain:
@@ -71,22 +91,65 @@ def build_schedule(
             continue
         source = config.get("import_batch", "SEED")
         item_id = sha256(repr((source, key)).encode()).hexdigest()
+        current = [posted[row.tx_id] for row in group if row.tx_id in posted]
+        payment = current[0] if len(current) == 1 else None
         if item_id in decisions:
+            entry = entries.get(item_id)
+            if (
+                entry and payment and entry.kind == _kind(payment)
+                and entry.amount_vnd == payment.amount_vnd
+                and (not uncertain or entry.due_date == payment.date)
+            ):
+                matches[item_id] = payment
             continue
-        payday = latest.direction == "INFLOW"
+        kind = _kind(latest)
+        payday = kind == "PAYDAY"
         name = model_names.get(latest.tx_id) or latest.memo.strip()[:100]
+        due_date = _inferred_date(group, month) if known else None
+        if payday and not payment and due_date is None:
+            continue
         item = CashflowScheduleItem(
             id=item_id,
-            kind="PAYDAY" if payday else "BILL",
+            kind=kind,
             name=name or ("Khoản thu cần xem lại" if payday else "Khoản chi cần xem lại"),
             amount_vnd=latest.amount_vnd,
-            due_date=_inferred_date(group, month) if known else None,
+            due_date=due_date,
+            settled=False if due_date and not uncertain else None,
             last_observed_date=latest.date,
             memo=latest.memo,
             uncertain=uncertain,
         )
-        (items if known else needs_review).append(item)
+        suggestions.append((item, payment, known))
 
+    # Exact identity, amount and direction are required without a linked stream.
+    # A posting can settle at most one scheduled entry.
+    entry_keys = {
+        item_id: _payment_key(item.kind, item.name, item.amount_vnd) for item_id, item in entries.items()
+    }
+    key_counts = Counter(entry_keys.values())
+    used_tx_ids = {row.tx_id for row in matches.values()}
+    payments_by_key = defaultdict(list)
+    for row in posted.values():
+        payments_by_key[_payment_key(_kind(row), row.memo, row.amount_vnd)].append(row)
+    for item_id, key in entry_keys.items():
+        payments = payments_by_key[key]
+        if item_id not in matches and key[1] and key_counts[key] == 1 and len(payments) == 1:
+            payment = payments[0]
+            if payment.tx_id not in used_tx_ids:
+                matches[item_id] = payment
+                used_tx_ids.add(payment.tx_id)
+    items = [
+        _record_payment(item, matches[item_id]) if item_id in matches else item
+        for item_id, item in entries.items()
+    ]
+    needs_review = []
+    for item, payment, known in suggestions:
+        if payment and payment.tx_id in used_tx_ids:
+            continue
+        if payment:
+            items.append(_record_payment(item, payment))
+        else:
+            (items if known else needs_review).append(item)
     items.extend(sorted(needs_review, key=lambda item: (-item.amount_vnd, item.id))[:3])
     return CashflowSchedule(month=month, items=items)
 

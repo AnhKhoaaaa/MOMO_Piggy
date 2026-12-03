@@ -15,6 +15,7 @@ from app.services.core_chat_service import CoreChatInput
 from app.services.execution_service import ExecutionService
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.sandbox_adapter import SandboxAdapter
 from app.services.semantic_router import SemanticDecision, money_evidence_error
 
 
@@ -234,9 +235,11 @@ def test_semantic_router_compacts_heavy_assistant_payloads():
     assert len(compact["content"]) < len(heavy.content) // 5
 
 
-def test_multi_goal_remainder_cannot_be_dispatched_as_single_goal_roadmap(api_client, semantic_gateway):
+def test_multi_goal_remainder_cannot_be_dispatched_as_single_goal_roadmap(api_client, db, semantic_gateway):
     base = "/api/v1/planner/sessions/split-scope"
     reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True})
+    SandboxAdapter(db).account("split-scope", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
     api_client.post(base + "/plan/solve", json={"risk_level": 3, "goals": [
         {"goal_id": "jp", "title": "Đi Nhật", "target_amount_vnd": 24_000_000, "horizon_months": 12, "priority": "HIGH"},
         {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},

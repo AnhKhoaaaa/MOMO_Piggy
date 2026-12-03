@@ -21,7 +21,7 @@ def test_goal_allocations_match_product_and_total_invariants(db):
         SolverGoal(goal_id="jp", title="Đi Nhật", target_amount_vnd=50_000_000, horizon_months=13),
         SolverGoal(goal_id="house", title="Mua nhà", target_amount_vnd=400_000_000, horizon_months=60),
     ]
-    sim, contributions = PortfolioSolver().solve_with_details(cf, goals, 3)
+    sim, contributions = PortfolioSolver().solve_with_details(cf, goals, 3, skip_ef=True)
 
     assert len(sim.goal_allocations) == 2
     assert sum(item.planned_monthly_vnd for item in sim.goal_allocations) == sim.planned_monthly_vnd

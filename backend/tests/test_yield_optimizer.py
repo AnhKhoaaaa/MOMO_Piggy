@@ -15,6 +15,7 @@ from app.schemas.planner import (
 from app.services.cashflow_service import CashflowService
 from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.sandbox_adapter import SandboxAdapter
 from app.services.yield_optimizer import OptimizePlanRequest, optimize_goal_plan
 
 
@@ -95,11 +96,13 @@ def test_subminimum_split_merges_into_highest_yield_safe_product() -> None:
     assert ProductId.TUI_THAN_TAI not in split
 
 
-def test_optimizer_http_endpoint_returns_6_metrics_and_net_projection(api_client) -> None:
+def test_optimizer_http_endpoint_returns_6_metrics_and_net_projection(api_client, db) -> None:
     reviewed_history(api_client,
         "/api/v1/planner/sessions/opt-http/cashflow/analyze",
         json={"persona_id": "tuan_kiet", "consent_granted": True},
     ).raise_for_status()
+    SandboxAdapter(db).account("opt-http", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
     resp = api_client.post(
         "/api/v1/planner/sessions/opt-http/plan/optimize",
         json={

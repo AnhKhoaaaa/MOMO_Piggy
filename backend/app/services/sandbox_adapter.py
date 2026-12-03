@@ -248,7 +248,8 @@ class SandboxAdapter:
         return source
 
     def history(
-        self, session_id: str, start: date, end: date, import_batch: str | None = None
+        self, session_id: str, start: date, end: date, import_batch: str | None = None,
+        *, include_statement: bool = True,
     ) -> list[ObservedTransaction]:
         accounts = {
             a.id: a
@@ -283,7 +284,9 @@ class SandboxAdapter:
                 < datetime.combine(
                     end + timedelta(days=1), datetime.min.time(), PLANNING_TZ
                 ).astimezone(UTC),
-                Transaction.cashflow_source.in_(["SANDBOX", import_batch or "SEED"]),
+                Transaction.cashflow_source.in_(
+                    ["SANDBOX", import_batch or "SEED"] if include_statement else ["SANDBOX"]
+                ),
             )
             .order_by(Transaction.created_at, Transaction.id)
         ).all()

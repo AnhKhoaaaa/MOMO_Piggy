@@ -56,7 +56,7 @@ def test_tuan_kiet_6month_statement_all_5_tiers(api_client, db, monkeypatch):
     assert 10_000_000 <= cf["safe_surplus_vnd"] <= 11_200_000
     assert cf["volatility_flag"] is False
     assert cf["leaks"] == []
-    assert cf["emergency_fund"]["current_vnd"] == 45_000_000
+    assert cf["emergency_fund"]["current_vnd"] == 8_000_000
 
     breakdown = cf["category_breakdown"]
     assert breakdown["observed_month_count"] == 6

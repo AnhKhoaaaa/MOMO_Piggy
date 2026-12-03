@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Notice, Tag } from "@/components/ui/primitives";
 import { expenseApi, hasDifferentExpenseSources, type ExpenseAlternative, type ExpenseTerms, type ExpenseView } from "@/core/api/expense";
-import { vnd } from "@/core/format";
+import { dateInVietnamese, vnd } from "@/core/format";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
+import { PlannerDetails } from "./shared";
 
 function OptionTile({
   title,
@@ -21,16 +22,14 @@ function OptionTile({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const tone = option.missingVnd > 0 ? "warn" : option.status === "FEASIBLE" ? "success" : "info";
+  const tone = option.status === "NEEDS_INPUT" ? "info" : option.status === "FEASIBLE" ? "success" : "warn";
   const badge =
-    option.missingVnd > 0
-      ? `Thiếu ${vnd(option.missingVnd)}`
-      : option.status === "FEASIBLE"
-        ? "Đủ nguồn"
-        : "Chờ xác nhận lịch";
+    option.status === "NEEDS_INPUT" ? "Cần xác nhận" : option.status === "FEASIBLE" ? "Đủ tiền"
+      : option.missingVnd > 0 ? `Thiếu ${vnd(option.missingVnd)}` : "Cần bù tiền hóa đơn";
   return (
     <button
       type="button"
+      aria-pressed={selected}
       disabled={disabled || selected}
       onClick={onSelect}
       className={`flex min-w-0 flex-col gap-1 rounded-field border p-2.5 text-left text-xs transition-colors ${
@@ -43,9 +42,9 @@ function OptionTile({
         <strong className="text-ink">{title}</strong>
         <Tag tone={tone}>{badge}</Tag>
       </div>
-      <span className="tnum text-[11px] text-muted">
-        Ví {vnd(option.fromWalletVnd)} · Quỹ {vnd(option.fromReserveVnd)}
-      </span>
+      {option.fromReserveVnd > 0 && (
+        <span className="tnum text-xs text-muted">Dùng {vnd(option.fromReserveVnd)} từ quỹ</span>
+      )}
       {!option.allowReserve ? (
         option.planGapVnd && option.planGapVnd > 0 ? (
           <span className="tnum text-[11px] font-medium text-warn-700">
@@ -118,9 +117,10 @@ export function InlineExpenseCard({
         setError("");
         setLoadedKey(requestKey);
       })
-      .catch((err) => {
+      .catch(() => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Không tải được khoản cần chi.");
+        setView(null);
+        setError("Chưa tải được khoản chi.");
         setLoadedKey(requestKey);
       });
     return () => {
@@ -135,8 +135,8 @@ export function InlineExpenseCard({
     try {
       const next = await expenseApi(sessionId).preview({ ...view.terms, planAdjustmentRequested: false, ...patch }, view);
       setView(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không cập nhật được phiếu chi.");
+    } catch {
+      setError("Chưa cập nhật được khoản chi. Hãy thử lại.");
     } finally {
       setMutating(false);
     }
@@ -164,8 +164,8 @@ export function InlineExpenseCard({
       const next = await expenseApi(sessionId).confirm(view);
       setView(next);
       onConfirmed?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không xác nhận được khoản chi.");
+    } catch {
+      setError("Chưa nhận được kết quả. Mở khoản chi để kiểm tra trạng thái hoặc thử lại.");
     } finally {
       setMutating(false);
     }
@@ -173,20 +173,22 @@ export function InlineExpenseCard({
 
   const detailHref = `/app/expense?caseId=${encodeURIComponent(caseId)}`;
 
-  if (!view && busy) {
-    return <p className="rounded-field border border-line bg-canvas p-2.5 text-xs text-muted">Đang tải thẻ nguồn tiền…</p>;
+  if (loadedKey !== requestKey) {
+    return <p className="rounded-field border border-line bg-canvas p-2.5 text-xs text-muted">Đang tải khoản chi…</p>;
   }
   if (!view) {
     return (
       <Notice tone="warn" className="text-xs">
         {error || "Không mở được khoản cần chi."}{" "}
-        <Link className="font-semibold underline" href={detailHref}>Mở khoản cần chi</Link>
+        <Link className="inline-flex min-h-9 items-center font-semibold underline" href={detailHref}>Mở khoản chi</Link>
       </Notice>
     );
   }
 
   const r = view.review;
   const f = r.funding;
+  const alternatives = r.alternatives;
+  const availableAfter = view.receipt ? view.receipt.availableAfterVnd : f.availableAfterPaymentVnd;
 
   if (view.terms.deferred) return <Notice tone="info">Đã hoãn khoản chi {vnd(view.terms.amountVnd)}. Ví, quỹ và kế hoạch đã lưu giữ nguyên.</Notice>;
 
@@ -194,69 +196,108 @@ export function InlineExpenseCard({
     return (
       <div className="space-y-2 rounded-field border border-line bg-canvas/80 p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <strong className="text-ink">Khoản cần chi · Đã ghi nhận</strong>
-          <Tag tone="success">Sandbox</Tag>
+          <strong className="text-ink">Đã chi {vnd(view.receipt.paidVnd)}</strong>
+          <Tag tone="success">Ví mô phỏng</Tag>
         </div>
-        <Notice tone="success" className="text-xs">
-          Đã chi <strong className="tnum">{vnd(view.receipt.paidVnd)}</strong> (rút quỹ{" "}
-          <strong className="tnum">{vnd(view.receipt.reserveUsedVnd)}</strong>). Ví còn{" "}
-          <strong className="tnum">{vnd(view.receipt.walletAfterVnd)}</strong> · Quỹ còn{" "}
-          <strong className="tnum">{vnd(view.receipt.reserveAfterVnd)}</strong>.
-        </Notice>
-        <Link className="inline-block text-xs font-semibold text-visor-700 underline" href={detailHref}>
-          Xem biên nhận & lịch bù →
+        {availableAfter != null && <p>Số tiền có thể dùng sau chi <strong>{vnd(availableAfter)}</strong></p>}
+        <Link className="inline-flex min-h-9 items-center font-semibold text-visor-700 underline" href={detailHref}>
+          Xem biên nhận
         </Link>
         {view.terms.planAdjustmentRequested && <Link className="block font-semibold text-visor-700 underline" href="/app/debit">Xem và xác nhận mức góp kỳ này →</Link>}
       </div>
     );
   }
 
+  const longTermMonthly = r.longTermMonthlyVnd ?? r.currentCommittedVnd;
+  const capacityShort = r.planId && r.currentCapacityAfterVnd < longTermMonthly;
+
   return (
-    <div className="space-y-2.5 rounded-field border border-visor-200 bg-canvas/70 p-3 text-xs">
+    <div className="space-y-2.5 rounded-field border border-visor-200 bg-canvas/70 p-3 text-xs @container">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <strong className="text-ink">
-            Chi {vnd(view.terms.amountVnd)} · {view.terms.dueDate}
+          <strong className="text-sm text-ink">
+            Khoản dự định chi · {vnd(view.terms.amountVnd)}
           </strong>
           <Tag tone={f.status === "FEASIBLE" ? "success" : f.status === "SHORTFALL" ? "warn" : "info"}>
-            v{view.revision}
+            {f.status === "FEASIBLE" ? "Đủ tiền · Chưa chi" : f.status === "NEEDS_INPUT" ? "Cần bổ sung" :
+              f.missingVnd > 0 ? `Thiếu ${vnd(f.missingVnd)}` : "Chưa đủ tiền"}
           </Tag>
         </div>
-        <Link className="font-semibold text-visor-700 underline" href={detailHref}>
-          Tùy chỉnh →
+        <Link className="inline-flex min-h-8 items-center font-semibold text-visor-700 underline" href={detailHref}>
+          Mở khoản chi
         </Link>
       </div>
+      <p className="text-muted">Ngày dự kiến: {dateInVietnamese(view.terms.dueDate)}</p>
 
-      {r.alternatives && hasDifferentExpenseSources(r.alternatives) ? (
-        <div className="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
+      {f.status !== "NEEDS_INPUT" && alternatives && hasDifferentExpenseSources(alternatives) ? (
+        <div className="grid grid-cols-1 gap-2 @min-[420px]:grid-cols-2">
           <OptionTile
-            title="Dùng ví, giữ quỹ dự phòng"
-            option={r.alternatives.keepReserve}
+            title="Chỉ dùng tiền trong ví"
+            option={alternatives.keepReserve}
             selected={!view.terms.allowReserve}
             disabled={busy}
             onSelect={() => void updateTerms({ allowReserve: false })}
           />
           <OptionTile
-            title="Dùng thêm quỹ nếu thiếu"
-            option={r.alternatives.useReserve}
+            title="Dùng thêm quỹ dự phòng"
+            option={alternatives.useReserve}
             selected={view.terms.allowReserve}
             disabled={busy}
             onSelect={() => void updateTerms({ allowReserve: true })}
           />
         </div>
-      ) : <p>{f.status === "FEASIBLE" ? "Nguồn trả đã đối chiếu" : "Nguồn trả ước tính"}: ví {vnd(f.fromWalletVnd)}, quỹ {vnd(f.fromReserveVnd)}; còn thiếu {vnd(f.missingVnd)}. Hãy xem tác động lên mức góp trước khi quyết định.</p>}
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-field border border-line bg-white p-2.5">
+            <p className="text-[11px] text-muted">Trả từ ví</p>
+            <p className="mt-0.5 text-sm font-semibold text-ink tnum">{vnd(f.fromWalletVnd)}</p>
+          </div>
+          <div className="rounded-field border border-line bg-white p-2.5">
+            <p className="text-[11px] text-muted">Rút quỹ dự phòng</p>
+            <p className="mt-0.5 text-sm font-semibold text-ink tnum">{vnd(f.fromReserveVnd)}</p>
+            {f.fromReserveVnd === 0 && <p className="text-[10px] text-success-700">Giữ nguyên quỹ</p>}
+          </div>
+          <div className="rounded-field border border-line bg-white p-2.5">
+            <p className="text-[11px] text-muted">Ví còn lại sau chi</p>
+            <p className="mt-0.5 text-sm font-semibold text-ink tnum">
+              {availableAfter != null ? vnd(availableAfter) : "—"}
+            </p>
+          </div>
+          {r.planId ? (
+            <div className={`rounded-field border p-2.5 ${capacityShort ? "border-warn-300 bg-warn-50" : "border-line bg-white"}`}>
+              <p className="text-[11px] text-muted">Góp mục tiêu kỳ này</p>
+              <p className={`mt-0.5 text-sm font-semibold tnum ${capacityShort ? "text-warn-700" : "text-ink"}`}>
+                {vnd(r.currentCapacityAfterVnd)}
+              </p>
+              <p className="text-[10px] text-muted tnum">Kế hoạch: {vnd(longTermMonthly)}/tháng</p>
+            </div>
+          ) : (
+            <div className="rounded-field border border-line bg-white p-2.5">
+              <p className="text-[11px] text-muted">Còn thiếu</p>
+              <p className="mt-0.5 text-sm font-semibold text-ink tnum">{vnd(f.missingVnd)}</p>
+            </div>
+          )}
+        </div>
+      )}
 
-      {r.planId && <div className="space-y-2 rounded-field bg-white p-2.5">
-        <p>Mức góp dài hạn đang lưu: <strong>{vnd(r.longTermMonthlyVnd ?? r.currentCommittedVnd)}/tháng</strong>. Ngân sách góp kỳ này sau chi: <strong>{vnd(r.currentCapacityAfterVnd)}</strong>.</p>
-        <p className="text-muted">Dùng quỹ là lựa chọn nguồn trả; không mặc định giữ nguyên được toàn bộ mức góp hoặc thời hạn mục tiêu.</p>
-        <label className="block space-y-1 font-semibold">Mục tiêu cho phép giảm góp
-          <select aria-label="Mục tiêu cho phép giảm góp" className="min-h-11 w-full rounded-field border border-line bg-white px-2" value={view.terms.flexibleGoalId ?? ""} disabled={busy}
-            onChange={(event) => void updateTerms({ flexibleGoalId: event.target.value || null })}>
-            <option value="">Theo thứ tự ưu tiên đã lưu</option>
-            {r.goals.map((g) => <option key={g.goalId} value={g.goalId}>{g.title}</option>)}
-          </select>
-        </label>
-      </div>}
+      {f.status === "FEASIBLE" && availableAfter != null && capacityShort && (
+        <Notice tone="warn" className="text-xs leading-relaxed">
+          Nếu chi hôm nay, bạn vẫn còn <strong className="tnum">{vnd(availableAfter)}</strong> tiền mặt nhưng kỳ này chỉ còn{" "}
+          <strong className="tnum">{vnd(r.currentCapacityAfterVnd)}</strong> để góp mục tiêu.
+        </Notice>
+      )}
+
+      {r.planId && (
+        <PlannerDetails title="Tùy chọn điều chỉnh">
+          <label className="block space-y-1 font-semibold">Mục tiêu cho phép giảm góp
+            <select aria-label="Mục tiêu cho phép giảm góp" className="min-h-11 w-full rounded-field border border-line bg-white px-2" value={view.terms.flexibleGoalId ?? ""} disabled={busy}
+              onChange={(event) => void updateTerms({ flexibleGoalId: event.target.value || null })}>
+              <option value="">Theo thứ tự ưu tiên đã lưu</option>
+              {r.goals.map((g) => <option key={g.goalId} value={g.goalId}>{g.title}</option>)}
+            </select>
+          </label>
+        </PlannerDetails>
+      )}
 
       {r.riskLockWarning && (
         <Notice tone={r.triggersRiskLock ? "danger" : "warn"} className="text-xs">
@@ -265,27 +306,11 @@ export function InlineExpenseCard({
       )}
 
       {f.bills.length > 0 && (
-        <div className="space-y-1.5 rounded-field bg-white p-2.5">
-          <span className="block font-semibold text-ink">Hóa đơn cần giữ trong kỳ</span>
-          {f.bills.map((b) => (
-            <Checkbox
-              key={b.id}
-              disabled={busy}
-              checked={view.terms.protectedBillIds.includes(b.id)}
-              onChange={(checked) =>
-                void updateTerms({
-                  protectedBillIds: checked
-                    ? [...view.terms.protectedBillIds, b.id]
-                    : view.terms.protectedBillIds.filter((id) => id !== b.id),
-                })
-              }
-              className="text-xs"
-            >
-              <span className="font-medium text-ink">{b.name}</span>{" "}
-              <span className="tnum text-muted">· {vnd(b.amountVnd)} ({b.dueDate})</span>
-            </Checkbox>
-          ))}
-        </div>
+        <PlannerDetails title="Các hóa đơn đã chừa tiền">
+          <ul>
+            {f.bills.map((bill) => <li key={bill.id}>{bill.name} · {vnd(bill.amountVnd)}</li>)}
+          </ul>
+        </PlannerDetails>
       )}
 
       <Checkbox
@@ -294,16 +319,15 @@ export function InlineExpenseCard({
         onChange={(checked) => void updateTerms({ calendarReviewed: checked })}
         className="text-xs"
       >
-        Tôi đã kiểm tra lịch hóa đơn, ngày lương và tiền sinh hoạt đến cuối kỳ.
+        Tôi đã kiểm tra lịch thu chi.
       </Checkbox>
 
-      {f.questions.length > 0 && (
+      {f.questions.length > 0 && !view.terms.calendarReviewed && (
         <Notice tone="info" className="text-xs">
           <span>{f.questions[0]}</span>
-          {(view.terms.calendarReviewed ||
-            f.questions.some((q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"))) && (
+          {(f.questions.some((q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"))) && (
             <Link
-              href="/app/cash-flow"
+              href="/app/cash-flow?view=schedule"
               className="mt-1.5 inline-block font-semibold text-visor-700 underline"
             >
               Mở lịch thu chi →
@@ -312,28 +336,26 @@ export function InlineExpenseCard({
         </Notice>
       )}
 
-      {r.recovery && (r.recovery.keep || r.recovery.refillFirst) && (
-        <div className="space-y-1 rounded-field bg-white p-2.5 text-[11px] text-muted">
-          <strong className="block text-xs text-ink">
-            Dự kiến bù quỹ ({vnd(r.recovery.budgetVnd)}/kỳ · lãi 0%)
-          </strong>
+      {r.recovery && (f.fromReserveVnd > 0 || r.earlierRefillVnd > 0) && (r.recovery.keep || r.recovery.refillFirst) && (
+        <PlannerDetails title="Xem dự kiến bù quỹ">
+          <p>Mức có thể dành mỗi kỳ {vnd(r.recovery.budgetVnd)}</p>
           {r.recovery.keep && (
             <p className="tnum">
-              • Giữ mục tiêu: kỳ tới bù <strong className="text-ink">{vnd(r.recovery.keep.nextRefillVnd)}</strong>
+              Giữ mức góp · Bù {vnd(r.recovery.keep.nextRefillVnd)} kỳ tới
               {r.recovery.keep.refillCompletionPeriod !== null
-                ? ` · đủ quỹ sau ${r.recovery.keep.refillCompletionPeriod} kỳ`
+                ? ` · bù hết khoản đã rút sau ${r.recovery.keep.refillCompletionPeriod} kỳ`
                 : " · chưa đủ nguồn bù"}
             </p>
           )}
           {r.recovery.refillFirst && (
             <p className="tnum">
-              • Bù quỹ trước: kỳ tới bù <strong className="text-ink">{vnd(r.recovery.refillFirst.nextRefillVnd)}</strong>
+              Ưu tiên bù quỹ · Bù {vnd(r.recovery.refillFirst.nextRefillVnd)} kỳ tới
               {r.recovery.refillFirst.refillCompletionPeriod !== null
-                ? ` · đủ quỹ sau ${r.recovery.refillFirst.refillCompletionPeriod} kỳ`
+                ? ` · bù hết khoản đã rút sau ${r.recovery.refillFirst.refillCompletionPeriod} kỳ`
                 : ""}
             </p>
           )}
-        </div>
+        </PlannerDetails>
       )}
 
       {error && <Notice tone="warn" className="text-xs">{error}</Notice>}
@@ -347,11 +369,11 @@ export function InlineExpenseCard({
       {f.status === "FEASIBLE" && (
         r.today === view.terms.dueDate ? (
           <Button size="sm" disabled={busy} onClick={() => void handleConfirm()}>
-            {busy ? "Đang xử lý…" : `Xác nhận chi ${vnd(view.terms.amountVnd)} trong sandbox`}
+            {busy ? "Đang xử lý…" : `Xác nhận chi ${vnd(view.terms.amountVnd)} trên ví mô phỏng`}
           </Button>
         ) : (
           <Notice tone="info" className="text-xs">
-            Khoản chi dự kiến ngày {view.terms.dueDate}. Khi đến hạn, mở lại thẻ để xác nhận chi.
+            Có thể xác nhận chi khi đến hạn.
           </Notice>
         )
       )}

@@ -74,8 +74,11 @@ def test_odd_dong_and_near_completion():
     assert split_evenly(5, {"b": 10, "a": 10}) == {"a": 3, "b": 2}
 
 
-def test_new_goal_recalculates_remainder_before_money_moves(api_client):
+def test_new_goal_recalculates_remainder_before_money_moves(api_client, db):
     cash = review(api_client, setup(api_client)["uncategorized_review_items"])
+    from app.services.sandbox_adapter import SandboxAdapter
+    SandboxAdapter(db).account("surplus-test", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
     solve = BASE + "/plan/solve"
     original = api_client.post(solve, json={"goals": GOALS, "risk_level": 3}).raise_for_status().json()
     wallet = api_client.get(BASE + "/state").json()["wallet_balance_vnd"]

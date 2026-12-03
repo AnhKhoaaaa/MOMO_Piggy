@@ -85,13 +85,13 @@ export interface CashflowScheduleEntry {
   name: string;
   amountVnd: number;
   dueDate: string;
-  settled: boolean;
 }
 
-export interface CashflowScheduleItem extends Omit<CashflowScheduleEntry, "dueDate" | "settled"> {
+export interface CashflowScheduleItem extends Omit<CashflowScheduleEntry, "dueDate"> {
   id: string;
   dueDate: string | null;
   settled: boolean | null;
+  settledOn?: string | null;
   lastObservedDate: string | null;
   memo: string;
   uncertain: boolean;
@@ -155,7 +155,19 @@ export interface Simulation {
     maxDrawdown12m?: number;
     liquidityDays?: number;
   }[];
-  projectionSeries: { month: number; principalVnd: number; expectedVnd: number; pessimisticVnd: number }[];
+  projectionSeries: {
+    month: number;
+    principalVnd: number;
+    expectedVnd: number;
+    pessimisticVnd: number;
+    goalValues?: {
+      goalId: string;
+      title: string;
+      accumulatedVnd: number;
+      targetAmountVnd: number;
+      progressRatio: number;
+    }[];
+  }[];
   goalProjections?: { goalId: string; title: string; targetAmountVnd: number; horizonMonths: number; expectedCompletionMonth: number | null }[];
   goalAllocations?: GoalAllocationBreakdown[];
   tradeoffExplanations?: TradeoffExplanationItem[];
@@ -502,6 +514,245 @@ export type PlanningResult =
   | { status: "PRODUCT_QA"; aiExplanation: string; sources: Source[]; expenseCase?: Record<string, unknown> | null }
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
+export interface EvolutionPreviewInput {
+  planId?: string | null;
+  expectedSnapshotVersion?: string | null;
+  goals?: Goal[];
+  riskLevel?: number;
+  skipEmergencyFund?: boolean;
+  monthlyBudgetOverrideVnd?: number | null;
+  horizonMonths?: number;
+  lockedGoalIds?: string[];
+  efSoftTargetOverrideVnd?: number;
+}
+
+export interface EvolutionGateViolation {
+  gateCode: string;
+  firstMonth: number;
+  shortfallVnd: number;
+  actualVnd: number;
+  thresholdVnd: number;
+  messageVi: string;
+}
+
+export type EvolutionOutcome = "UNAFFECTED" | "RECOVERABLE" | "DELAYED" | "CRITICAL";
+
+export interface EvolutionMonthlyTracePoint {
+  openingAvailableCashVnd?: number | null;
+  closingAvailableCashVnd?: number | null;
+  actualContributionVnd?: number | null;
+  unpaidExpenseVnd?: number;
+  efWithdrawalVnd?: number;
+  outstandingExpenseVnd?: number;
+  contributionReasons?: Record<string, string>;
+  monthIndex: number;
+  startingLiquidVnd: number;
+  incomeVnd: number;
+  essentialExpenseVnd: number;
+  variableExpenseVnd: number;
+  unexpectedExpenseVnd: number;
+  plannedContributionVnd: number;
+  efBalanceVnd: number;
+  efShortfallVnd: number;
+  liquidCashEndVnd: number;
+  goalTotalBalanceVnd: number;
+}
+
+export interface EvolutionGoalOutcome {
+  goalId: string;
+  title: string;
+  originalHorizonMonths: number;
+  evaluatedMonth: number;
+  projectedBalanceVnd: number;
+  shortfallVnd: number;
+  deadlineVerified?: boolean | null;
+}
+
+export interface EvolutionScenarioEvaluation {
+  scenarioId: string;
+  category: "BASE" | "ADVERSE" | "OPPORTUNITY";
+  source: "BASE" | "MANDATORY_RULE" | "AI" | "RULE_FALLBACK";
+  titleVi: string;
+  allHardGatesPassed: boolean;
+  gateViolations: EvolutionGateViolation[];
+  firstAffectedMonth: number | null;
+  worstEfShortfallVnd: number;
+  totalEfShortfallVnd: number;
+  minEfBalanceVnd: number;
+  totalGoalShortfallVnd: number;
+  monthlyTrace: EvolutionMonthlyTracePoint[];
+}
+
+export interface EvolutionPlanEvaluation {
+  scheduleId: string;
+  labelVi: string;
+  isBaseline: boolean;
+  passedAllHardGates: boolean;
+  preservesBaseGoals: boolean;
+  isEligible: boolean;
+  worstAdverseEfShortfallVnd: number;
+  totalAdverseEfShortfallVnd: number;
+  totalAdverseGoalShortfallVnd: number;
+  scheduleChangeL1Vnd: number;
+  firstAffectedMonth: number | null;
+  worstAdverseScenarioId: string | null;
+  baseEvaluation: EvolutionScenarioEvaluation;
+  adverseEvaluations: EvolutionScenarioEvaluation[];
+}
+
+export interface EvolutionOpportunityResult {
+  scenarioId: string;
+  titleVi: string;
+  source: "BASE" | "MANDATORY_RULE" | "AI" | "RULE_FALLBACK";
+  evidenceStatus: "CONFIRMED" | "HYPOTHESIS" | "ASSUMED";
+  evidenceIds: string[];
+  conditionVi: string;
+  confirmationPromptVi: string | null;
+  extraSafeContributionVnd: number;
+  monthsSaved: number;
+  targetGoalTitle?: string | null;
+  eventAmountVnd?: number;
+  eventStartMonth?: number;
+  originalCompletionMonth?: number | null;
+  acceleratedCompletionMonth?: number | null;
+  actionableSummaryVi?: string;
+  evaluation: EvolutionScenarioEvaluation;
+}
+
+export interface EvolutionPhasedSummary {
+  phaseOneMonths: number;
+  phaseOneMonthlyVnd: number;
+  phaseTwoMonthlyVnd: number;
+  descriptionVi: string;
+}
+
+export interface StressScenarioResult {
+  outcomeStatus?: EvolutionOutcome | null;
+  unpaidExpenseVnd?: number;
+  goalShortfallVnd?: number;
+  scenarioId: string;
+  group: "INCOME" | "UNEXPECTED" | "FIXED_COST" | "SEASONAL";
+  titleVi: string;
+  source: "BASE" | "MANDATORY_RULE" | "AI" | "RULE_FALLBACK";
+  startMonth: number;
+  magnitudeBand: "LOW" | "MEDIUM" | "HIGH";
+  whyRelevantVi: string;
+  eventSummaryVi: string;
+  impactSummaryVi: string;
+  passed: boolean;
+  minEfBalanceVnd: number;
+  efDeficitVnd: number;
+  firstFailMonth: number | null;
+  monthlyTrace: EvolutionMonthlyTracePoint[];
+}
+
+export interface SelectedScenarioInput {
+  scenarioId: string;
+  startMonth: number;
+  magnitudeBand: "LOW" | "MEDIUM" | "HIGH";
+  titleVi?: string | null;
+}
+
+export interface EvolutionRecalculateInput extends EvolutionPreviewInput {
+  selectedScenarios: SelectedScenarioInput[];
+}
+
+export interface PhasedSchedulePhase {
+  phaseLabelVi: string;
+  startMonth: number;
+  endMonth: number;
+  efMonthlyVnd: number;
+  goalMonthlyVnd: number;
+  totalMonthlyVnd: number;
+  noteVi: string;
+}
+
+export interface MonthlySchedulePoint {
+  monthIndex: number;
+  efContributionVnd: number;
+  goalContributionVnd: number;
+  totalContributionVnd: number;
+  efBalanceBaseVnd: number;
+  goalBalanceBaseVnd: number;
+}
+
+export interface ScenarioComparisonItem {
+  baselineOutcomeStatus?: EvolutionOutcome | null;
+  outcomeStatus?: EvolutionOutcome | null;
+  unpaidExpenseVnd?: number;
+  goalShortfallVnd?: number;
+  recoveredTotalVnd?: number;
+  recoveryMonths?: number | null;
+  scenarioId: string;
+  titleVi: string;
+  eventSummaryVi: string;
+  baselineMinEfVnd: number;
+  safeMinEfVnd: number;
+  baselinePassed: boolean;
+  safePassed: boolean;
+  baselineTrace: EvolutionMonthlyTracePoint[];
+  safeTrace: EvolutionMonthlyTracePoint[];
+}
+
+export interface EvolutionRecalculateResult {
+  adaptivePolicy?: "KEEP" | "ADAPT" | "RECOVER" | "RESERVE" | null;
+  recommendedAdditionalEfVnd?: number;
+  baseApplicable?: boolean;
+  baselineInfeasible?: boolean;
+  residualRisks?: string[];
+  baseGoalOutcomes?: EvolutionGoalOutcome[];
+  status: "adjusted" | "already_safe" | "partial_coverage";
+  previewOnly: true;
+  snapshotVersion: string;
+  summaryVi: string;
+  efNeededVnd: number;
+  efTargetAfterBuildVnd: number;
+  efBuildMonths: number;
+  horizonDeltaMonths: number;
+  adjustedGoals: Goal[];
+  phaseSummaries: PhasedSchedulePhase[];
+  monthlySchedule: MonthlySchedulePoint[];
+  scenarioComparisons: ScenarioComparisonItem[];
+  partialCoverageNoteVi?: string | null;
+  candidatesEvaluated?: number;
+  simulationsRun?: number;
+}
+
+export interface EvolutionResult {
+  status: "recommended" | "unchanged" | "review_required" | "unavailable";
+  previewOnly: true;
+  snapshotVersion: string;
+  configVersion: string;
+  policyVersion: string;
+  horizonMonths: number;
+  stopCode: string;
+  roundsCompleted: number;
+  llmCallsUsed: number;
+  candidatesEvaluated: number;
+  simulationsRun: number;
+  fallbackUsed: boolean;
+  aiEnabled: boolean;
+  reasonCode: string;
+  summaryVi: string;
+  efSoftTargetVnd?: number;
+  whatChangedVi?: string[];
+  benefitVi?: string | null;
+  disclaimersVi: string[];
+  stressScenarios?: StressScenarioResult[];
+  recommendedPhasedSummary: EvolutionPhasedSummary | null;
+  baselineEvaluation: EvolutionPlanEvaluation | null;
+  recommendedEvaluation: EvolutionPlanEvaluation | null;
+  comparisonDeltas: {
+    worstEfShortfallReductionVnd: number;
+    totalEfShortfallReductionVnd: number;
+    adverseGoalShortfallReductionVnd: number;
+    firstMonthContributionDeltaVnd: number;
+    monthlyResolutionNoteVi: string;
+  } | null;
+  opportunities: EvolutionOpportunityResult[];
+  trace: PlannerTrace;
+}
+
 export interface ChatState {
   preview?: Extract<PlanningResult, { status: "PREVIEW" }> | null;
   messages: { role: "USER" | "ASSISTANT"; content: string }[];
@@ -620,7 +871,7 @@ export function plannerApi(sessionId: string) {
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; skipEmergencyFund?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
       commandRequest<PlanningResult>(sessionId, base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),
@@ -642,6 +893,16 @@ export function plannerApi(sessionId: string) {
     optimize: (goal: Goal, options: PlanOptions) =>
       request<Optimization>("POST", base + "/plan/optimize", {
         body: { goal, ...options, includeGlidePath: true },
+      }),
+    evolvePreview: (input: EvolutionPreviewInput) =>
+      request<EvolutionResult>("POST", base + "/plan/evolve-preview", {
+        body: input,
+        timeoutMs: 25_000,
+      }),
+    evolveRecalculate: (input: EvolutionRecalculateInput) =>
+      request<EvolutionRecalculateResult>("POST", base + "/plan/evolve-recalculate", {
+        body: input,
+        timeoutMs: 15_000,
       }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
       simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",

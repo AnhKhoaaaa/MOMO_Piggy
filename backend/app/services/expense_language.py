@@ -224,8 +224,11 @@ async def suggest_expense(
     empty.amount_vnd = _money(amounts[0]) if len(amounts) == 1 else None
     empty.due_date = _quoted_day(dates[0], today) if len(dates) == 1 else None
     empty.allow_reserve = _offline_reserve_preference(text)
+    protection = re.search(r"\bgiữ(?: nguyên)?(?: tiền)?\s+([^,.!?;]+)", text, re.I)
+    if protection and not re.match(r"(?:quỹ|dự phòng)\b", protection[1], re.I):
+        empty.protected_quote = protection[1].strip()
     if bills:
-        matched, ambiguous = _match_bills(text, bills)
+        matched, ambiguous = _match_bills(empty.protected_quote or text, bills)
         empty.matched_bill_ids = matched
         empty.ambiguous_bill_ids = ambiguous
     return empty

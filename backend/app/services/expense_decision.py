@@ -44,6 +44,7 @@ class ExpenseFunding(PlannerModel):
     baseline_shortfall_vnd: Vnd
     reserve_after_vnd: Vnd
     wallet_after_payment_vnd: Vnd | None
+    available_after_payment_vnd: Vnd | None = None
     limiting_date: date | None
 
 
@@ -63,7 +64,7 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         if item.settled is True:
             continue
         if item.due_date is None or item.settled is None:
-            questions.append(f"Xác nhận ngày và trạng thái của «{item.name}» trong lịch thu chi.")
+            questions.append(f"Bổ sung ngày thu chi cho «{item.name}» trong lịch thu chi.")
             continue
         if item.kind == "BILL":
             bills.append(DueBill(id=item.id, name=item.name, amount_vnd=item.amount_vnd, due_date=item.due_date))
@@ -71,7 +72,7 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         elif item.due_date >= today:
             credits[item.due_date] += item.amount_vnd
         else:
-            questions.append(f"Khoản thu «{item.name}» đã quá ngày dự kiến. Hãy xác nhận đã nhận hoặc đổi ngày.")
+            questions.append(f"Chưa thấy khoản thu «{item.name}» đã quá ngày dự kiến. Hãy kiểm tra ngày nhận trong lịch thu chi.")
 
     known = {item.id for item in schedule.items if item.kind == "BILL" and item.settled is not None} if schedule else set()
     if set(terms.protected_bill_ids) - known:
@@ -104,5 +105,6 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         from_wallet_vnd=wallet_part, from_reserve_vnd=reserve_part, missing_vnd=missing,
         baseline_shortfall_vnd=prior_gap, reserve_after_vnd=reserve-reserve_part,
         wallet_after_payment_vnd=wallet_on_due-wallet_part if status == "FEASIBLE" else None,
+        available_after_payment_vnd=capacity - wallet_part if status == "FEASIBLE" else None,
         limiting_date=limiting_date,
     )
