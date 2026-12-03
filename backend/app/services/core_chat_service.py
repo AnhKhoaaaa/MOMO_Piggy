@@ -183,6 +183,9 @@ async def run_core_chat(db, gateway, cashflow_service, session_id, request, memo
             ["Nhập mục tiêu"],
         ), []
     if memory.active_plan and explain_contribution:
+        impact = ExecutionService(db).explain_installment_impact(session_id, memory.active_plan.plan_id)
+        if impact:
+            return impact, ["assess_installment_impact"]
         try:
             cash = cashflow_service.analyze(session_id)
         except CashflowNotConfiguredError:

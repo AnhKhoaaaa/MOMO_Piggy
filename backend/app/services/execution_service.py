@@ -285,7 +285,55 @@ class ExecutionService:
             ),
             changes=changes,
         )
+        from app.services.installment_impact import assess_installment, impact_explanation
+        proposal.long_term_impacts = assess_installment(self.db, session_id, plan, before, contributions, self.policy)
+        if all(i.status != "RECALCULATION_REQUIRED" for i in proposal.long_term_impacts):
+            extra = sum(i.extra_monthly_vnd for i in proposal.long_term_impacts)
+            proposal.catch_up_fits_budget = (before.planned_monthly_vnd + extra <= min(current.safe_surplus_vnd, before.budget_vnd)
+                and not any(i.shortfall_vnd and i.remaining_installments <= 1 for i in proposal.long_term_impacts))
+        proposal.impact_summary += "\n" + impact_explanation(proposal)
         return proposal, revised, contributions
+
+    def explain_installment_impact(self, session_id, plan_id):
+        plan = self.db.get(FinancialPlan, plan_id)
+        pending = get_planning_config(self.db, session_id).get("installment_proposal")
+        draft = None
+        if plan.status == "EXECUTED":
+            draft = self.db.scalar(select(ExecutionDraftRecord).where(
+                ExecutionDraftRecord.plan_id == plan_id, ExecutionDraftRecord.executed))
+            pending = draft.payload_json.get("installment_snapshot") if draft else None
+        from app.services.financial_context import financial_context
+        from app.services.installment_impact import assess_installment, impact_explanation
+        facts = financial_context(self.db, session_id)
+        simulation = SimulationResult.model_validate(plan.simulation_json)
+        amounts = {g.goal_id: g.monthly_vnd for g in simulation.goal_projections}
+        if draft and draft.payload_json.get("goal_bucket_contributions"):
+            amounts = {gid: sum(buckets.values()) for gid, buckets in draft.payload_json["goal_bucket_contributions"].items()}
+        if pending and pending["proposal"]["plan_id"] == plan_id:
+            proposal = InstallmentProposal.model_validate(pending["proposal"])
+            if proposal.month.replace(day=1) != facts.effective_date.replace(day=1):
+                return None
+            amounts = {c.goal_id: c.proposed_vnd for c in proposal.changes}
+        else:
+            history = self.db.scalars(select(ExecutionDraftRecord).where(
+                ExecutionDraftRecord.demo_session_id == session_id, ExecutionDraftRecord.executed))
+            if not any(d.payload_json.get("installment_snapshot") for d in history):
+                return None
+            proposal = InstallmentProposal(proposal_id="long-term-assessment", plan_id=plan_id,
+                plan_version=plan.version, month=facts.effective_date.replace(day=1),
+                previous_total_vnd=simulation.planned_monthly_vnd,
+                proposed_total_vnd=simulation.planned_monthly_vnd,
+                available_now_vnd=0, changes=[])
+        proposal.long_term_impacts = assess_installment(self.db, session_id, plan, simulation,
+            amounts, self.policy)
+        cash = CashflowService(self.db).analyze(session_id, persist=False)
+        proposal.catch_up_fits_budget = (
+            simulation.planned_monthly_vnd + sum(i.extra_monthly_vnd for i in proposal.long_term_impacts)
+            <= min(cash.safe_surplus_vnd, simulation.budget_vnd)
+            and not any(i.shortfall_vnd and i.remaining_installments <= 1 for i in proposal.long_term_impacts))
+        return ProductQAResponse(status="PRODUCT_QA", ai_explanation=impact_explanation(proposal),
+            sources=[AnswerSource(title="Dự phóng sau điều chỉnh kỳ góp",
+                location="backend/app/services/installment_impact.py", checked_on=planning_date())])
 
     def propose_installment(
         self, session_id: str, *, protected_goal_id: str | None = None,

@@ -620,7 +620,24 @@ class InstallmentBudgetContext(PlannerModel):
     scenario_period_budget_vnd: Vnd
 
 
+class InstallmentGoalImpact(PlannerModel):
+    goal_id: Identifier
+    title: str
+    status: Literal["ON_TRACK", "SHORTFALL", "RECALCULATION_REQUIRED"]
+    deadline: date | None = None
+    remaining_installments: Vnd
+    expected_before_vnd: Vnd | None = None
+    expected_after_vnd: Vnd | None = None
+    target_vnd: Vnd | None = None
+    shortfall_vnd: Vnd = 0
+    regular_monthly_vnd: Vnd = 0
+    catch_up_monthly_vnd: Vnd | None = None
+    extra_monthly_vnd: Vnd = 0
+
+
 class InstallmentProposal(PlannerModel):
+    long_term_impacts: list[InstallmentGoalImpact] = Field(default_factory=list)
+    catch_up_fits_budget: bool | None = None
     proposal_id: Identifier
     plan_id: Identifier
     plan_version: PositiveInt

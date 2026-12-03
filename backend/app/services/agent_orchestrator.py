@@ -467,6 +467,15 @@ class AgentOrchestrator:
             and saved_core.get("field") == "confirm"
             and request.raw_text.strip().casefold() == CONFIRM_ASSESSMENT
         )
+        if memory.active_plan and isinstance(cashflow_db, Session) and not saving_review and not apply_changes:
+            question = request.raw_text.casefold()
+            if (re.search(r"ảnh hưởng|tác động|góp bù|bù lại|về đích|kịp hạn|đúng hạn|dài hạn", question)
+                    and re.search(r"giảm góp|giảm mức góp|góp ít|kỳ này|tháng này|góp bù|bù lại", question)
+                    and not re.search(r"\d+ VND", normalize_vi_financial_text(request.raw_text))
+                    and not re.search(r"đổi mục tiêu|thêm mục tiêu|tăng mục tiêu|nếu.*(?:giảm thêm|tăng thêm)", question)):
+                impact = SandboxExecutionService(cashflow_db).explain_installment_impact(session_id, active_id)
+                if impact:
+                    return self._save_turn(session_id, request, memory, impact, tools=["assess_installment_impact"])
         if self.preview_task_graph and self.semantic_routing and isinstance(cashflow_db, Session):
             task_turn = PreviewTaskTurn(cashflow_db, session_id, active_id, reference_date=facts.effective_date if facts else None)
             CURRENT_TURN.set(task_turn)

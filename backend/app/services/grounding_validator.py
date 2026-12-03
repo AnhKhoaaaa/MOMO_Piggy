@@ -55,6 +55,8 @@ def solver_explanation(simulation: SimulationResult) -> str:
 
 def installment_budget_explanation(proposal: InstallmentProposal) -> str:
     """Separate persisted budget from an unpaid scenario, without inferring from chat."""
+    from app.services.installment_impact import impact_explanation
+    impact = impact_explanation(proposal)
     context = proposal.budget_context
     if context is None:
         return f"Số có thể góp theo đề xuất kỳ này là {format_vnd(proposal.available_now_vnd)}."
@@ -69,7 +71,7 @@ def installment_budget_explanation(proposal: InstallmentProposal) -> str:
     parts.append(
         f"Sau khi xét số đã góp, số dư ví và lịch thu chi, có thể góp kỳ này {format_vnd(proposal.available_now_vnd)}."
     )
-    return " ".join(parts)
+    return " ".join(parts) + ("\n\n" + impact if impact else "")
 
 
 def explain_plan_basis(
