@@ -228,3 +228,22 @@ upgrade head` như một bước triển khai trước khi mở traffic.
   tìm dưới `/data` thay vì `/app/data`.
 - Lần kiểm tra này dùng mô phỏng nghiệp vụ qua HTTP, không gọi model thật và
   chưa triển khai public. Cấu hình tài khoản/cổng mặc định vẫn là cấu hình dev.
+
+## Phục hồi từ backup (chỉ khi thực sự cần rollback)
+
+Backup chứa dữ liệu phiên nên giữ riêng trên server, không đưa vào ZIP bài nộp.
+Trước khi phục hồi, dừng các service ghi dữ liệu; kiểm tra backup và tạo thêm một bản sao
+DB hiện tại. Đảm bảo code/migration tương thích bản backup. Không chạy lệnh này trên DB
+đang phục vụ người dùng chỉ để thử nghiệm; diễn tập ở database/project riêng.
+
+```bash
+# Đặt BACKUP_SQL tới bản pg_dump đã kiểm tra; thao tác này thay thế database hiện tại.
+sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.production.yml stop proxy frontend backend
+sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.production.yml exec -T db dropdb -U piggy --if-exists piggy_db
+sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.production.yml exec -T db createdb -U piggy piggy_db
+sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.production.yml exec -T db psql -v ON_ERROR_STOP=1 -U piggy -d piggy_db < "$BACKUP_SQL"
+sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.production.yml up -d --wait
+```
+
+Các tài liệu thiết kế cũ có thể mô tả provider hoặc tính năng dự kiến. README gốc,
+THIRD_PARTY_NOTICES.md và docs/SUBMISSION_HANDOFF.md là tài liệu bàn giao bản hiện tại.
