@@ -60,6 +60,8 @@ def parse_cashflow_csv(content: str) -> list[CashflowTransactionOverride]:
     has_counterparty = len(reader.fieldnames) == 5
     result = []
     for row in reader:
+        if len(result) >= 2000:
+            raise DomainValidationError("CSV supports at most 2000 transactions")
         if None in row or any(v is None for v in row.values()):
             raise DomainValidationError("Malformed CSV row")
         amount = row["amount_vnd"]

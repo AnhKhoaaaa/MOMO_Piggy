@@ -100,7 +100,7 @@ class CashflowAnalyzeRequest(PlannerModel):
     consent_granted: StrictBool = False
     ai_categorization_granted: StrictBool = False
     manual_cashflow: ManualCashflowInput | None = None
-    override_transactions: list[CashflowTransactionOverride] = Field(default_factory=list)
+    override_transactions: list[CashflowTransactionOverride] = Field(default_factory=list, max_length=2000)
 
     @model_validator(mode="after")
     def validate_cashflow_source(self) -> Self:
@@ -587,7 +587,7 @@ class SimulationResult(PlannerModel):
 
 
 class PlanGenerateRequest(PlannerModel):
-    raw_text: str = Field(min_length=1)
+    raw_text: str = Field(min_length=1, max_length=8000)
     risk_level: RiskLevel = 3
     risk_level_explicit: StrictBool = False
     skip_emergency_fund: StrictBool = False

@@ -9,6 +9,7 @@ import { configureApi } from "./client";
 import { plannerMode } from "./planner";
 
 configureApi({
+  sessionProtection: true,
   mode: plannerMode ? "live" : "mock",
   baseUrl: (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1").replace(/\/planner\/?$/, ""),
   getToken: () => (typeof window === "undefined" ? null : window.localStorage.getItem("piggy.token")),

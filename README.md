@@ -34,8 +34,13 @@ nhập một khoản chi đột xuất và hỏi Piggy tác động đến kế 
 
 Ví, giao dịch và sản phẩm đầu tư trong Piggy là **mô phỏng**. Dự phóng sử dụng các
 tham số giả định; kết quả thực tế có thể khác. Khi dùng bản public, hãy sử dụng hồ sơ
-mẫu hoặc dữ liệu đã ẩn thông tin cá nhân. Mã phiên được lưu trong trình duyệt để tải lại
-kế hoạch và lịch sử; hãy giữ cùng trình duyệt nếu muốn tiếp tục phiên đang dùng.
+mẫu hoặc dữ liệu đã ẩn thông tin cá nhân. Phiên dùng thử được gắn với cookie bảo mật của trình duyệt để tải lại
+kế hoạch và lịch sử, không cần tài khoản. Hãy dùng cùng trình duyệt và giữ cookie
+nếu muốn tiếp tục phiên; chỉ biết mã phiên không đủ để truy cập dữ liệu.
+
+Hệ thống giới hạn yêu cầu đồng thời, kích thước dữ liệu và tổng lượt gọi AI để bảo vệ
+tài nguyên dùng thử. Chat hỗ trợ tối đa 8.000 ký tự/lượt; sao kê CSV tối đa 2.000 giao
+dịch và 1 MB. Khi hệ thống quá tải, bạn có thể đợi rồi thử lại.
 
 ## Kiến trúc và công nghệ
 

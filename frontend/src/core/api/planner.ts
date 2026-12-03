@@ -539,7 +539,7 @@ export function newIdentifier() {
 
 const sessionKey = "piggy.planner.session";
 // A planner turn can spend up to 90 seconds on extraction and source lookup.
-const chatTimeoutMs = 95_000;
+const chatTimeoutMs = 125_000;
 
 export function plannerSession() {
   const saved = localStorage.getItem(sessionKey);

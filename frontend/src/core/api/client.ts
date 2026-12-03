@@ -18,6 +18,8 @@ export interface ApiConfig {
   getToken?: () => string | null | Promise<string | null>;
   /** Độ trễ giả lập cho mock để thấy trạng thái đang tải. */
   mockLatencyMs: number;
+  /** Anonymous browser ownership; no login screen. */
+  sessionProtection: boolean;
 }
 
 const config: ApiConfig = {
@@ -26,6 +28,7 @@ const config: ApiConfig = {
   timeoutMs: 15000,
   caseConversion: true,
   mockLatencyMs: 250,
+  sessionProtection: false,
 };
 
 export function configureApi(partial: Partial<ApiConfig>) {
@@ -74,7 +77,56 @@ export interface RequestOptions {
   timeoutMs?: number;
 }
 
+// Serialize bootstrap so concurrent first requests share the same HttpOnly cookie.
+const sessionAliases = new Map<string, string>();
+const sessionAccess = new Set<string>();
+let bootstrapQueue: Promise<void> = Promise.resolve();
+async function ownedSession(sid: string): Promise<string> {
+  let resolved = sessionAliases.get(sid) ?? sid;
+  const bootstrap = async () => {
+    resolved = sessionAliases.get(sid) ?? sid;
+    if (sessionAccess.has(resolved)) return;
+    const access = (id: string) => fetch(config.baseUrl.replace(/\/$/, "") +
+      `/planner/sessions/${encodeURIComponent(id)}/access`, {
+      method: "POST", credentials: "include", cache: "no-store",
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+    let res = await access(resolved);
+    if (res.status === 403 && res.headers.get("X-Piggy-Session-Reset") === "1") {
+      const previous = resolved;
+      resolved = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        (b) => b.toString(16).padStart(2, "0")).join("");
+      res = await access(resolved);
+      if (res.ok) {
+        sessionAliases.set(sid, resolved);
+        sessionAliases.set(previous, resolved);
+        if (typeof window !== "undefined") window.localStorage.setItem("piggy.planner.session", resolved);
+      }
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new ApiError(typeof data.detail === "string" ? data.detail : "Không mở được phiên dùng thử", res.status);
+    }
+    sessionAccess.add(resolved);
+  };
+  const pending = bootstrapQueue.then(bootstrap);
+  bootstrapQueue = pending.catch(() => {});
+  await pending;
+  return resolved;
+}
+
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+  if (config.sessionProtection && config.mode === "live") {
+    const match = path.match(/^\/planner\/sessions\/([^/]+)/);
+    const data = opts.body && typeof opts.body === "object" ? opts.body as Record<string, unknown> : null;
+    const bodyKey = data && ("sessionId" in data ? "sessionId" : "session_id" in data ? "session_id" : null);
+    const sid = match ? decodeURIComponent(match[1]) : bodyKey ? String(data![bodyKey]) : null;
+    if (sid) {
+      const owned = await ownedSession(sid);
+      if (match) path = path.replace(match[0], `/planner/sessions/${encodeURIComponent(owned)}`);
+      if (bodyKey) opts = { ...opts, body: { ...data, [bodyKey]: owned } };
+    }
+  }
   const origin = typeof window === "undefined" ? undefined : window.location.origin;
   const url = new URL(config.baseUrl.replace(/\/$/, "") + path, origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) {
@@ -95,6 +147,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   try {
     const res = await fetch(url.toString(), {
       method,
+      credentials: "include",
       cache: "no-store",
       headers,
       body: opts.csv ?? (

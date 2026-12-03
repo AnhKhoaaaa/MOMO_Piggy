@@ -20,6 +20,7 @@ from google.genai import _interactions_errors, errors, types
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.services.public_security import model_call
 from app.services.turn_trace import CURRENT_MODEL_CALL, LAST_USAGE, traced_model_call
 from app.schemas.planner import BudgetRange
 from app.services.budget_reference import gemini_web_range, verified_web_range
@@ -138,6 +139,7 @@ def _gemini_schema(schema: dict) -> dict:
     return visit(schema)
 
 
+
 class LLMGateway:
     def __init__(self, settings: LLMSettings | None = None) -> None:
         self.settings = settings if settings is not None else LLMSettings()
@@ -156,6 +158,7 @@ class LLMGateway:
             ),
         )
 
+    @model_call
     async def _bedrock(self, system: str, prompt: str, schema: dict) -> str:
         def converse():
             request = {
@@ -181,6 +184,7 @@ class LLMGateway:
         blocks = response.get("output", {}).get("message", {}).get("content", [])
         return "".join(block["text"] for block in blocks if "text" in block)
 
+    @model_call
     async def _gemini(self, system: str, prompt: str, schema: dict) -> str:
         key = self.settings.gemini_api_key
         if key is None or not key.get_secret_value().strip():
@@ -199,6 +203,7 @@ class LLMGateway:
             )
             return response.output_text or ""
 
+    @model_call
     async def _meta(self, system: str, prompt: str, schema: dict) -> str:
         key = self.settings.meta_api_key
         if key is None or not key.get_secret_value().strip():
@@ -252,6 +257,7 @@ class LLMGateway:
                 return content
             raise LLMGatewayError("Meta retry budget exhausted")
 
+    @model_call
     async def search_budget_range(self, query: str, domains: tuple[str, ...]) -> BudgetRange | None:
         key = self.settings.openai_api_key
         use_openai = self.settings.llm_provider == "openai" and key and key.get_secret_value().strip()
@@ -302,6 +308,7 @@ class LLMGateway:
             logger.info("No usable cited budget range from web search")
             return None
 
+    @model_call
     async def _openai(self, system: str, prompt: str, schema: dict) -> str:
         key = self.settings.openai_api_key
         if key is None or not key.get_secret_value().strip():
