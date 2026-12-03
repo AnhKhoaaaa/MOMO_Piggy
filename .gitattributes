@@ -1,0 +1,5 @@
+# Internal agent guidance is useful in Git, not needed to run the submitted source.
+.agents/ export-ignore
+frontend/AGENTS.md export-ignore
+# Team submission coordination is separate from product documentation.
+docs/SUBMISSION_HANDOFF.md export-ignore

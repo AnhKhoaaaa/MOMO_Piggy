@@ -1,60 +1,57 @@
 # Khai báo tài sản có sẵn, thư viện và công cụ AI
 
-Tài liệu cho bài dự thi Piggy (TD26-YX5VUT), theo yêu cầu khai báo Điều 12 và 28 mà BTC gửi cho đội.
-Thông tin triển khai và inventory ghi nhận ngày 03/12/2026; không coi mọi dependency là mã do đội tự viết.
+**Sản phẩm:** Piggy · **Đội:** BÚN BÒ, BÁNH ÉP và MẮM NÊM · **Mã đội:** TD26-YX5VUT.
+Danh mục dưới đây ghi nguồn và giấy phép của các thành phần sử dụng trong bài dự thi.
+Inventory dependency được ghi nhận ngày **03/12/2026** từ bản AWS và frontend lockfile.
 
-## Tài sản có sẵn của thành viên nhóm
+## 1. Mã nguồn có sẵn của thành viên nhóm
 
-| Tài sản | Phần dùng trong Piggy | Nguồn và quyền |
+| Thành phần | Nguồn | Phạm vi sử dụng trong Piggy |
 | --- | --- | --- |
-| Fintech-Sandbox-API | Nền mô hình ví/tài khoản, ledger, audit và migration core; đã điều chỉnh cho Piggy | https://github.com/thanhbinh55/Fintech-Sandbox-API — người đại diện xác nhận là mã của thành viên nhóm. Khai báo là tài sản có sẵn, không nhận là toàn bộ phát triển mới cho cuộc thi. |
-| Chuẩn hóa tiếng Việt tài chính (ITN) | `backend/app/services/vi_financial_itn.py`: tái triển khai quy tắc diễn đạt tiền/thời gian, kiểm chứng trích dẫn | Header chỉ rõ tham chiếu `Fintech-Sandbox-API/voice_copilot/app/vi_financial_itn.py`, commit `0c281da`. Không đóng gói Gipformer/STT hay toàn bộ voice-pay-mvp. |
+| Fintech-Sandbox-API | https://github.com/thanhbinh55/Fintech-Sandbox-API | Kế thừa và điều chỉnh mô hình ví/tài khoản, sổ cái kép, audit và migration core. |
+| Quy ước chuẩn hóa tiếng Việt tài chính | `voice_copilot/app/vi_financial_itn.py` trong repo trên, commit `0c281da` | Tham chiếu quy ước từ lóng tiền tệ; bộ chuẩn hóa `backend/app/services/vi_financial_itn.py` của Piggy được nhóm tự viết lại. |
 
-Người đại diện xác nhận cả hai file ITN do nhóm tự viết; Piggy được viết lại hoàn toàn,
-chỉ dẫn chiếu quy ước từ lóng tiền tệ đã thống nhất ở repo nền. Ghi chú “adapted ... from
-Zalo AI Challenge Vietnamese ITN” trong repo nền chỉ nói về tham khảo ý tưởng/quy ước
-chuẩn hóa, không sao chép mã từ repo/thư viện ngoài; vì vậy không có mã ITN bên thứ ba
-cần gán giấy phép. Đối chiếu hai file không thấy đoạn dài trùng nguyên văn. Đây là xác
-nhận nguồn gốc của tác giả/nhóm, không phải kết luận chỉ suy từ phép so sánh văn bản.
+Các thành phần trên thuộc thành viên nhóm và được nhóm cho phép sử dụng, điều chỉnh
+trong Piggy. Phần kế thừa được khai báo là tài sản có sẵn. Mã mới của Piggy gồm luồng
+lập kế hoạch theo mục tiêu, điều phối AI, solver, theo dõi/điều chỉnh và giao diện.
 
-Repo nền có badge MIT nhưng không có file LICENSE tại checkout kiểm tra; quyền tái sử
-dụng phần do thành viên viết được nhóm xác nhận. Mã Piggy do nhóm bàn giao theo LICENSE
-ở gốc, vẫn giữ khai báo tài sản có sẵn để phân biệt phần kế thừa và phần phát triển mới.
+Theo xác nhận của nhóm, cả hai bộ ITN đều do nhóm tự viết. Ghi chú về Zalo AI Challenge
+trong repo nền là tham khảo ý tưởng/quy ước chuẩn hóa văn bản, không sao chép mã bên ngoài.
 
-## Hình ảnh, icon, font và dữ liệu
+## 2. Hình ảnh, font và dữ liệu
 
-| Tài sản | Khai báo |
+| Tài sản | Nguồn / cách sử dụng | Giấy phép hoặc quyền sử dụng |
+| --- | --- | --- |
+| Mascot, biểu cảm và tài sản UI tại `frontend/public/piggy/` | Nhóm tạo và chỉnh sửa với sự hỗ trợ của Codex, Claude Code | Tài sản do nhóm chuẩn bị; sử dụng theo điều khoản công cụ AI và đầu vào của nhóm. |
+| Be Vietnam Pro | `@fontsource/be-vietnam-pro` 5.3.0 | SIL Open Font License 1.1; license/copyright lưu trong inventory frontend. |
+| Hồ sơ mẫu và giao dịch thử | `data/personas/`, fixture và dữ liệu sandbox do nhóm xây dựng | Dữ liệu mô phỏng phục vụ sản phẩm và kiểm thử. |
+| Chính sách tính và taxonomy | `data/policy_config.yaml`, `data/cashflow_taxonomy.yaml` do nhóm cấu hình | Giả định mô phỏng của sản phẩm. |
+| Thông tin tham chiếu sản phẩm | Các JSON tại `data/knowledge/`, ghi URL nguồn TCBS, VinaCapital, MoMo và ngày đối chiếu | Bản tóm tắt phục vụ giải thích; tài liệu nguồn thuộc đơn vị phát hành. |
+| Khái niệm tài chính | `backend/app/services/planning_knowledge.py`, dẫn nguồn Investor.gov tại từng khái niệm | Nhóm biên soạn phần giải thích, giữ dẫn nguồn tham khảo. |
+
+## 3. Công cụ AI và dịch vụ
+
+| Công cụ / dịch vụ | Vai trò |
 | --- | --- |
-| `frontend/public/piggy/*.png`, `frontend/public/piggy/figma/*` | Người đại diện xác nhận mascot/ảnh Piggy được tạo với Codex và Claude Code, do đội lựa chọn/chỉnh sửa. SVG UI nằm cùng bộ asset. Không gán nhãn thư viện icon bên thứ ba khi chưa có nguồn khác; quyền sử dụng đầu ra theo điều khoản công cụ và đầu vào do đội cung cấp. Tên thư mục `figma` chỉ là đường dẫn asset, không xác nhận công cụ sinh ảnh/model nền. |
-| Be Vietnam Pro | Đóng gói bằng `@fontsource/be-vietnam-pro` 5.3.0; SIL Open Font License 1.1. Bản văn giấy phép/copyright đi kèm được lưu trong inventory frontend. |
-| `data/personas/`, fixtures/test và giao dịch sandbox | Hồ sơ/giao dịch mô phỏng phục vụ thử nghiệm; không khai báo là sao kê khách hàng thật. |
-| `data/policy_config.yaml`, `data/cashflow_taxonomy.yaml` | Quy tắc và giả định sản phẩm do đội cấu hình; không coi lợi suất/mức giảm là lợi suất thị trường được bảo đảm. |
-| `data/knowledge/*.json` | Tóm tắt tham chiếu, giữ URL nguồn TCBS, VinaCapital và MoMo, ngày đối chiếu/giới hạn trong từng file. Không phân phối PDF factsheet gốc; nguồn vẫn thuộc bên phát hành, không nằm trong MIT của đội. |
-| Khái niệm tài chính | `backend/app/services/planning_knowledge.py` ghi nguồn Investor.gov tại từng khái niệm; là bản giải thích/tóm tắt, không tuyên bố tài liệu gốc thuộc sở hữu đội. |
+| Codex | Hỗ trợ lập trình, kiểm tra, rà soát, tài liệu và tài sản hình ảnh |
+| Claude Code | Hỗ trợ phát triển mã nguồn và tài sản của sản phẩm |
+| OpenAI API — `gpt-5.4-mini` | Model đang dùng cho hội thoại và xử lý yêu cầu trên bản public |
+| AWS EC2/EBS | Máy chủ ứng dụng và lưu trữ |
+| Docker Compose, Caddy, PostgreSQL | Đóng gói, HTTPS và database |
 
-Piggy dùng nhận diện riêng, không phải sản phẩm chính thức của MoMo. Tên MoMo trong README dùng
-để xác định cuộc thi hoặc nguồn tham chiếu, không xác nhận tài trợ/ủy quyền cho sản phẩm.
+Mã gateway có hỗ trợ cấu hình provider tùy chọn qua `boto3` và `google-genai`.
+Bản public dùng OpenAI; các dependency provider tùy chọn vẫn được khai báo trong inventory.
 
-## Công cụ AI và dịch vụ
+## 4. Thư viện mã nguồn mở
 
-- **Codex, Claude Code:** hỗ trợ lập trình, rà soát, tài liệu và tạo/chỉnh asset theo xác nhận của người đại diện. Không xác định model tạo ảnh cụ thể chỉ từ tên coding agent.
-- **OpenAI API:** AI runtime trên AWS dùng `gpt-5.4-mini`; HTTPX gọi API. Không có API key trong gói nộp.
-- **AWS EC2/EBS và Docker/Caddy/PostgreSQL:** hạ tầng bản public. OpenAI có hạn mức/chi phí riêng.
-- **Không dùng Kiro** theo xác nhận của người đại diện. Không khai Bedrock/AgentCore là thành phần đang vận hành; `boto3`/`google-genai` chỉ là dependency của các provider tùy chọn trong code.
-- Không khai `vnstock`, Recharts, shadcn/ui hay STT/Gipformer là dependency thực tế: không nằm trong manifest của bản nộp.
+Các phiên bản chính của frontend:
 
-## Giấy phép thư viện
-
-`LICENSE` ở gốc chỉ áp dụng mã do đội cấp phép. Giữ nguyên các license/notice của dependency khi phân phối.
-Psycopg/Psycopg Binary dùng LGPL-3.0-only; không gộp chúng vào MIT của Piggy. Gói source
-không đóng gói wheel/binary của dependency; Docker cài từ upstream và giữ metadata giấy phép.
-Không chỉnh sửa mã dependency trong bản này. Khi phân phối image/binary riêng phải giữ notice
-và đáp ứng nghĩa vụ của từng giấy phép, bao gồm phần thư viện nhị phân phụ thuộc.
-
-- Python runtime: **69 package** lấy từ metadata và license files của image backend đang chạy AWS; `docs/legal/python-runtime-packages.json` chứa thông báo gốc.
-- Frontend: **434 package** trong lockfile, bao gồm dev/optional/platform; `docs/legal/frontend-packages.json` ghi version/license/resolved.
-- **369 package** frontend thực sự cài trong image AWS có inventory `docs/legal/frontend-installed-licenses.json`, gồm license/notice gốc thu được. Các package optional cho nền tảng khác có thể không cài trên AWS.
-- PostgreSQL 16 (PostgreSQL License), Caddy 2 (Apache-2.0), Python/Node và gói hệ điều hành nằm trong image upstream; image giữ tài liệu license của nhà phát hành. Không phân phối các image trong ZIP.
+| Thư viện | Phiên bản | Giấy phép |
+| --- | --- | --- |
+| Next.js | 16.4.6 | MIT |
+| React / React DOM | 19.3.0 | MIT |
+| Tailwind CSS | 4.3.3 | MIT |
+| TypeScript, ESLint và dependency công cụ | Theo `frontend/package-lock.json` | Xem inventory đầy đủ bên dưới |
 
 ### Dependency Python trực tiếp trên runtime AWS
 
@@ -74,6 +71,22 @@ và đáp ứng nghĩa vụ của từng giấy phép, bao gồm phần thư vi�
 | SQLAlchemy | 2.1.9 | MIT |
 | uvicorn | 0.55.0 | BSD-3-Clause |
 
-Phiên bản Python trong manifest có khoảng phiên bản; inventory ghi lại bản đã cài trên AWS,
-không tự coi `backend/uv.lock` là lock được Docker sử dụng (Docker hiện chạy pip theo pyproject).
-Giấy phép build/test như pytest nằm trong upstream khi cài `.[dev]`; không nằm trong image runtime.
+## 5. Inventory và nội dung giấy phép
+
+| File | Nội dung |
+| --- | --- |
+| [python-runtime-packages.json](docs/legal/python-runtime-packages.json) | 69 package Python trong image backend AWS: tên, phiên bản, metadata và nội dung license/notice |
+| [frontend-packages.json](docs/legal/frontend-packages.json) | 434 package trong frontend lockfile, gồm dependency dev/optional: phiên bản, nguồn và giấy phép |
+| [frontend-installed-licenses.json](docs/legal/frontend-installed-licenses.json) | 369 package frontend cài trong image AWS và các file license/notice thu được |
+
+PostgreSQL 16 dùng PostgreSQL License; Caddy 2 dùng Apache-2.0. Python, Node.js và các
+gói hệ điều hành được cung cấp trong image upstream; các image không nằm trong source ZIP.
+Thư viện kiểm thử và build được khai báo tại `backend/pyproject.toml` và `frontend/package.json`.
+
+Giấy phép [MIT của Piggy](LICENSE) áp dụng phần mã nguồn do nhóm cấp phép. Các thành
+phần bên thứ ba giữ giấy phép và thông báo tương ứng. Psycopg/Psycopg Binary dùng
+**LGPL-3.0-only**; source ZIP không kèm wheel/binary và không sửa mã thư viện này.
+
+Phiên bản Python trong inventory là bản đã cài trên AWS. Docker cài theo
+`backend/pyproject.toml`; `backend/uv.lock` được giữ trong source để tham khảo môi trường
+phát triển, không phải file lock được Docker sử dụng khi build.
