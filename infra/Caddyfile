@@ -1,8 +1,4 @@
 {$SITE_ADDRESS} {
-	basic_auth {
-		{$JUDGE_USERNAME} {$JUDGE_PASSWORD_HASH}
-	}
-
 	encode zstd gzip
 
 	handle /api/* {

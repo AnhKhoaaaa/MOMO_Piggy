@@ -89,20 +89,16 @@ Nguồn DNS: https://sslip.io/ ; HTTPS: https://caddyserver.com/docs/automatic-h
 umask 077
 cp .env.production.example .env.production
 openssl rand -hex 24
-sudo docker run --rm -it caddy:2-alpine caddy hash-password
 nano .env.production
 ```
 
 - `SITE_ADDRESS`: hostname thật, không thêm `https://` hoặc đường dẫn.
 - `POSTGRES_PASSWORD`: chuỗi hex mới tạo. Chỉ dùng chữ/số hex để tránh ký tự cần URL encode.
-- `JUDGE_USERNAME`: tên đăng nhập cho giám khảo.
-- `JUDGE_PASSWORD_HASH`: hash do Caddy trả, đặt trong dấu nháy đơn. Lưu mật khẩu gốc
-  riêng để ghi vào hướng dẫn dùng thử; không gửi mật khẩu AWS cho giám khảo.
 - `OPENAI_API_KEY`: dán key mới tại terminal của máy chủ. Không commit file này.
 - Giữ model và các cờ AI trong mẫu; không đổi sang Nova/Claude trong lúc deploy.
 
-Key mới trong `.env` trên Mac không tự cập nhật lên EC2. Hash đăng nhập web khác
-với mật khẩu database, API key và tài khoản sandbox AWS.
+Key mới trong `.env` trên Mac không tự cập nhật lên EC2. Website và API mở công khai,
+không yêu cầu tài khoản dùng thử. Mật khẩu database và API key chỉ lưu trên máy chủ.
 
 ## 5. Build và chạy bản public
 
@@ -116,8 +112,8 @@ sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.p
 ```
 
 Kỳ vọng: `db`, `backend`, `frontend` healthy; `migrate` Exited (0); `proxy` Up.
-Mở `https://HOSTNAME/app`, trình duyệt hỏi tài khoản dùng thử. Cùng tài khoản đó
-bảo vệ cả API gọi AI; không truy cập trực tiếp cổng backend từ Internet.
+Mở `https://HOSTNAME/app` và dùng ngay, không cần đăng nhập. API cùng origin cũng
+mở công khai; không truy cập trực tiếp cổng backend từ Internet.
 Không cần chạy `docker compose.yml` phát triển cùng stack production này.
 
 Nếu đổi API key trên EC2, lưu `.env.production` rồi nạp lại bằng:
@@ -132,7 +128,7 @@ sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.p
 
 Dùng điện thoại 4G hoặc trình duyệt sạch trên máy khác, không chỉ localhost:
 
-- HTTPS không có cảnh báo; sai/thiếu tài khoản dùng thử không gọi được API.
+- HTTPS không có cảnh báo; web và API trả 200 khi không gửi thông tin đăng nhập.
 - Chọn Tuấn Kiệt, bật AI phân loại khi muốn dùng model; còn giao dịch chưa rõ phải bị chặn.
 - Phân loại hết → chat mục tiêu Nhật 24 triệu/12 tháng và nhà 400 triệu/60 tháng.
   Số tham chiếu: 1,95 + 5,3 = 7,25 triệu/tháng với dữ liệu/policy hiện tại.
@@ -159,7 +155,7 @@ sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.p
 
 - Tuyệt đối không `down -v` khi cần giữ dữ liệu. Đổi project name tạo volume khác,
   có thể khiến app trông như mất dữ liệu.
-- PDF hướng dẫn tối đa 1 trang A4: URL HTTPS, tài khoản web dùng thử và luồng bắt đầu.
+- PDF hướng dẫn tối đa 1 trang A4: URL HTTPS và luồng bắt đầu; không cần tài khoản web.
 - Slide PDF tối đa 10 trang; video MP4 tối đa 3 phút, link tới file và quyền xem phù hợp.
 - ZIP mã nguồn có README, `.env.example`/`.env.production.example`, khai báo tài sản,
   thư viện/font/icon/công cụ AI và giấy phép; không có key, mật khẩu, private key hoặc DB.
@@ -168,8 +164,10 @@ sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.p
 
 Đã build frontend với API cùng origin `/api/v1`, khởi động bộ production trên
 project/volume thử riêng. Chứng chỉ localhost được kiểm tra bằng CA nội bộ Caddy
-(không tắt xác thực TLS); thiếu/sai tài khoản trả 401 cho web/API, đúng tài khoản
-trả 200. HTTP qua proxy chạy hai kỳ và retry đạt, ví cuối 9.652.500đ.
+(không tắt xác thực TLS). Lần kiểm chứng ban đầu dùng Basic Auth; cấu hình hiện tại
+đã bỏ lớp đăng nhập theo yêu cầu sản phẩm. HTTP qua proxy chạy hai kỳ và retry đạt,
+ví cuối 9.652.500đ. Web, health và danh sách hồ sơ trên AWS đã được kiểm tra trả 200
+qua HTTPS mà không gửi thông tin đăng nhập sau khi bỏ Basic Auth.
 Đây chưa phải kiểm tra chứng chỉ public hoặc quyền EC2 của sandbox. Key OpenAI mới
 trong `.env` trên máy dev đã gọi thành công `gpt-5.4-mini` ở lượt kiểm tra riêng;
 key không được đưa vào repository hoặc các image frontend.
