@@ -210,7 +210,7 @@ class CashflowScheduleEntry(PlannerModel):
     name: Annotated[str, StringConstraints(min_length=1, max_length=100, strip_whitespace=True)]
     amount_vnd: PositiveVnd
     due_date: date
-    settled: StrictBool
+    settled: StrictBool | None = None  # Older clients may still supply a recorded status.
 
 
 class CashflowScheduleUpdate(PlannerModel):
@@ -235,6 +235,7 @@ class CashflowScheduleItem(PlannerModel):
     amount_vnd: PositiveVnd
     due_date: date | None = None
     settled: StrictBool | None = None
+    settled_on: date | None = None
     last_observed_date: date | None = None
     memo: str = ""
     uncertain: bool = False

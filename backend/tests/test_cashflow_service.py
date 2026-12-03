@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -651,7 +651,8 @@ def test_http_statement_batch_and_monthly_schedule_confirmation(api_client, monk
     salary = items["Luong thang 10"]
     rent = items["Tien nha"]
     bill = items["Hóa đơn điện"]
-    assert (salary["amount_vnd"], salary["due_date"], salary["settled"]) == (11_000_000, "2026-11-06", None)
+    assert (salary["amount_vnd"], salary["due_date"], salary["settled"]) == (11_000_000, "2026-11-06", False)
+    assert salary["settled_on"] is None
     assert (rent["amount_vnd"], rent["due_date"]) == (5_000_000, "2026-11-10")
     assert (bill["amount_vnd"], bill["due_date"], bill["uncertain"]) == (900_000, None, True)
     assert items["Khoản chi cần xem lại"]["memo"] == ""
@@ -1157,3 +1158,105 @@ def test_recurring_noise_stripping_month_boundary_jitter_and_pii_redaction(db):
         item.kind == "BILL" and "PHAM THI HONG" in item.memo and item.due_date is not None
         for item in result.schedule.items
     )
+
+
+def test_schedule_matches_posted_statement_without_subtracting_it_twice(api_client, monkeypatch):
+    today = date(2026, 11, 15)
+    monkeypatch.setattr("app.services.cashflow_service.planning_date", lambda: today)
+    monkeypatch.setattr("app.services.expense_case_service.planning_date", lambda: today)
+    monkeypatch.setattr("app.services.execution_service.utc_now", lambda: datetime(2026, 11, 15, 5, tzinfo=UTC))
+    root = "/api/v1/planner/sessions/auto-statement"
+    rows = [
+        {"date": day, "direction": direction, "amount_vnd": amount, "memo": memo}
+        for day, direction, amount, memo in [
+            ("2026-09-03", "INFLOW", 12_000_000, "Luong thang 9"),
+            ("2026-10-03", "INFLOW", 12_000_000, "Luong thang 10"),
+            ("2026-11-03", "INFLOW", 12_000_000, "Luong thang 11"),
+            ("2026-10-10", "INFLOW", 750_000, "Luong freelance du an thiet ke"),
+            ("2026-09-05", "OUTFLOW", 700_000, "TT hoa don EVN HCM T9"),
+            ("2026-10-05", "OUTFLOW", 750_000, "TT hoa don EVN HCM T10"),
+            ("2026-11-05", "OUTFLOW", 785_000, "TT hoa don EVN HCM T11"),
+            ("2026-09-20", "OUTFLOW", 3_000_000, "Tien nha"),
+            ("2026-10-20", "OUTFLOW", 3_000_000, "Tien nha"),
+        ]
+    ]
+    result = api_client.post(root + "/cashflow/analyze", json={
+        "consent_granted": True, "override_transactions": rows,
+    }).raise_for_status().json()
+    items = result["schedule"]["items"]
+    electricity, = [item for item in items if "EVN" in item["name"]]
+    salary, = [item for item in items if item["kind"] == "PAYDAY"]
+    rent, = [item for item in items if item["name"] == "Tien nha"]
+    assert (electricity["settled_on"], electricity["settled"], electricity["amount_vnd"]) == (
+        "2026-11-05", True, 785_000,
+    )
+    assert (salary["settled_on"], salary["settled"]) == ("2026-11-03", True)
+    assert (rent["due_date"], rent["settled"]) == ("2026-11-20", False)
+    # Imported history is calendar evidence, not a credit to the sandbox wallet.
+    context = api_client.get(root + "/expense-cases/context").raise_for_status().json()
+    assert (context["wallet_vnd"], context["available_today_vnd"]) == (0, 0)
+    assert [(bill["name"], bill["amount_vnd"]) for bill in context["bills"]] == [("Tien nha", 3_000_000)]
+
+
+def test_manual_bill_follows_wallet_history_without_a_status_input(api_client):
+    from app.services.sandbox_adapter import planning_date
+
+    today = planning_date()
+    root = "/api/v1/planner/sessions/auto-manual"
+    api_client.post(root + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 10_000_000, "expense_fixed_vnd": 3_000_000, "expense_var_avg_vnd": 0,
+    }}).raise_for_status()
+    simulate = root + "/sandbox/transactions/simulate"
+    api_client.post(simulate, json={"direction": "INFLOW", "amount_vnd": 10_000_000}).raise_for_status()
+    entry = {"kind": "BILL", "name": "Tiền thuê nhà", "amount_vnd": 3_000_000, "due_date": today.isoformat()}
+    request = {"month": today.replace(day=1).isoformat(), "new_item_id": "manual-" + "a" * 32, "entry": entry}
+    saved = api_client.put(root + "/cashflow/schedule", json=request).raise_for_status().json()
+    assert saved["schedule"]["items"][0]["settled"] is False
+
+    def balances():
+        context = api_client.get(root + "/expense-cases/context").raise_for_status().json()
+        return context["wallet_vnd"], context["available_today_vnd"]
+
+    assert balances() == (10_000_000, 7_000_000)
+    api_client.post(simulate, json={
+        "direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "Mua máy tính",
+    }).raise_for_status()
+    assert balances() == (7_000_000, 4_000_000)
+    api_client.post(simulate, json={
+        "direction": "OUTFLOW", "amount_vnd": 3_000_000, "memo": "TT tiền thuê nhà",
+    }).raise_for_status()
+    assert balances() == (4_000_000, 4_000_000)
+    refreshed = api_client.post(root + "/cashflow/refresh").raise_for_status().json()
+    item, = refreshed["schedule"]["items"]
+    assert (item["settled"], item["settled_on"]) == (True, today.isoformat())
+
+
+def test_schedule_does_not_match_ambiguous_or_nonposted_movements():
+    from app.services.cashflow_schedule import build_schedule
+    from app.services.sandbox_adapter import ObservedTransaction
+
+    first = {"kind": "BILL", "name": "Học phí", "amount_vnd": 1_500_000, "due_date": "2026-11-05"}
+    config = {"cashflow_schedule": {"month": "2026-11-01", "items": {
+        "a": first, "b": {**first, "due_date": "2026-11-26"},
+        "c": {**first, "kind": "PAYDAY"},
+    }}}
+    today = date(2026, 11, 15)
+    posted = ObservedTransaction("payment", today, "OUTFLOW", 1_500_000, "TT hoc phi")
+    results = build_schedule(today, config, observed_rows=[
+        posted,
+        ObservedTransaction("internal", today, "INFLOW", 1_500_000, "hoc phi", internal=True),
+        ObservedTransaction("future", date(2026, 11, 26), "INFLOW", 1_500_000, "hoc phi"),
+    ])
+    assert [(item.id, item.settled, item.settled_on) for item in results.items] == [
+        ("a", False, None), ("b", False, None), ("c", False, None),
+    ]
+
+    previous = ObservedTransaction("previous", date(2026, 10, 5), "OUTFLOW", 1_500_000, "Học phí")
+    categories = {
+        "previous": CashflowCategory.EXPENSE_FIXED, "partial": CashflowCategory.EXPENSE_FIXED,
+    }
+    prior, = build_schedule(today, {}, [previous], categories).items
+    config["cashflow_schedule"]["items"] = {prior.id: first}
+    partial = ObservedTransaction("partial", date(2026, 11, 5), "OUTFLOW", 800_000, "Học phí")
+    saved, = build_schedule(today, config, [previous, partial], categories).items
+    assert (saved.settled, saved.settled_on, saved.amount_vnd) == (False, None, 1_500_000)

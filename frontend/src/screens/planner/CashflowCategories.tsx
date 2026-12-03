@@ -29,7 +29,6 @@ const transferDate = (date: string) => date.split("-").reverse().join("/");
 interface CashflowSection {
   title: string;
   groups: CashflowCategoryGroup[];
-  note?: string;
   tone?: string;
   showTotal?: boolean;
   singleCategory?: boolean;
@@ -136,19 +135,19 @@ export function CashflowCategories({ sessionId, breakdown, onUpdate }: {
   const categories = groups.filter((group) => group.category !== "INTERNAL_TRANSFER");
   const sections: CashflowSection[] = [
     ...(tab === "OUTFLOW" ? [
-      { title: "Chi cố định", note: "Các khoản phải trả đều đặn.", tone: "text-visor-700", groups: categories.filter((group) => group.category === "EXPENSE_FIXED"), showTotal: true, singleCategory: true },
-      { title: "Chi linh hoạt", note: "Thay đổi theo mức chi mỗi tháng.", tone: "text-pink-700", groups: categories.filter((group) => !["EXPENSE_FIXED", "ONE_OFF", "UNCATEGORIZED"].includes(group.category)), showTotal: true },
-      { title: "Chi đột xuất", note: "Ảnh hưởng khoản dư kỳ này.", tone: "text-danger-700", groups: categories.filter((group) => group.category === "ONE_OFF"), showTotal: true, singleCategory: true, emphasis: true },
+      { title: "Chi cố định", tone: "text-visor-700", groups: categories.filter((group) => group.category === "EXPENSE_FIXED"), showTotal: true, singleCategory: true },
+      { title: "Chi linh hoạt", tone: "text-pink-700", groups: categories.filter((group) => !["EXPENSE_FIXED", "ONE_OFF", "UNCATEGORIZED"].includes(group.category)), showTotal: true },
+      { title: "Chi đột xuất", tone: "text-danger-700", groups: categories.filter((group) => group.category === "ONE_OFF"), showTotal: true, singleCategory: true, emphasis: true },
       { title: "Chưa phân loại", groups: categories.filter((group) => group.category === "UNCATEGORIZED"), showTotal: true, singleCategory: true },
     ] : [{ title: "Khoản thu", groups: categories, showTotal: true }]),
-    { title: "Chuyển nội bộ", groups: breakdown.groups.filter((group) => group.category === "INTERNAL_TRANSFER"), note: "Tách riêng khi tính thu chi." },
+    { title: "Chuyển nội bộ", groups: breakdown.groups.filter((group) => group.category === "INTERNAL_TRANSFER") },
   ];
-  const visibleSections = sections.filter((section) => section.groups.length || section.tone);
+  const visibleSections = sections.filter((section) => section.groups.length);
   return <div className="flex min-w-0 flex-col gap-3">
     <PillTabs id={tabsId} sharedPanel label="Loại dòng tiền" value={tab} onChange={(value) => { setTab(value); setOpen(undefined); }}
       tabs={[{ value: "OUTFLOW", label: "Chi tiêu" }, { value: "INFLOW", label: "Thu nhập" }]} />
     <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-tab-${tab}`} className="space-y-3">
-      {tab === "OUTFLOW" && <p className="text-xs text-muted">Chạm khoản chi để sửa số tiền hoặc đổi nhóm.</p>}
+      {tab === "OUTFLOW" && <p className="text-xs text-muted">Mở một khoản chi để chỉnh sửa.</p>}
       <p role="status" className="sr-only">{revision > 0 ? "Đã lưu và cập nhật dòng tiền." : ""}</p>
       {visibleSections.length ? <>
         <p className="text-xs leading-relaxed text-muted">Tổng tháng {breakdown.month.slice(5, 7)}/{breakdown.month.slice(0, 4)}</p>
@@ -156,10 +155,9 @@ export function CashflowCategories({ sessionId, breakdown, onUpdate }: {
           <section key={section.title}
             className={cn("rounded-card border border-line bg-white p-3", section.emphasis && "border-dashed border-pink-400 bg-pink-50/40")}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <h2 className={cn("text-xs font-semibold uppercase", section.tone)}>{section.title}</h2>
+              <h2 className={cn("text-sm font-semibold", section.tone)}>{section.title}</h2>
               {section.showTotal && <strong className="ml-auto text-sm wrap-anywhere tnum">{vnd(section.groups.reduce((sum, group) => sum + group.currentMonthVnd, 0))}</strong>}
             </div>
-            {section.note && <p className="mt-1 text-xs text-muted">{section.note}</p>}
             {section.groups.length > 0 && <ul className="mt-1 divide-y divide-line">
               {section.groups.map((group) => {
                 const key = groupKey(group);
@@ -191,7 +189,7 @@ export function CashflowCategories({ sessionId, breakdown, onUpdate }: {
         ))}
       </> : <Notice tone="info">Chưa có giao dịch trong nhóm này.</Notice>}
       <PlannerDetails title="Cách đọc số liệu">
-        <p className="text-xs leading-relaxed text-muted">Mỗi thẻ hiển thị tổng trong tháng. Mở nhóm để xem giao dịch và số bình quân trong {breakdown.observedMonthCount} tháng có dữ liệu.</p>
+        <p className="text-xs leading-relaxed text-muted">Thẻ hiển thị tổng tháng đang xem. Số bình quân được tính từ {breakdown.observedMonthCount} tháng có dữ liệu.</p>
       </PlannerDetails>
     </div>
     {editing && <ExpenseEditor sessionId={sessionId} expense={editing} onClose={() => setEditing(undefined)} onSaved={(data, category) => {

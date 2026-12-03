@@ -267,6 +267,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     : active.simulation.plannedMonthlyVnd;
 
   const hasShortage = isDraft && availableNowVnd != null && plannedTotalVnd > availableNowVnd;
+  const needsCapacity = isDraft && availableNowVnd == null;
   const savedDraft = submittedDraft?.planId === active.planId && submittedDraft.planVersion === active.version ? submittedDraft : null;
   const uncertain = savedDraft && !receipt && isDraft;
   const networkUncertain = executeAction.error instanceof ApiError && executeAction.error.status === 0;
@@ -306,12 +307,14 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               {executeAction.pending ? "Đang kiểm tra kết quả…" : "Kiểm tra kết quả góp"}
             </Button>
           ) : isDraft ? (
-            hasShortage || plannedTotalVnd === 0 ? (
+            needsCapacity ? (
+              <Button href="/app/cash-flow?view=schedule&from=contribution" variant="secondary">Kiểm tra lịch thu chi</Button>
+            ) : hasShortage || plannedTotalVnd === 0 ? (
               <div className="flex flex-wrap gap-2">
                 <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
                 {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
                   <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-                    {advanceAction.pending ? "Đang chuyển kỳ…" : `Sang kỳ ${currentPeriod + 1}`}
+                    {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
                   </Button>
                 )}
               </div>
@@ -322,7 +325,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             )
           ) : (
             <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-              {advanceAction.pending ? "Đang chuyển kỳ…" : `Sang kỳ ${currentPeriod + 1}`}
+              {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
             </Button>
           )}
         </BottomBar>
@@ -354,19 +357,15 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
       <Card tone="pink" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{isDraft ? "Còn có thể góp kỳ này" : "Đã góp kỳ này"}</h2>
-          <Tag tone={isDraft ? "white" : "success"}>{isDraft ? "Ví mô phỏng" : "Đã góp kỳ này"}</Tag>
+          <h2 className="text-sm font-semibold">{isDraft ? "Có thể góp kỳ này" : "Đã góp kỳ này"}</h2>
+          <Tag tone="white">Ví mô phỏng</Tag>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{isDraft ? (availableNowVnd == null ? "Chưa có ước tính" : vnd(availableNowVnd)) : vnd(contributedVnd)}</p>
           {!receipt && <PiggyReaction expression={busy || uncertain ? "thinking" : hasShortage ? "alert" : !isDraft ? "happy" : "default"} />}
         </div>
         {isDraft && (
-          <div className="rounded-field bg-white/75 px-3">
-            <Values rows={[
-              ["Dự kiến góp kỳ này", vnd(plannedTotalVnd)],
-            ]} />
-          </div>
+          <Values rows={[["Mức góp dự kiến", vnd(plannedTotalVnd)]]} />
         )}
         {isDraft ? <>
             {isProposalSelected && activeProposal && (
@@ -374,9 +373,11 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             )}
             {uncertain ? (
               <Notice tone="info">Bạn đã xác nhận phiếu góp. Kiểm tra kết quả để biết số tiền đã ghi vào ví.</Notice>
+            ) : needsCapacity ? (
+              <p className="text-xs text-muted">Kiểm tra lịch thu chi để biết có thể góp bao nhiêu.</p>
             ) : hasShortage ? (
               <Notice tone="warn" className="space-y-2 text-xs">
-                <p><strong>Kỳ này còn thiếu {vnd(plannedTotalVnd - (availableNowVnd ?? 0))}.</strong> Bạn có thể chọn mức góp phù hợp hoặc xem lại kế hoạch.</p>
+                <p><strong>Kỳ này còn thiếu {vnd(plannedTotalVnd - (availableNowVnd ?? 0))} so với mức góp dự kiến.</strong></p>
                 <div className="flex flex-wrap gap-2">
                   {activeProposal && activeProposal.proposedTotalVnd > 0 && (
                     <Button
@@ -405,9 +406,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               </Notice>
             ) : plannedTotalVnd === 0 ? (
               <Notice tone="info">Mức góp kỳ này là {vnd(0)}.</Notice>
-            ) : (
-              <p className="text-xs text-success-700">Đủ tiền để góp kỳ này.</p>
-            )}
+            ) : null}
         </> : <p className="text-xs text-muted">Đã góp {executedPeriods} kỳ</p>}
       </Card>
 
@@ -415,11 +414,10 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         <Card className="piggy-panel-enter space-y-2 border border-pink-200 bg-[linear-gradient(155deg,var(--color-pink-25),white_65%)]">
           <div className="flex items-center gap-3">
             <PiggyReaction expression="happy" size={56} />
-            <h2 ref={receiptHeading} role="status" tabIndex={-1} className="min-w-0 text-sm font-semibold text-success-700">Đã góp kỳ {currentPeriod} trên ví mô phỏng</h2>
+            <h2 ref={receiptHeading} tabIndex={-1} className="min-w-0 text-sm font-semibold text-success-700">Đã góp kỳ {currentPeriod} trên ví mô phỏng</h2>
           </div>
-          <Values rows={[["Đã góp", vnd(receipt.debitedWalletVnd)]]} />
-          <PlannerDetails title="Số dư ví sau khi góp"><p>{vnd(receipt.newWalletBalanceVnd)}</p></PlannerDetails>
           <PlannerDetails title="Chi tiết biên nhận">
+            <Values rows={[["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)]]} />
             <p className="text-xs break-all text-muted">Mã phiếu {receipt.draftId}</p>
             <ul className="divide-y divide-line">
               {receipt.transactions.map((tx) => (
@@ -590,7 +588,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
           <div className="space-y-3">
             <div>
               <h2 className="text-lg font-semibold">Phiếu góp kỳ {currentPeriod}</h2>
-              <p className="text-sm text-muted">Trích từ ví mô phỏng · Chỉ áp dụng kỳ này</p>
+              <p className="text-sm text-muted">Khoản này sẽ được trích từ ví mô phỏng.</p>
             </div>
             <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(reviewDraft.totalVnd)}</p>
             <Values rows={reviewDraft.transfers.map((transfer) => [productNames[transfer.productId] ?? transfer.productId, vnd(transfer.amountVnd)])} />
