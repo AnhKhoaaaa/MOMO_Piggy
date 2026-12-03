@@ -384,3 +384,39 @@ async def test_bedrock_does_not_use_gemini_without_explicit_opt_in():
     with pytest.raises(LLMGatewayError, match="bedrock: LLMGatewayError"):
         await generate(gateway)
     gateway._gemini.assert_not_awaited()
+
+
+async def test_openai_auth_error_uses_gemini_and_records_actual_provider(monkeypatch):
+    from app.services.turn_trace import CURRENT_TRACE, TurnTrace
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    gateway._gemini = AsyncMock(return_value=VALID_JSON)
+    client_type = httpx.AsyncClient
+    requests = []
+    def rejected(request):
+        requests.append(request)
+        return httpx.Response(401, json={"error": {"message": "private upstream detail"}})
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(transport=httpx.MockTransport(rejected), **kwargs))
+    trace = TurnTrace()
+    token = CURRENT_TRACE.set(trace)
+    try:
+        assert (await generate(gateway)).intent == "CREATE_PLAN"
+    finally:
+        CURRENT_TRACE.reset(token)
+    assert len(requests) == 1
+    gateway._gemini.assert_awaited_once()
+    call = trace.calls[0]
+    assert call['provider'] == 'gemini' and call['fallback_used'] is True
+    assert [(a['provider'], a['status']) for a in call['attempts']] == [('openai', 'failed'), ('gemini', 'ok')]
+
+
+async def test_both_providers_unavailable_reports_failure_without_private_details(monkeypatch):
+    gateway = make_gateway(llm_provider="openai", openai_api_key="test-openai-key", gemini_api_key="test-gemini-key")
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(
+        transport=httpx.MockTransport(lambda request: httpx.Response(401, json={"error": {"message": "private detail"}})), **kwargs))
+    response = httpx.Response(402, request=httpx.Request('POST', 'https://example.com/gemini'))
+    gateway._gemini = AsyncMock(side_effect=httpx.HTTPStatusError('private detail', request=response.request, response=response))
+    with pytest.raises(LLMGatewayError, match='openai: HTTP 401, gemini: HTTP 402') as error:
+        await generate(gateway)
+    assert 'private' not in str(error.value)
+    gateway._gemini.assert_awaited_once()

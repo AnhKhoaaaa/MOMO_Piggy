@@ -47,6 +47,9 @@ nano .env.production
 | `OPENAI_API_KEY` | API key của tài khoản vận hành |
 | `LLM_PROVIDER` | `openai` |
 | `OPENAI_MODEL_NAME` | `gpt-5.4-mini` hoặc model tương thích được người vận hành kiểm tra |
+| `LLM_GEMINI_FALLBACK_ENABLED` | `true` để cho phép chuyển dự phòng |
+| `GEMINI_API_KEY` | Key của project Gemini còn hạn mức/số dư |
+| `GEMINI_MODEL_NAME` | `gemini-3.5-flash-lite` |
 
 Giữ các cờ AI theo mẫu để chạy cùng luồng sản phẩm. `.env.production` chỉ lưu trên máy chủ;
 không đưa file này vào Git hoặc gói nộp. Khi cập nhật bản đang chạy, giữ mật khẩu database
@@ -128,3 +131,17 @@ sudo docker compose --env-file .env.production -p piggy-prod -f docker-compose.p
 Giữ máy chủ và dịch vụ AI hoạt động đến hết **11/12/2026** theo yêu cầu BTC đã gửi.
 Theo dõi ngân sách EC2/EBS/public IPv4, hạn tài khoản sandbox và hạn mức OpenAI;
 chỉ riêng trạng thái EC2 Running không bảo đảm tài khoản/API sẽ còn hiệu lực đến ngày đó.
+
+## Gemini dự phòng
+
+OpenAI vẫn là provider chính. Các lời gọi structured cho phép fallback sẽ chuyển
+sang Gemini khi OpenAI lỗi xác thực, lỗi dịch vụ, hết hạn mức, timeout hoặc trả dữ
+liệu không hợp lệ. Gemini chỉ được sử dụng khi cờ fallback bật và có key.
+Ngân sách thời gian mỗi lời gọi là 30 giây; OpenAI có tối đa 20 giây khi có dự phòng.
+Nếu cả hai provider lỗi, hệ thống báo không xử lý được; không coi bật cờ là bảo đảm
+khả dụng. Gemini 402 yêu cầu kiểm tra số dư trả trước của project trong AI Studio.
+
+Sau khi thêm key/cờ vào `.env.production`, tạo lại backend bằng lệnh ở mục 5.
+Kiểm thử key lỗi trên container/phiên riêng, không thay key OpenAI thật của website.
+Tra cứu web và những lời gọi đặt `allow_fallback=False` không được bao phủ bởi cơ chế
+structured fallback này. Hãy kiểm tra riêng các nhánh đó nếu dùng trong demo.

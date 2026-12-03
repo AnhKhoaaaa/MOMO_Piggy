@@ -37,11 +37,13 @@ Hai bộ ITN do nhóm tự viết. Phần tham khảo Zalo AI Challenge trong re
 | Codex | Hỗ trợ lập trình, kiểm tra, rà soát, tài liệu và tài sản hình ảnh |
 | Claude Code | Hỗ trợ phát triển mã nguồn và tài sản của sản phẩm |
 | OpenAI API — `gpt-5.4-mini` | Model đang dùng cho hội thoại và xử lý yêu cầu trên bản public |
+| Gemini API — `gemini-3.5-flash-lite` | Provider dự phòng cho lời gọi structured khi OpenAI lỗi và có key/cờ cấu hình |
 | AWS EC2/EBS | Máy chủ ứng dụng và lưu trữ |
 | Docker Compose, Caddy, PostgreSQL | Đóng gói, HTTPS và database |
 
 Mã gateway có hỗ trợ cấu hình provider tùy chọn qua `boto3` và `google-genai`.
-Bản public dùng OpenAI; các dependency provider tùy chọn vẫn được khai báo trong danh mục dependency.
+OpenAI là provider chính; `google-genai` hỗ trợ Gemini dự phòng. Các dependency
+provider đều được khai báo trong danh mục dependency.
 
 ## 4. Thư viện mã nguồn mở
 
