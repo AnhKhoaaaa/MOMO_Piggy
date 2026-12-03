@@ -525,7 +525,15 @@ export interface EvolutionGateViolation {
   messageVi: string;
 }
 
+export type EvolutionOutcome = "UNAFFECTED" | "RECOVERABLE" | "DELAYED" | "CRITICAL";
+
 export interface EvolutionMonthlyTracePoint {
+  openingAvailableCashVnd?: number | null;
+  closingAvailableCashVnd?: number | null;
+  actualContributionVnd?: number | null;
+  unpaidExpenseVnd?: number;
+  efWithdrawalVnd?: number;
+  outstandingExpenseVnd?: number;
   monthIndex: number;
   startingLiquidVnd: number;
   incomeVnd: number;
@@ -537,6 +545,16 @@ export interface EvolutionMonthlyTracePoint {
   efShortfallVnd: number;
   liquidCashEndVnd: number;
   goalTotalBalanceVnd: number;
+}
+
+export interface EvolutionGoalOutcome {
+  goalId: string;
+  title: string;
+  originalHorizonMonths: number;
+  evaluatedMonth: number;
+  projectedBalanceVnd: number;
+  shortfallVnd: number;
+  deadlineVerified?: boolean | null;
 }
 
 export interface EvolutionScenarioEvaluation {
@@ -598,6 +616,9 @@ export interface EvolutionPhasedSummary {
 }
 
 export interface StressScenarioResult {
+  outcomeStatus?: EvolutionOutcome | null;
+  unpaidExpenseVnd?: number;
+  goalShortfallVnd?: number;
   scenarioId: string;
   group: "INCOME" | "UNEXPECTED" | "FIXED_COST" | "SEASONAL";
   titleVi: string;
@@ -645,6 +666,12 @@ export interface MonthlySchedulePoint {
 }
 
 export interface ScenarioComparisonItem {
+  baselineOutcomeStatus?: EvolutionOutcome | null;
+  outcomeStatus?: EvolutionOutcome | null;
+  unpaidExpenseVnd?: number;
+  goalShortfallVnd?: number;
+  recoveredTotalVnd?: number;
+  recoveryMonths?: number | null;
   scenarioId: string;
   titleVi: string;
   eventSummaryVi: string;
@@ -657,6 +684,12 @@ export interface ScenarioComparisonItem {
 }
 
 export interface EvolutionRecalculateResult {
+  adaptivePolicy?: "KEEP" | "ADAPT" | "RECOVER" | "RESERVE" | null;
+  recommendedAdditionalEfVnd?: number;
+  baseApplicable?: boolean;
+  baselineInfeasible?: boolean;
+  residualRisks?: string[];
+  baseGoalOutcomes?: EvolutionGoalOutcome[];
   status: "adjusted" | "already_safe" | "partial_coverage";
   previewOnly: true;
   snapshotVersion: string;
@@ -822,7 +855,7 @@ export function plannerApi(sessionId: string) {
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
     chat: () => request<ChatState>("GET", base + "/chat"),
-    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
+    generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; skipEmergencyFund?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
       request<PlanningResult>("POST", base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
     solve: (input: SolveInput, preview: boolean) =>
       request<PlanningResult>("POST", base + "/plan/solve", { body: { ...input, preview } }),

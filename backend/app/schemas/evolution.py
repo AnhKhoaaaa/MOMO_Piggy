@@ -31,6 +31,8 @@ MagnitudeBand = Literal["LOW", "MEDIUM", "HIGH"]
 EarlyRatioBand = Literal["PAUSE", "QUARTER", "HALF"]
 ScenarioCategory = Literal["BASE", "ADVERSE", "OPPORTUNITY"]
 ScenarioGroup = Literal["INCOME", "UNEXPECTED", "FIXED_COST", "SEASONAL"]
+OutcomeStatus = Literal["UNAFFECTED", "RECOVERABLE", "DELAYED", "CRITICAL"]
+AdaptivePolicy = Literal["KEEP", "ADAPT", "RECOVER", "RESERVE"]
 EventType = Literal[
     "UNEXPECTED_EXPENSE",
     "TEMP_INCOME_DROP",
@@ -130,6 +132,11 @@ class PlanningSnapshot(PlannerModel):
     policy_version: str = Field(min_length=1)
     horizon_months: HorizonMonths
     initial_wallet_vnd: Vnd
+    initial_available_cash_vnd: Vnd = 0
+    initial_bill_reserve_vnd: Vnd = 0
+    opening_bill_total_vnd: Vnd = 0
+    opening_paid_bill_vnd: Vnd = 0
+    opening_received_income_vnd: Vnd = 0
     initial_ef_vnd: Vnd
     ef_hard_floor_vnd: Vnd
     ef_soft_target_vnd: Vnd
@@ -310,6 +317,23 @@ class MonthlyTracePoint(PlannerModel):
     ef_shortfall_vnd: Vnd
     liquid_cash_end_vnd: StrictInt
     goal_total_balance_vnd: Vnd
+    opening_available_cash_vnd: Vnd | None = None
+    closing_available_cash_vnd: Vnd | None = None
+    opening_bill_reserve_vnd: Vnd = 0
+    actual_contribution_vnd: Vnd | None = None
+    planned_goal_contributions: dict[Identifier, Vnd] = Field(default_factory=dict)
+    actual_goal_contributions: dict[Identifier, Vnd] = Field(default_factory=dict)
+    goal_balances_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
+    missed_contributions_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
+    pending_contributions_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
+    recovered_contributions_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
+    contribution_reasons: dict[Identifier, str] = Field(default_factory=dict)
+    ef_contribution_vnd: Vnd = 0
+    ef_withdrawal_vnd: Vnd = 0
+    unpaid_expense_vnd: Vnd = 0
+    outstanding_expense_vnd: Vnd = 0
+    external_expense_paid_vnd: Vnd = 0
+    credited_interest_vnd: Vnd = 0
 
 
 class GoalOutcome(PlannerModel):
@@ -319,6 +343,8 @@ class GoalOutcome(PlannerModel):
     original_horizon_months: PositiveMonths
     evaluated_month: EventMonth
     projected_balance_vnd: Vnd
+    milestone_target_vnd: Vnd | None = None
+    deadline_verified: StrictBool | None = None
     completion_ratio: Ratio
     shortfall_vnd: Vnd
 
@@ -337,6 +363,13 @@ class ScenarioEvaluation(PlannerModel):
     total_goal_shortfall_vnd: Vnd
     goal_outcomes: list[GoalOutcome]
     monthly_trace: list[MonthlyTracePoint]
+    outcome_status: OutcomeStatus | None = None
+    worst_unpaid_expense_vnd: Vnd = 0
+    total_unpaid_expense_vnd: Vnd = 0
+    ef_drawdown_vnd: Vnd = 0
+    missed_total_vnd: Vnd = 0
+    recovered_total_vnd: Vnd = 0
+    recovery_months: EventMonth | None = None
 
 
 class PlanEvaluation(PlannerModel):
@@ -420,6 +453,9 @@ class StressScenarioResult(PlannerModel):
     min_ef_balance_vnd: StrictInt
     ef_deficit_vnd: Vnd
     first_fail_month: EventMonth | None = None
+    outcome_status: OutcomeStatus | None = None
+    goal_shortfall_vnd: Vnd = 0
+    unpaid_expense_vnd: Vnd = 0
     monthly_trace: list[MonthlyTracePoint] = Field(default_factory=list)
 
 
@@ -461,6 +497,12 @@ class ScenarioComparisonItem(PlannerModel):
     safe_min_ef_vnd: StrictInt
     baseline_passed: StrictBool
     safe_passed: StrictBool
+    baseline_outcome_status: OutcomeStatus | None = None
+    outcome_status: OutcomeStatus | None = None
+    goal_shortfall_vnd: Vnd = 0
+    unpaid_expense_vnd: Vnd = 0
+    recovered_total_vnd: Vnd = 0
+    recovery_months: EventMonth | None = None
     baseline_trace: list[MonthlyTracePoint] = Field(default_factory=list)
     safe_trace: list[MonthlyTracePoint] = Field(default_factory=list)
 
@@ -481,6 +523,16 @@ class EvolutionRecalculateResult(PlannerModel):
     monthly_schedule: list[MonthlySchedulePoint]
     scenario_comparisons: list[ScenarioComparisonItem]
     partial_coverage_note_vi: str | None = None
+    adaptive_policy: AdaptivePolicy | None = None
+    recommended_additional_ef_vnd: Vnd = 0
+    base_applicable: StrictBool = False
+    baseline_infeasible: StrictBool = False
+    base_goal_outcomes: list[GoalOutcome] = Field(default_factory=list)
+    baseline_goal_outcomes: list[GoalOutcome] = Field(default_factory=list)
+    residual_risks: list[str] = Field(default_factory=list)
+    candidates_evaluated: Vnd = 0
+    simulations_run: Vnd = 0
+    search_limited: StrictBool = False
 
 
 class EvolutionResult(PlannerModel):

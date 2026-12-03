@@ -546,145 +546,33 @@ async def test_t04_catalog_prefilter_selection_and_stress_physics() -> None:
         group_counts[sc.group] = group_counts.get(sc.group, 0) + 1
     assert all(cnt <= 2 for cnt in group_counts.values())
     assert "UNEXP_FAMILY_SUPPORT" not in {sc.scenario_id for sc in res.stress_scenarios}
-    # When unallocated wallet surplus absorbs the shock completely, impact copy clarifies why EF stays untouched
+    # Unallocated cash can pay an unexpected cost without drawing EF.
     assert any(
-        "Khoản dư chưa phân bổ trong ví" in sc.impact_summary_vi
-        and "chưa cần rút vào quỹ dự phòng" in sc.impact_summary_vi
+        sc.passed
+        and any(pt.unexpected_expense_vnd > 0 for pt in sc.monthly_trace)
+        and all(pt.ef_withdrawal_vnd == 0 for pt in sc.monthly_trace)
+        and sc.outcome_status == "UNAFFECTED"
         for sc in res.stress_scenarios
     )
 
 
-# ---------------------------------------------------------------------------
-# T05: Step 2 Pure-Python Phased Solver (already_safe / catch-up / extend / partial)
-# ---------------------------------------------------------------------------
-def test_t05_step2_recalculate_phased_ef_first_then_stop() -> None:
+def test_step2_uses_exact_catalog_magnitudes_and_keeps_routine_base():
+    snap, _, _ = _adaptive_fixture()
     engine = PlanEvolutionEngine(settings=LLMSettings(_env_file=None, plan_evolution_ai_enabled=False))
-
-    # Case A: already_safe when EF (45M) stays >= 0 across selected scenario
-    safe_snap = _make_snapshot(
-        income=26_000_000,
-        fixed=9_000_000,
-        variable=4_000_000,
-        initial_ef=45_000_000,
-        ef_soft_target=27_000_000,
-        horizon_months=12,
-        goals=[
-            SolverGoal(
-                goal_id="g_house",
-                title="Mua nhà",
-                target_amount_vnd=60_000_000,
-                horizon_months=12,
-                priority="MEDIUM",
-                goal_type="PURCHASE",
-                existing_savings_vnd=0,
-            )
-        ],
-    )
-    res_safe = engine.recalculate_for_selected(
-        safe_snap,
-        [SelectedScenarioInput(scenario_id="UNEXP_MEDICAL", start_month=2, magnitude_band="MEDIUM")],
-    )
-    assert res_safe.status == "already_safe"
-    assert res_safe.ef_needed_vnd == 0
-    assert res_safe.horizon_delta_months == 0
-
-    # Case B: Priority 1 Catch-up on time (surplus=6M, goal 12M/6m = 2M/mo, initial_ef=0, HIGH shock 6.5M in M3)
-    catchup_snap = _make_snapshot(
-        income=15_000_000,
-        fixed=9_000_000,
-        variable=0,
-        initial_ef=0,
-        ef_soft_target=27_000_000,
-        horizon_months=6,
-        skip_emergency_fund=True,
-        goals=[
-            SolverGoal(
-                goal_id="g_lap",
-                title="Laptop",
-                target_amount_vnd=12_000_000,
-                horizon_months=6,
-                priority="MEDIUM",
-                goal_type="PURCHASE",
-                existing_savings_vnd=0,
-            )
-        ],
-    )
-    res_catchup = engine.recalculate_for_selected(
-        catchup_snap,
-        [SelectedScenarioInput(scenario_id="SEA_TET_SPEND", start_month=3, magnitude_band="HIGH")],
-    )
-    assert res_catchup.status == "adjusted"
-    assert res_catchup.horizon_delta_months == 0
-    assert res_catchup.ef_build_months >= 1
-    assert res_catchup.scenario_comparisons[0].baseline_passed is False
-    assert res_catchup.scenario_comparisons[0].safe_passed is True
-    assert res_catchup.scenario_comparisons[0].safe_min_ef_vnd >= 0
-    # After ef_build_months, EF contributions strictly drop to 0
-    after_build = res_catchup.monthly_schedule[res_catchup.ef_build_months :]
-    assert after_build and all(pt.ef_contribution_vnd == 0 for pt in after_build)
-
-    # Case C: Priority 2 Minimal horizon extension (tight budget: surplus=4M, goal 24M/6m = 4M/mo, shock 4M in M3)
-    tight_snap = _make_snapshot(
-        income=14_000_000,
-        fixed=10_000_000,
-        variable=0,
-        initial_ef=0,
-        ef_soft_target=30_000_000,
-        horizon_months=6,
-        skip_emergency_fund=True,
-        goals=[
-            SolverGoal(
-                goal_id="g_tight",
-                title="Mua xe",
-                target_amount_vnd=24_000_000,
-                horizon_months=6,
-                priority="MEDIUM",
-                goal_type="PURCHASE",
-                existing_savings_vnd=0,
-            )
-        ],
-    )
-    res_ext = engine.recalculate_for_selected(
-        tight_snap,
-        [SelectedScenarioInput(scenario_id="UNEXP_MEDICAL", start_month=3, magnitude_band="MEDIUM")],
-    )
-    assert res_ext.status == "adjusted"
-    assert res_ext.horizon_delta_months >= 1
-    assert res_ext.adjusted_goals[0].horizon_months == 6 + res_ext.horizon_delta_months
-    assert res_ext.scenario_comparisons[0].safe_passed is True
-    assert res_ext.monthly_schedule[res_ext.ef_build_months].ef_contribution_vnd == 0
-
-    # Case D: Partial coverage when shock occurs too early/large (M2 shock > budget * 1)
-    early_snap = _make_snapshot(
-        income=14_000_000,
-        fixed=10_000_000,
-        variable=0,
-        initial_ef=0,
-        ef_soft_target=30_000_000,
-        horizon_months=6,
-        skip_emergency_fund=True,
-        goals=[
-            SolverGoal(
-                goal_id="g_early",
-                title="Mua xe",
-                target_amount_vnd=24_000_000,
-                horizon_months=6,
-                priority="MEDIUM",
-                goal_type="PURCHASE",
-                existing_savings_vnd=0,
-            )
-        ],
-    )
-    res_partial = engine.recalculate_for_selected(
-        early_snap,
-        [SelectedScenarioInput(scenario_id="SEA_TET_SPEND", start_month=2, magnitude_band="HIGH")],
-    )
-    assert res_partial.status == "partial_coverage"
-    assert res_partial.partial_coverage_note_vi is not None
-    assert (
-        res_partial.scenario_comparisons[0].safe_min_ef_vnd
-        >= res_partial.scenario_comparisons[0].baseline_min_ef_vnd
-    )
+    result = engine.recalculate_for_selected(snap, [
+        SelectedScenarioInput(scenario_id="INC_DROP_SHARP_ONE_M", start_month=2, magnitude_band="MEDIUM"),
+        SelectedScenarioInput(scenario_id="UNEXP_MEDICAL", start_month=3, magnitude_band="HIGH"),
+    ])
+    comparisons = {case.scenario_id: case for case in result.scenario_comparisons}
+    income = comparisons["INC_DROP_SHARP_ONE_M"]
+    medical = comparisons["UNEXP_MEDICAL"]
+    assert income.safe_trace[1].income_vnd == 15 * _ADAPT_M
+    assert medical.safe_trace[2].unexpected_expense_vnd == 6 * _ADAPT_M
+    assert income.outcome_status == "RECOVERABLE"
+    assert medical.outcome_status == "UNAFFECTED"
+    assert result.adaptive_policy == "RECOVER"
+    assert result.recommended_additional_ef_vnd == 0
+    assert result.horizon_delta_months == 0
 
 
 # ---------------------------------------------------------------------------
@@ -999,3 +887,437 @@ def test_projection_series_exposes_per_goal_monthly_progress() -> None:
     g2_m20 = next(gv for gv in m20.goal_values if gv.goal_id == "g2")
     assert g2_m20.accumulated_vnd >= 40_000_000
     assert g2_m20.progress_ratio == 1.0
+
+# Acceptance oracles for the adaptive evolution contract.
+_ADAPT_M = 1_000_000
+
+
+def _adaptive_fixture(*, opening: int = 0, explicit_ef: int = 0, interest: float = 0):
+    from app.services.evolution_evaluator import build_baseline_schedule
+
+    snap = _make_snapshot(
+        income=20 * _ADAPT_M, fixed=8_500_000, variable=1_500_000, initial_ef=8 * _ADAPT_M,
+        ef_soft_target=25_500_000, skip_emergency_fund=True, goals=[
+            SolverGoal(
+                goal_id="g_demo", title="Mục tiêu", target_amount_vnd=48 * _ADAPT_M,
+                horizon_months=6, priority="MEDIUM", goal_type="PURCHASE",
+            )
+        ],
+    ).model_copy(update={"initial_available_cash_vnd": opening})
+    policy = load_policy()
+    p0 = build_baseline_schedule(snap, policy)
+    assert snap.baseline_goal_contributions["g_demo"] == 8 * _ADAPT_M
+    p0 = p0.model_copy(update={"monthly_entries": [
+        e.model_copy(update={
+            "goal_annual_rates_pct": {"g_demo": interest}, "ef_reserve_vnd": explicit_ef,
+            "total_contribution_vnd": 8 * _ADAPT_M + explicit_ef,
+        }) for e in p0.monthly_entries
+    ]})
+    return snap, p0, policy
+
+
+def _adaptive_case(snap, *, month=1, loss=0, expense=0, label="shock"):
+    from app.schemas.evolution import CompiledMonthlyDelta, ScenarioSpec
+    if not loss and not expense:
+        return compile_scenario(snap, scenario_id="BASE", category="BASE", source="BASE", title_vi="Cơ sở", events=[])
+    return ScenarioSpec(
+        scenario_id=label, fingerprint=label, category="ADVERSE", source="RULE_FALLBACK",
+        title_vi=label, evidence_status="CONFIRMED",
+        monthly_deltas=[CompiledMonthlyDelta(month_index=month, income_delta_vnd=-loss,
+                                            unexpected_expense_vnd=expense)],
+    )
+
+
+@pytest.mark.parametrize(("month", "loss", "expense", "transfers", "minimum_ef", "outcome"), [
+    pytest.param(1, 0, 0, [8, 8, 8, 8, 8, 8], 8, "UNAFFECTED", id="T01"),
+    pytest.param(2, 5, 0, [8, 7, 9, 8, 8, 8], 8, "RECOVERABLE", id="T02"),
+    pytest.param(3, 0, 6, [8, 8, 8, 8, 8, 8], 8, "UNAFFECTED", id="T03"),
+    pytest.param(3, 0, 15, [8, 8, 0, 10, 10, 10], 7, "DELAYED", id="T04"),
+    pytest.param(1, 0, 23, [0, 5, 10, 10, 10, 10], 0, "CRITICAL", id="T05"),
+    pytest.param(1, 0, 2, [8, 8, 8, 8, 8, 8], 8, "UNAFFECTED", id="T06"),
+])
+def test_adaptive_integer_oracles(month, loss, expense, transfers, minimum_ef, outcome):
+    from app.services.evolution_evaluator import assess_stress_outcome
+
+    snap, p0, policy = _adaptive_fixture()
+    result = evaluate_stress_schedule_on_scenario(
+        snap, p0, _adaptive_case(snap, month=month, loss=loss * _ADAPT_M, expense=expense * _ADAPT_M),
+        policy, adaptive_policy="RECOVER",
+    )
+    base = evaluate_stress_schedule_on_scenario(snap, p0, _adaptive_case(snap), policy)
+    assessed = assess_stress_outcome(result, base)
+    assert [pt.actual_contribution_vnd for pt in assessed.monthly_trace] == [v * _ADAPT_M for v in transfers]
+    assert assessed.min_ef_balance_vnd == minimum_ef * _ADAPT_M
+    assert assessed.outcome_status == outcome
+    if outcome == "CRITICAL":
+        first = assessed.monthly_trace[0]
+        assert first.unpaid_expense_vnd == 5 * _ADAPT_M
+        assert first.ef_withdrawal_vnd == 8 * _ADAPT_M
+        assert first.external_expense_paid_vnd == 28 * _ADAPT_M
+        assert assessed.monthly_trace[1].unpaid_expense_vnd == 0
+    if not expense and not loss:
+        assert [pt.closing_available_cash_vnd for pt in assessed.monthly_trace] == [
+            2 * _ADAPT_M * month for month in range(1, 7)
+        ]
+    if expense == 2:
+        assert assessed.monthly_trace[0].closing_available_cash_vnd == 0
+
+
+def _funding_conserves(snap, result):
+    previous_ef = snap.initial_ef_vnd
+    previous_goal = sum(g.existing_savings_vnd for g in snap.goals)
+    previous_cash = snap.initial_available_cash_vnd
+    for pt in result.monthly_trace:
+        assert pt.opening_available_cash_vnd == previous_cash
+        assert pt.starting_liquid_vnd == previous_ef
+        assert pt.closing_available_cash_vnd >= 0 and pt.ef_balance_vnd >= 0
+        assert all(balance >= 0 for balance in pt.goal_balances_vnd.values())
+        assert (
+            previous_cash + previous_ef + previous_goal + pt.opening_bill_reserve_vnd
+            + pt.income_vnd + pt.credited_interest_vnd
+        ) == pt.closing_available_cash_vnd + pt.ef_balance_vnd + pt.goal_total_balance_vnd + pt.external_expense_paid_vnd
+        previous_ef, previous_goal, previous_cash = pt.ef_balance_vnd, pt.goal_total_balance_vnd, pt.closing_available_cash_vnd
+
+
+def _decide(snap, choices, **kwargs):
+    from app.services.evolution_evaluator import build_safe_phased_plan
+    return build_safe_phased_plan(snap, [(sc, sc.title_vi) for sc in choices], load_policy(), **kwargs)
+
+
+def test_adaptive_t07_opening_cash_and_reserved_bills():
+    empty, schedule, policy = _adaptive_fixture()
+    funded = empty.model_copy(update={"initial_available_cash_vnd": 20 * _ADAPT_M})
+    scenario = _adaptive_case(empty, expense=23 * _ADAPT_M)
+    first = evaluate_stress_schedule_on_scenario(empty, schedule, scenario, policy)
+    second = evaluate_stress_schedule_on_scenario(funded, schedule, scenario, policy, adaptive_policy="ADAPT")
+    assert first.monthly_trace[0].unpaid_expense_vnd == 5 * _ADAPT_M
+    assert second.monthly_trace[0].unpaid_expense_vnd == 0
+    assert second.monthly_trace[0].ef_withdrawal_vnd == 0
+    assert second.monthly_trace[0].actual_contribution_vnd == 7 * _ADAPT_M
+    assert second.monthly_trace[0].closing_available_cash_vnd == 0
+    _funding_conserves(empty, first)
+    _funding_conserves(funded, second)
+    billed = funded.model_copy(update={
+        "initial_available_cash_vnd": 14 * _ADAPT_M, "initial_bill_reserve_vnd": 6 * _ADAPT_M,
+        "opening_bill_total_vnd": 6 * _ADAPT_M,
+    })
+    baseline = evaluate_stress_schedule_on_scenario(funded, schedule, _adaptive_case(funded), policy)
+    held = evaluate_stress_schedule_on_scenario(billed, schedule, _adaptive_case(billed), policy)
+    assert held.monthly_trace[0].closing_available_cash_vnd == baseline.monthly_trace[0].closing_available_cash_vnd
+    _funding_conserves(billed, held)
+
+
+def test_adaptive_t08_explicit_reserve_and_t09_goal_acceleration():
+    snap, p0, policy = _adaptive_fixture(explicit_ef=2 * _ADAPT_M)
+    base = _adaptive_case(snap)
+    result = evaluate_stress_schedule_on_scenario(snap, p0, base, policy)
+    assert [pt.ef_contribution_vnd for pt in result.monthly_trace] == [2 * _ADAPT_M] * 6
+    assert [pt.closing_available_cash_vnd for pt in result.monthly_trace] == [0] * 6
+    assert result.monthly_trace[-1].ef_balance_vnd == 20 * _ADAPT_M
+    _funding_conserves(snap, result)
+
+    accelerated = p0.model_copy(update={"monthly_entries": [
+        entry.model_copy(update={"ef_reserve_vnd": 0, "goal_contributions": {"g_demo": 10 * _ADAPT_M},
+                                 "total_contribution_vnd": 10 * _ADAPT_M})
+        for entry in p0.monthly_entries
+    ]})
+    faster = evaluate_stress_schedule_on_scenario(snap, accelerated, base, policy)
+    assert [pt.actual_contribution_vnd for pt in faster.monthly_trace] == [
+        value * _ADAPT_M for value in (10, 10, 10, 10, 8, 0)
+    ]
+    assert faster.monthly_trace[-1].closing_available_cash_vnd == 12 * _ADAPT_M
+    _funding_conserves(snap, faster)
+
+
+def test_adaptive_t10_locked_goal_and_caps():
+    snap, schedule, policy = _adaptive_fixture()
+    locked = snap.model_copy(update={"locked_goal_ids": ["g_demo"]})
+    sc = _adaptive_case(locked, month=2, loss=5 * _ADAPT_M)
+    evaluation = evaluate_stress_schedule_on_scenario(locked, schedule, sc, policy, adaptive_policy="RECOVER")
+    assert any(gate.gate_code == "LOCKED_GOAL_BREACHED" and gate.first_month == 2
+               for gate in evaluation.gate_violations)
+    assert evaluation.monthly_trace[1].actual_contribution_vnd == 0
+    assert evaluation.monthly_trace[1].ef_withdrawal_vnd == 0
+    capped = snap.model_copy(update={"monthly_budget_override_vnd": 7 * _ADAPT_M})
+    evaluation = evaluate_stress_schedule_on_scenario(capped, schedule, sc, policy, adaptive_policy="RECOVER")
+    assert all(pt.actual_contribution_vnd + pt.ef_contribution_vnd <= 7 * _ADAPT_M for pt in evaluation.monthly_trace)
+
+
+def test_adaptive_t11_reject_c3_when_normal_goal_worsens(monkeypatch):
+    from app.services import evolution_evaluator as evaluator
+
+    snap, _, _ = _adaptive_fixture()
+    built = []
+
+    def worse(snapshot, p0, **kwargs):
+        built.append(kwargs["target_ef_build_vnd"])
+        return p0.model_copy(update={
+            "schedule_id": "invalid_reserve", "is_baseline": False,
+            "monthly_entries": [
+                entry.model_copy(update={
+                    "goal_contributions": {}, "ef_reserve_vnd": 10 * _ADAPT_M,
+                    "total_contribution_vnd": 10 * _ADAPT_M,
+                }) for entry in p0.monthly_entries
+            ],
+        })
+
+    monkeypatch.setattr(evaluator, "_build_p1_candidate_schedule", worse)
+    chosen = _decide(snap, [_adaptive_case(snap, month=3, expense=23 * _ADAPT_M)])
+    assert built
+    assert chosen.recommended_additional_ef_vnd == 0
+    assert chosen.base_goal_outcomes[0].shortfall_vnd == 0
+    assert chosen.adjusted_goals == snap.goals
+
+
+def test_adaptive_t12_recovery_skips_reserve(monkeypatch):
+    from app.services import evolution_evaluator as evaluator
+
+    snap, _, _ = _adaptive_fixture()
+    def unexpected(*args, **kwargs):
+        raise AssertionError("No residual harm to justify searching reserve amounts")
+
+    monkeypatch.setattr(evaluator, "_build_p1_candidate_schedule", unexpected)
+    result = _decide(snap, [
+        _adaptive_case(snap, month=2, loss=5 * _ADAPT_M, label="A"),
+        _adaptive_case(snap, month=3, expense=6 * _ADAPT_M, label="B"),
+    ])
+    assert result.adaptive_policy == "RECOVER"
+    assert result.candidates_evaluated == 3 and result.simulations_run == 9
+    assert not result.base_applicable
+    assert result.recommended_additional_ef_vnd == 0
+    assert result.base_goal_outcomes == result.baseline_goal_outcomes
+    assert [case.outcome_status for case in result.scenario_comparisons] == ["RECOVERABLE", "UNAFFECTED"]
+
+
+def test_adaptive_t13_residual_risk_and_t14_order_independent():
+    snap, _, _ = _adaptive_fixture()
+    shocks = [_adaptive_case(snap, month=3, expense=32 * _ADAPT_M, label="B"),
+              _adaptive_case(snap, month=2, loss=5 * _ADAPT_M, label="A")]
+    result = _decide(snap, shocks)
+    assert result == _decide(snap, shocks[::-1]) == _decide(snap, shocks)
+    assert 3 < result.candidates_evaluated <= 11
+    assert result.status == "partial_coverage"
+    assert result.residual_risks
+    for comparison in result.scenario_comparisons:
+        assert sum(pt.unpaid_expense_vnd for pt in comparison.safe_trace) <= sum(
+            pt.unpaid_expense_vnd for pt in comparison.baseline_trace
+        )
+
+
+def test_adaptive_t15_common_realized_prefix():
+    snap, plan, policy = _adaptive_fixture()
+    a = _adaptive_case(snap, month=2, loss=5 * _ADAPT_M, label="A")
+    b = a.model_copy(update={
+        "scenario_id": "B",
+        "monthly_deltas": [*a.monthly_deltas, _adaptive_case(snap, month=5, expense=14 * _ADAPT_M).monthly_deltas[0]],
+    })
+    first = evaluate_stress_schedule_on_scenario(snap, plan, a, policy, adaptive_policy="RECOVER")
+    second = evaluate_stress_schedule_on_scenario(snap, plan, b, policy, adaptive_policy="RECOVER")
+    assert first.monthly_trace[:4] == second.monthly_trace[:4]
+    _funding_conserves(snap, first)
+    _funding_conserves(snap, second)
+
+
+def test_adaptive_t16_priorities_and_actual_deadline():
+    snap, p0, policy = _adaptive_fixture()
+    small = snap.goals[0].model_copy(update={
+        "goal_id": "high", "target_amount_vnd": 5 * _ADAPT_M, "priority": "HIGH", "horizon_months": 2,
+    })
+    snap = snap.model_copy(update={"goals": [*snap.goals, small]})
+    p0 = p0.model_copy(update={"monthly_entries": [
+        e.model_copy(update={"goal_contributions": {"g_demo": 8 * _ADAPT_M, "high": 5 * _ADAPT_M}})
+        for e in p0.monthly_entries
+    ]})
+    ev = evaluate_stress_schedule_on_scenario(snap, p0, _adaptive_case(snap), policy, adaptive_policy="ADAPT")
+    assert ev.monthly_trace[0].actual_goal_contributions == {"high": 5 * _ADAPT_M, "g_demo": 5 * _ADAPT_M}
+    assert all("high" not in pt.actual_goal_contributions for pt in ev.monthly_trace[1:])
+    outcome = next(g for g in ev.goal_outcomes if g.goal_id == "high")
+    assert outcome.deadline_verified and outcome.evaluated_month == 2 and outcome.projected_balance_vnd == 5 * _ADAPT_M
+
+
+def test_adaptive_t17_horizon_is_milestone_not_deadline():
+    snap, _, _ = _adaptive_fixture()
+    snap = snap.model_copy(update={"goals": [snap.goals[0].model_copy(update={"horizon_months": 18})]})
+    result = _decide(snap, [_adaptive_case(snap, expense=2 * _ADAPT_M)])
+    outcome = result.base_goal_outcomes[0]
+    assert outcome.evaluated_month == 6 and not outcome.deadline_verified
+    assert outcome.milestone_target_vnd is not None
+    assert any("mốc cuối mô phỏng" in risk for risk in result.residual_risks)
+
+
+def test_adaptive_t18_t23_evolution_and_saved_base_round_trip(api_client: TestClient, db):
+    from app.services.evolution_snapshot import build_planning_snapshot
+
+    session = "evo-adaptive-round-trip"
+    _configure_manual_session(api_client, session, income=20 * _ADAPT_M, fixed=8_500_000, variable=1_500_000,
+                              initial_ef=8 * _ADAPT_M, db=db)
+    prefix = f"/api/v1/planner/sessions/{session}/plan"
+    base_payload = {"goals": [{
+        "goal_id": "goal", "title": "Mục tiêu test", "target_amount_vnd": 48 * _ADAPT_M,
+        "horizon_months": 6, "goal_type": "PURCHASE",
+    }], "risk_level": 1, "skip_emergency_fund": True}
+    preview = api_client.post(f"{prefix}/solve", json=base_payload | {"preview": True})
+    assert preview.status_code == 200, preview.text
+    initial = api_client.post(f"{prefix}/evolve-preview", json=base_payload)
+    assert initial.status_code == 200, initial.text
+    body = initial.json()
+    assert body["ef_soft_target_vnd"] == 0
+    baseline_entries = body["baseline_schedule"]["monthly_entries"]
+    assert all(entry["ef_reserve_vnd"] == 0 for entry in baseline_entries)
+    assert baseline_entries[0]["total_contribution_vnd"] == preview.json()["planned_monthly_vnd"]
+    scenario = {k: body["stress_scenarios"][0][k] for k in ("scenario_id", "start_month", "magnitude_band")}
+    evolved = api_client.post(f"{prefix}/evolve-recalculate", json=base_payload | {
+        "expected_snapshot_version": body["snapshot_version"], "selected_scenarios": [scenario],
+    })
+    assert evolved.status_code == 200, evolved.text
+    assert evolved.json()["preview_only"] and not evolved.json()["base_applicable"]
+    saved = api_client.post(f"{prefix}/solve", json=base_payload | {"preview": False})
+    assert saved.status_code == 200, saved.text
+    for key in ("planned_monthly_vnd", "goal_allocations", "allocations_by_product"):
+        assert saved.json()[key] == preview.json()[key]
+    persisted = db.get(FinancialPlan, saved.json()["plan_id"])
+    assert persisted.simulation_json["skip_emergency_fund"]
+    assert "monthly_schedule" not in persisted.simulation_json
+
+    explicit = SolverGoal(
+        goal_id="reserve", title="Quỹ do tôi chọn", target_amount_vnd=4 * _ADAPT_M,
+        horizon_months=2, existing_savings_vnd=0, goal_type="EMERGENCY",
+    )
+    snap = build_planning_snapshot(db, session, EvolutionPreviewRequest(goals=[explicit], risk_level=1))
+    assert snap.initial_ef_vnd == 8 * _ADAPT_M
+    assert snap.baseline_goal_contributions["reserve"] > 0
+    assert "__emergency_fund__" not in snap.baseline_goal_contributions
+
+
+def test_adaptive_t21_candidate_budget_and_partial_result():
+    snap, _, _ = _adaptive_fixture()
+    choices = [_adaptive_case(snap, month=3, expense=(30 + i) * _ADAPT_M, label=str(i)) for i in range(4)]
+    result = _decide(snap, choices, max_candidates=2, max_simulations=10)
+    assert result.candidates_evaluated == 2 and result.simulations_run == 10 and result.search_limited
+    assert result.status == "partial_coverage" and result.residual_risks
+    assert result.recommended_additional_ef_vnd == 0
+    assert min(c.safe_min_ef_vnd for c in result.scenario_comparisons) >= 0
+    exp = _decide(snap, choices, deadline=0, clock=lambda: 1)
+    assert exp.candidates_evaluated == 1 and exp.simulations_run == 5 and exp.search_limited
+
+
+def test_adaptive_interest_reconciles_actual_transfers():
+    from decimal import Decimal, localcontext
+
+    snap, plan, policy = _adaptive_fixture(interest=4.75)
+    case = _adaptive_case(snap, month=2, loss=5 * _ADAPT_M)
+    ev = evaluate_stress_schedule_on_scenario(snap, plan, case, policy, adaptive_policy="RECOVER")
+    with localcontext() as ctx:
+        ctx.prec = 64
+        expected = Decimal(0)
+        rate = Decimal("4.75") / Decimal(1200)
+        for point, amount in zip(ev.monthly_trace, [8, 7, 9, 8, 8, 8], strict=True):
+            expected *= 1 + rate
+            paid = min(amount * _ADAPT_M, max(0, 48 * _ADAPT_M - int(expected)))
+            assert point.actual_contribution_vnd == paid
+            expected += paid
+            assert point.goal_balances_vnd["g_demo"] == int(expected)
+    _funding_conserves(snap, ev)
+
+
+def test_adaptive_t25_seeded_monthly_invariants():
+    from random import Random
+
+    rng = Random(15)
+    for _ in range(24):
+        snap, p0, policy = _adaptive_fixture(opening=rng.randint(0, 20) * _ADAPT_M)
+        case = _adaptive_case(snap, month=rng.randint(1, 6), expense=rng.randint(0, 34) * _ADAPT_M, label="A")
+        other = _adaptive_case(snap, month=rng.randint(1, 6), loss=rng.randint(1, 21) * _ADAPT_M, label="B")
+        ev = evaluate_stress_schedule_on_scenario(snap, p0, case, policy, adaptive_policy="RECOVER")
+        _funding_conserves(snap, ev)
+        assert all(pt.actual_contribution_vnd + pt.ef_contribution_vnd <= 10 * _ADAPT_M for pt in ev.monthly_trace)
+        assert all(pt.goal_balances_vnd["g_demo"] <= 48 * _ADAPT_M for pt in ev.monthly_trace)
+        assert evaluate_stress_schedule_on_scenario(snap, p0, case, policy, adaptive_policy="RECOVER") == ev
+        assert _decide(snap, [case, other]) == _decide(snap, [other, case])
+
+
+def test_adaptive_t07_settled_calendar_entries_count_only_once():
+    snap, schedule, policy = _adaptive_fixture(opening=14 * _ADAPT_M)
+    snap = snap.model_copy(update={
+        "initial_wallet_vnd": 20 * _ADAPT_M, "initial_bill_reserve_vnd": 6 * _ADAPT_M,
+        "opening_bill_total_vnd": 6 * _ADAPT_M, "opening_paid_bill_vnd": 2 * _ADAPT_M,
+        "opening_received_income_vnd": 4 * _ADAPT_M,
+    })
+    measured = evaluate_stress_schedule_on_scenario(snap, schedule, _adaptive_case(snap), policy)
+    first, second = measured.monthly_trace[:2]
+    assert first.income_vnd == 16 * _ADAPT_M and first.essential_expense_vnd == 6_500_000
+    assert first.external_expense_paid_vnd == 8 * _ADAPT_M
+    assert first.closing_available_cash_vnd == 20 * _ADAPT_M
+    assert second.income_vnd == 20 * _ADAPT_M and second.essential_expense_vnd == 8_500_000
+    _funding_conserves(snap, measured)
+
+
+@pytest.mark.asyncio
+async def test_adaptive_t19_hypothetical_bonus_stays_out_of_base():
+    bonus = AggregatedSignal(
+        signal_id="bonus", signal_type="HISTORICAL_BONUS", month_offset=-1, amount_band_vnd=3 * _ADAPT_M,
+        occurrence_count=1, label_vi="Khoản thưởng",
+    )
+    snap, _, policy = _adaptive_fixture()
+    snap = snap.model_copy(update={"signals": [bonus]})
+    engine = PlanEvolutionEngine(policy=policy, settings=LLMSettings(_env_file=None, plan_evolution_ai_enabled=False))
+    response = await engine.evolve(snap)
+    assert response.baseline_evaluation
+    assert all(pt.income_vnd == 20 * _ADAPT_M for pt in response.baseline_evaluation.base_evaluation.monthly_trace)
+    assert len(response.opportunities) == 1 and response.opportunities[0].evidence_status == "HYPOTHESIS"
+    assert response.opportunities[0].evaluation.monthly_trace[3].income_vnd == 23 * _ADAPT_M
+    assert response.simulations_run == 2 + len(response.stress_scenarios)
+
+
+def test_adaptive_t22_calendar_changes_stale_version(api_client: TestClient, db):
+    from app.services.sandbox_adapter import planning_date
+
+    session = "evo-opening-calendar"
+    _configure_manual_session(api_client, session, db=db)
+    root = f"/api/v1/planner/sessions/{session}"
+    preflight = {"goals": [{
+        "goal_id": "test", "title": "Test", "target_amount_vnd": 12 * _ADAPT_M,
+        "horizon_months": 6, "goal_type": "PURCHASE",
+    }]}
+    before = api_client.post(f"{root}/plan/evolve-preview", json=preflight)
+    assert before.status_code == 200, before.text
+    today = planning_date()
+    update = api_client.put(f"{root}/cashflow/schedule", json={
+        "month": today.replace(day=1).isoformat(), "new_item_id": "manual-00000000000000000000000000000015",
+        "entry": {"kind": "BILL", "name": "Tiền nhà", "amount_vnd": 6 * _ADAPT_M,
+                  "due_date": today.isoformat(), "settled": False},
+    })
+    assert update.status_code == 200, update.text
+    first_case = before.json()["stress_scenarios"][0]
+    previous_snapshot = before.json()["snapshot_version"]
+    after = api_client.post(f"{root}/plan/evolve-recalculate", json=preflight | {
+        "expected_snapshot_version": previous_snapshot,
+        "selected_scenarios": [{key: first_case[key] for key in ("scenario_id", "start_month", "magnitude_band")}],
+    })
+    assert after.status_code == 409, after.text
+
+
+def test_adaptive_t18_named_reserve_remains_earmarked_after_contribution(api_client: TestClient, db):
+    from app.services.evolution_snapshot import build_planning_snapshot
+
+    user = "evo-named-reserve"
+    _configure_manual_session(api_client, user, income=20 * _ADAPT_M, fixed=8_500_000, variable=1_500_000,
+                              initial_ef=8 * _ADAPT_M, db=db)
+    prefix = f"/api/v1/planner/sessions/{user}/plan"
+    named = SolverGoal(
+        goal_id="named_reserve", title="Quỹ do tôi đặt", target_amount_vnd=4 * _ADAPT_M,
+        horizon_months=2, existing_savings_vnd=0, goal_type="EMERGENCY",
+    )
+    plan = api_client.post(f"{prefix}/solve", json={
+        "goals": [named.model_dump(mode="json")], "risk_level": 1, "skip_emergency_fund": True, "preview": False,
+    })
+    assert plan.status_code == 200, plan.text
+    plan_id = plan.json()["plan_id"]
+    review = api_client.post(f"{prefix}/{plan_id}/execution-draft")
+    assert review.status_code == 200, review.text
+    receipt = api_client.post(f"{prefix}/{plan_id}/execute", json={"draft_id": review.json()["draft_id"], "confirm": True})
+    assert receipt.status_code == 200, receipt.text
+    db.expire_all()
+    snapshot = build_planning_snapshot(db, user, EvolutionPreviewRequest(plan_id=plan_id))
+    assert snapshot.initial_ef_vnd == 8 * _ADAPT_M
+    assert snapshot.baseline_goal_contributions["named_reserve"] > 0

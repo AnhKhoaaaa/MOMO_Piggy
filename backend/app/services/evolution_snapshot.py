@@ -17,17 +17,18 @@ from app.schemas.evolution import (
     PlanningSnapshot,
     StressProfileContext,
 )
-from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, SolverGoal
+from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, ProductId, SolverGoal
 from app.services.cashflow_service import CashflowService
 from app.services.errors import DomainValidationError
+from app.services.execution_service import ExecutionService
 from app.services.ledger_service import ServiceNotFoundError
 from app.services.planner_contracts import CashflowNotConfiguredError, PlanVersionConflictError
 from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
-from app.services.sandbox_adapter import SandboxAdapter, month_start, planning_date
+from app.services.sandbox_adapter import SandboxAdapter, get_planning_config, month_start, planning_date
 from app.services.suitability_service import get_session_suitability_cap
 
-EVOLUTION_CONFIG_VERSION = "2026.12.e2"
+EVOLUTION_CONFIG_VERSION = "2026.12.e3"
 
 _CATEGORY_LABELS_VI: dict[CashflowCategory, str] = {
     CashflowCategory.EXPENSE_FIXED: "Chi cố định",
@@ -251,6 +252,27 @@ def _extract_signals(
     return signals
 
 
+def _opening_cash(
+    wallet: int, schedule: CashflowSchedule | None, active_month: date, fixed_expenses: int,
+) -> tuple[int, int, int]:
+    """Partition the wallet without counting bill funding as discretionary cash.
+
+    Hold known bills in a separate month-one bucket. Outgoing items still under
+    review make the remaining opening wallet amount unverified. The monthly
+    model credits the bill bucket against expenses rather than charging it twice.
+    """
+    if schedule is None or schedule.month != active_month:
+        return 0, 0, 0
+    outgoing = [item for item in schedule.items if item.kind == "BILL" and item.settled is not True]
+    bills = sum(item.amount_vnd for item in outgoing if item.settled is False and item.due_date is not None)
+    uncertain = any(item.settled is None or item.due_date is None for item in outgoing)
+    if not schedule.items:
+        # An empty calendar cannot establish that regular obligations were paid.
+        bills = fixed_expenses
+    reserved = min(wallet, bills)
+    return (0 if uncertain else wallet - reserved), reserved, bills
+
+
 def build_planning_snapshot(
     db: Session,
     session_id: str,
@@ -305,11 +327,9 @@ def build_planning_snapshot(
         else (plan_row.risk_level_input if plan_row is not None else 3)
     )
     capped_risk = min(raw_risk, get_session_suitability_cap(db, session_id))
-    skip_ef = (
-        request.skip_emergency_fund
-        if request.skip_emergency_fund is not None
-        else bool((plan_sim or {}).get("skip_emergency_fund", False))
-    )
+    # The existing switch only suppresses the solver's synthetic EF allocation.
+    # Explicit EMERGENCY goals and the policy risk cap continue through the solver.
+    skip_ef = True
     budget_override = (
         request.monthly_budget_override_vnd
         if request.monthly_budget_override_vnd is not None
@@ -339,11 +359,38 @@ def build_planning_snapshot(
         )
     )
     initial_wallet_vnd = wallet_row.available_balance_vnd if wallet_row is not None else 0
+    config = get_planning_config(db, session_id)
+    active_month = month_start(effective_today, int(config.get("simulated_month_offset", 0)))
+    available_cash, bill_reserve, bills = _opening_cash(
+        initial_wallet_vnd, cashflow.schedule, active_month, cashflow.expense_fixed_vnd,
+    )
+    confirmed_current = [
+        item for item in cashflow.schedule.items
+        if item.settled is True and item.due_date is not None and month_start(item.due_date) == active_month
+    ] if cashflow.schedule and cashflow.schedule.month == active_month else []
+    paid_bills = sum(item.amount_vnd for item in confirmed_current if item.kind == "BILL")
+    received = sum(item.amount_vnd for item in confirmed_current if item.kind == "PAYDAY")
     initial_ef_vnd = cashflow.emergency_fund.current_vnd
+    if initial_ef_vnd and plan_row is not None:
+        attribution_plan = plan_row if plan_row.is_active else db.scalar(
+            select(FinancialPlan).where(FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active)
+        )
+        if attribution_plan is not None:
+            # Use the same read-only attribution as ExpenseCase funding. Named goals
+            # in the liquid product remain earmarked and cannot pay other expenses.
+            _, _, buckets = ExecutionService(db)._two_way_tracking(
+                session_id, attribution_plan, SandboxAdapter(db).bucket_balances(session_id),
+            )
+            for bucket in buckets:
+                if bucket.product_id == ProductId.TUI_THAN_TAI:
+                    initial_ef_vnd = min(initial_ef_vnd, sum(
+                        share.balance_vnd for share in bucket.goal_shares if share.goal_id == EMERGENCY_GOAL_ID
+                    ))
+                    break
     ef_soft_target_vnd = (
         request.ef_soft_target_override_vnd
         if request.ef_soft_target_override_vnd is not None
-        else cashflow.emergency_fund.target_vnd
+        else config.get("ef_assessed_target_vnd") or 0
     )
     ef_hard_floor_vnd = (
         min(initial_ef_vnd, cashflow.expense_fixed_vnd, ef_soft_target_vnd) // 2
@@ -382,6 +429,14 @@ def build_planning_snapshot(
         "config_version": EVOLUTION_CONFIG_VERSION,
         "horizon_months": horizon_months,
         "initial_wallet_vnd": initial_wallet_vnd,
+        "initial_available_cash_vnd": available_cash,
+        "initial_bill_reserve_vnd": bill_reserve,
+        "opening_bill_total_vnd": bills,
+        "opening_paid_bill_vnd": paid_bills,
+        "opening_received_income_vnd": received,
+        "cashflow_schedule": cashflow.schedule.model_dump(mode="json") if cashflow.schedule else None,
+        "baseline_goal_contributions": baseline_contributions,
+        "baseline_risk_cap_reason": baseline_sim.risk_cap_reason,
         "initial_ef_vnd": initial_ef_vnd,
         "ef_hard_floor_vnd": ef_hard_floor_vnd,
         "ef_soft_target_vnd": ef_soft_target_vnd,
@@ -419,6 +474,11 @@ def build_planning_snapshot(
         policy_version=active_policy.version,
         horizon_months=horizon_months,
         initial_wallet_vnd=initial_wallet_vnd,
+        initial_available_cash_vnd=available_cash,
+        initial_bill_reserve_vnd=bill_reserve,
+        opening_bill_total_vnd=bills,
+        opening_paid_bill_vnd=paid_bills,
+        opening_received_income_vnd=received,
         initial_ef_vnd=initial_ef_vnd,
         ef_hard_floor_vnd=ef_hard_floor_vnd,
         ef_soft_target_vnd=ef_soft_target_vnd,
