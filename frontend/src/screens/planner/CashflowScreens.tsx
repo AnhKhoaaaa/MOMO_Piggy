@@ -466,8 +466,12 @@ function CashflowAmounts({ data, detail, headingRef }: {
 export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps & { detail?: boolean }) {
   const scheduleOnly = useQueryParam("view") === "schedule" && !detail;
   const from = useQueryParam("from");
-  const returnPath = from === "contribution" ? "/app/debit" : from === "cashflow" ? "/app/cash-flow" : "/app/expense";
-  const returnLabel = from === "contribution" ? "Quay lại kỳ góp" : from === "cashflow" ? "Quay lại dòng tiền" : "Quay lại khoản chi gấp";
+  const caseId = useQueryParam("caseId");
+  const expensePath = caseId ? `/app/expense?caseId=${encodeURIComponent(caseId)}` : "/app/expense";
+  const returnPath = from === "contribution" ? "/app/debit" : from === "cashflow" ? "/app/cash-flow"
+    : from === "chat" ? "/app/plan?view=chat" : expensePath;
+  const returnLabel = from === "contribution" ? "Quay lại kỳ góp" : from === "cashflow" ? "Quay lại dòng tiền"
+    : from === "chat" ? "Quay lại trò chuyện" : "Quay lại khoản chi gấp";
   const api = plannerApi(sessionId);
   const cash = useApi(api.cashflow, [sessionId]);
   const review = usePlannerAction(api.reviewCashflow);
@@ -492,9 +496,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
     <CashflowSchedule
       sessionId={sessionId}
       schedule={data.schedule}
-      onSaved={() => {
-        void cash.reload();
-      }}
+      onSaved={cash.setData}
     />
   );
 

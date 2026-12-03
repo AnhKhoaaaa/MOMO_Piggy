@@ -246,6 +246,12 @@ class CashflowScheduleItem(PlannerModel):
 class CashflowSchedule(PlannerModel):
     month: date
     items: list[CashflowScheduleItem] = Field(default_factory=list)
+    as_of: date | None = None
+
+
+class CashflowSchedulePosting(PlannerModel):
+    month: date
+    item_id: Identifier
 
 
 @dataclass(frozen=True)

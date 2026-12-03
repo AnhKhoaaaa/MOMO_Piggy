@@ -36,6 +36,16 @@ def month_start(value: date, offset: int = 0) -> date:
     return date(index // 12, index % 12 + 1, 1)
 
 
+def cashflow_calendar_date(today: date, config: dict) -> date:
+    simulated_day = config.get("cashflow_simulated_day")
+    if simulated_day is None:
+        return today
+    offset = int(config.get("simulated_month_offset", 0))
+    first = month_start(today, offset)
+    last = month_start(today, offset + 1) - timedelta(days=1)
+    return first.replace(day=min(simulated_day, last.day))
+
+
 @dataclass(frozen=True)
 class ObservedTransaction:
     tx_id: str

@@ -9,7 +9,6 @@ export interface ExpenseTerms {
   walletFloorVnd: number;
   reserveFloorVnd: number;
   allowReserve: boolean;
-  calendarReviewed: boolean;
   protectedBillIds: string[];
   keepCurrentContributions: boolean;
   futureBudgetCapVnd: number | null;
@@ -40,6 +39,16 @@ export interface DueBill {
   dueDate: string;
 }
 
+export interface FundingScheduleEvent {
+  id: string;
+  name: string;
+  kind: "BILL" | "PAYDAY";
+  amountVnd: number;
+  dueDate: string | null;
+  recordedOn: string | null;
+  status: "POSTED" | "EXPECTED" | "OVERDUE" | "UNVERIFIED";
+}
+
 export interface ExpenseAlternative {
   allowReserve: boolean;
   status: "FEASIBLE" | "SHORTFALL" | "NEEDS_INPUT";
@@ -66,6 +75,7 @@ export interface ExpenseContextView {
   hasActivePlan: boolean;
   scheduleReady: boolean;
   scheduleWarnings: string[];
+  scheduleEvents?: FundingScheduleEvent[];
 }
 
 export interface ExpenseView {
@@ -108,6 +118,9 @@ export interface ExpenseView {
       walletAfterPaymentVnd: number | null;
       missingVnd: number;
       baselineShortfallVnd: number;
+      scheduleEvents?: FundingScheduleEvent[];
+      dependsOnExpectedIncome?: boolean;
+      limitingDate?: string | null;
     };
     earlierRefillVnd: number;
     recovery: {

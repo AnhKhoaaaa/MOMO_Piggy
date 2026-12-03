@@ -131,6 +131,64 @@ def test_expense_stale_balance_and_false_confirm(wallet,api_client,db_engine):
     assert balances(db_engine) == before
 
 
+def test_schedule_transactions_reconcile_once_and_keep_the_unpaid_amount_out_of_spendable_wallet(wallet, api_client, db_engine):
+    original = create(api_client, {"amount_vnd": 3*M, "due_date": wallet["due_date"], "allow_reserve": True})
+    assert original["review"]["funding"]["status"] == "FEASIBLE"
+    bill_id = original["review"]["funding"]["bills"][0]["id"]
+    today = planning_date()
+    month = today.replace(day=1).isoformat()
+    updated = api_client.put(BASE + "/cashflow/schedule", json={
+        "month": month, "item_id": bill_id,
+        "entry": {"kind": "BILL", "name": "Tiền học", "amount_vnd": 2*M, "due_date": today.isoformat(),
+                  "settled": True},
+    }).raise_for_status().json()
+    assert next(item for item in updated["schedule"]["items"] if item["id"] == bill_id)["settled"] is False
+    assert api_client.get(URL + "/context").json()["available_today_vnd"] == 2*M
+
+    before = balances(db_engine)
+    first = api_client.post(BASE + "/cashflow/schedule/record", json={"month": month, "item_id": bill_id}).raise_for_status().json()
+    second = api_client.post(BASE + "/cashflow/schedule/record", json={"month": month, "item_id": bill_id}).raise_for_status().json()
+    assert first["schedule"] == second["schedule"]
+    assert next(item for item in first["schedule"]["items"] if item["id"] == bill_id)["settled_on"] == today.isoformat()
+    after = balances(db_engine)
+    assert after[0]["EWALLET"] == 2*M
+    assert after[1] == before[1] + 1
+    context = api_client.get(URL + "/context").json()
+    assert context["available_today_vnd"] == 2*M
+    assert next(event for event in context["schedule_events"] if event["id"] == bill_id)["status"] == "POSTED"
+    assert api_client.get(URL + "/" + original["case_id"]).json()["requires_refresh"] is True
+
+    payroll_id = "manual-" + uuid4().hex
+    api_client.put(BASE + "/cashflow/schedule", json={
+        "month": month, "new_item_id": payroll_id,
+        "entry": {"kind": "PAYDAY", "name": "Lương", "amount_vnd": 8*M, "due_date": today.isoformat()},
+    }).raise_for_status()
+    assert api_client.get(URL + "/context").json()["wallet_vnd"] == 2*M
+    api_client.post(BASE + "/cashflow/schedule/record", json={"month": month, "item_id": payroll_id}).raise_for_status()
+    context = api_client.get(URL + "/context").json()
+    assert context["wallet_vnd"] == 10*M
+    assert next(event for event in context["schedule_events"] if event["id"] == payroll_id)["status"] == "POSTED"
+
+
+def test_opening_next_period_preserves_unpaid_bills_without_posting_income_or_expenses(wallet, api_client, db_engine):
+    plan = api_client.post(BASE + "/plan/solve", json={"skip_emergency_fund": True, "goals": [{
+        "goal_id": "goal", "title": "Mục tiêu", "target_amount_vnd": 3*M, "horizon_months": 6,
+    }]}).raise_for_status().json()
+    route = BASE + "/plan/" + plan["plan_id"]
+    draft = api_client.post(route + "/execution-draft").raise_for_status().json()
+    api_client.post(route + "/execute", json={"draft_id": draft["draft_id"], "confirm": True}).raise_for_status()
+    before = balances(db_engine)
+    opening = api_client.post(BASE + "/sandbox/advance-period?settle_regular=false").raise_for_status().json()
+    assert opening["credited_vnd"] == 0 and opening["movements"] == []
+    assert opening["new_wallet_balance_vnd"] == before[0]["EWALLET"]
+    assert balances(db_engine) == before
+    context = api_client.get(URL + "/context").raise_for_status().json()
+    assert context["today"] == opening["simulated_month"]
+    assert [(event["kind"], event["amount_vnd"], event["status"]) for event in context["schedule_events"]] == [
+        ("BILL", 2*M, "OVERDUE"),
+    ]
+
+
 @pytest.mark.parametrize("bill", [0, 6_500_000])
 def test_24m_expense_uses_spendable_wallet_after_bills(api_client, db_engine, bill):
     today = planning_date()
@@ -170,6 +228,61 @@ def test_24m_expense_uses_spendable_wallet_after_bills(api_client, db_engine, bi
         assert receipt["wallet_after_vnd"] == 0 and receipt["reserve_after_vnd"] == 4*M
 
 
+@pytest.mark.parametrize("rent_day", [5, 15])
+def test_24m_opening_balance_with_payday_and_dated_bills(api_client, db_engine, rent_day):
+    api_client.post(BASE + "/cashflow/analyze", json={"manual_cashflow": {
+        "income_stable_vnd": 12*M, "expense_fixed_vnd": 7*M, "expense_var_avg_vnd": 0,
+    }}).raise_for_status()
+    with Session(db_engine) as db:
+        adapter = SandboxAdapter(db)
+        adapter.account("expense-hard", "EWALLET").available_balance_vnd = 20*M
+        adapter.account("expense-hard", "TUI_THAN_TAI").available_balance_vnd = 8*M
+        update_planning_config(db, "expense-hard", simulated_period=2, simulated_month_offset=1, cashflow_simulated_day=1)
+        db.commit()
+    date_prefix = api_client.get(URL + "/context").json()["today"][:8]
+    month = date_prefix + "01"
+    schedule_ids = {}
+    for name, day, kind, amount in (
+        ("Lương", 10, "PAYDAY", 12*M),
+        ("Tiền nhà", rent_day, "BILL", 6_500_000),
+        ("Tiền điện", 20, "BILL", 450_000),
+    ):
+        item_id = "manual-" + uuid4().hex
+        schedule_ids[name] = item_id
+        api_client.put(BASE + "/cashflow/schedule", json={
+            "month": month, "new_item_id": item_id,
+            "entry": {"kind": kind, "name": name, "amount_vnd": amount, "due_date": f"{date_prefix}{day:02d}"},
+        }).raise_for_status()
+
+    original = balances(db_engine)
+    case = create(api_client, {"amount_vnd": 24*M, "due_date": month, "allow_reserve": True})
+    funding = case["review"]["funding"]
+    assert {event["status"] for event in funding["schedule_events"]} == {"EXPECTED"}
+    assert balances(db_engine) == original
+    response = confirm(api_client, case)
+    if rent_day == 5:
+        assert (funding["from_wallet_vnd"], funding["from_reserve_vnd"], funding["missing_vnd"]) == (
+            13_500_000, 8*M, 2_500_000,
+        )
+        assert response.status_code == 409
+        assert balances(db_engine) == original
+        return
+
+    assert funding["depends_on_expected_income"] is True
+    assert (funding["from_wallet_vnd"], funding["from_reserve_vnd"], funding["missing_vnd"]) == (20*M, 4*M, 0)
+    receipt = response.raise_for_status().json()["receipt"]
+    assert (receipt["wallet_after_vnd"], receipt["reserve_after_vnd"]) == (0, 4*M)
+    for name in ("Lương", "Tiền nhà", "Tiền điện"):
+        api_client.post(BASE + "/cashflow/schedule/record", json={
+            "month": month, "item_id": schedule_ids[name],
+        }).raise_for_status()
+    after = api_client.get(URL + "/context").raise_for_status().json()
+    assert after["today"] == date_prefix + "20"
+    assert after["wallet_vnd"] == 5_050_000
+    assert after["available_today_vnd"] == 5_050_000
+    assert {event["status"] for event in after["schedule_events"]} == {"POSTED"}
+
+
 def test_expense_concurrent_double_submit(wallet,api_client,db_engine):
     v = create(api_client,wallet)
     _,tx,_ = balances(db_engine)
@@ -200,9 +313,9 @@ def test_expense_real_plan_shared_budget(wallet,api_client,db_engine):
     assert api_client.post(URL,json=wallet|{"flexible_goal_id":"foreign"}).status_code == 422
 
 
-def test_expense_unreviewed_future_and_oversized_inputs(wallet,api_client):
+def test_expense_does_not_require_calendar_checkbox_and_rejects_invalid_inputs(wallet,api_client):
     v = create(api_client,wallet|{"calendar_reviewed":False})
-    assert confirm(api_client,v).status_code == 409
+    assert v["review"]["funding"]["status"] == "FEASIBLE"
     future = create(api_client,wallet|{"due_date":"2099-01-01"})
     assert future["review"]["funding"]["status"] == "NEEDS_INPUT"
     for val in (True,0, -1, "3000", 2**53):
@@ -308,7 +421,7 @@ def test_expense_context_alternatives_and_risk_lock_warning(wallet, api_client, 
 
 
 def test_unreviewed_expense_does_not_report_certainty(wallet, api_client):
-    view = create(api_client, wallet | {"amount_vnd": M, "calendar_reviewed": False})
+    view = create(api_client, wallet | {"amount_vnd": M, "protected_bill_ids": ["missing-bill"]})
     funding = view["review"]["funding"]
     assert funding["status"] == "NEEDS_INPUT"
     assert funding["available_after_payment_vnd"] is None

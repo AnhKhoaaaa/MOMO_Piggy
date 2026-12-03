@@ -43,7 +43,7 @@ from app.schemas.planner import (
     SolverGoal,
     WithdrawalCapacity,
 )
-from app.services.cashflow_schedule import withdrawal_capacity
+from app.services.cashflow_schedule import carry_unpaid_bills, withdrawal_capacity
 from app.services.period_surplus import distribute_extra
 from app.services.cashflow_service import CashflowService, require_reviewed_cashflow
 from app.services.emergency_reserve import earmarked_liquid_vnd
@@ -197,7 +197,7 @@ class ExecutionService:
     def _withdrawal_capacity(
         self, session_id: str, current: CashflowAnalyzeResponse, today: date, wallet_vnd: int,
     ) -> WithdrawalCapacity:
-        period, offset, _ = self._period_context(session_id, today)
+        period, offset, active_month = self._period_context(session_id, today)
         if offset > 0:
             contributed_vnd = self.contributed_in_period(session_id, period)
         else:
@@ -205,8 +205,9 @@ class ExecutionService:
             end = datetime.combine(month_start(today, 1), time.min, PLANNING_TZ)
             contributed_vnd = self._executed_vnd_between(session_id, start, end)
         budget = current.period_budget_vnd if current.period_budget_vnd is not None else current.safe_surplus_vnd
+        schedule_date = current.schedule.as_of if current.schedule and current.schedule.month == active_month else None
         return withdrawal_capacity(
-            current.schedule, today=today, wallet_vnd=wallet_vnd,
+            current.schedule, today=schedule_date or today, wallet_vnd=wallet_vnd,
             remaining_monthly_vnd=max(0, budget - contributed_vnd),
         )
 
@@ -683,7 +684,7 @@ class ExecutionService:
             if int(event.get("simulated_period", 1)) == period
         )
 
-    def advance_period(self, session_id: str) -> AdvancePeriodResponse:
+    def advance_period(self, session_id: str, *, settle_regular: bool = True) -> AdvancePeriodResponse:
         lock_session(self.db, session_id)
         active = self.db.scalar(
             select(FinancialPlan)
@@ -694,7 +695,7 @@ class ExecutionService:
             raise ServiceNotFoundError("Chưa có kế hoạch đang chạy để chuyển sang kỳ tiếp theo.")
         now = utc_now()
         today = planning_date(now)
-        current_period, month_offset, _ = self._period_context(session_id, today)
+        current_period, month_offset, current_month = self._period_context(session_id, today)
         cashflow = CashflowService(self.db, today=today).analyze(session_id)
         require_reviewed_cashflow(cashflow)
         if (
@@ -709,37 +710,45 @@ class ExecutionService:
 
         simulation = SimulationResult.model_validate(active.simulation_json)
         self._require_current_simulation(simulation)
-        # Replay the profile's regular income and bills as sandbox movements.
-        # The spending limit stays conservative even when cash rounding leaves a few extra VND.
         wallet = self.adapter.account(session_id)
-        clearing = self.adapter.account(session_id, "INTERNAL_SETTLEMENT")
-        net = cashflow.income_stable_vnd - cashflow.expense_fixed_vnd - cashflow.expense_var_avg_vnd
-        if wallet.available_balance_vnd + net < 0:
-            raise PlanVersionConflictError("Ví và thu nhập kỳ mới không đủ trả chi phí định kỳ mô phỏng.")
         movements = []
-        for code, label, direction, amount in (
-            ("income", "Thu nhập ổn định", "INFLOW", cashflow.income_stable_vnd),
-            ("fixed", "Chi cố định", "OUTFLOW", cashflow.expense_fixed_vnd),
-            ("variable", "Chi sinh hoạt biến đổi", "OUTFLOW", cashflow.expense_var_avg_vnd),
-        ):
-            if not amount:
-                continue
-            source, destination = (clearing, wallet) if direction == "INFLOW" else (wallet, clearing)
-            tx = LedgerService.execute_transfer(
-                self.db, session_id, source.id, destination.id, amount,
-                idempotency_key=f"period:{next_period}:{code}",
-                memo=f"{label} mô phỏng kỳ {next_period} ({next_month:%m/%Y})",
-            )
-            tx.cashflow_source = "PERIOD_SETTLEMENT"
-            movements.append(PeriodMovement(direction=direction, label=label, amount_vnd=amount, transaction_id=tx.id))
-        credit_vnd = max(0, net)
+        credit_vnd = 0
+        schedule_updates = {}
+        if settle_regular:
+            # Keep the existing batch simulation for callers that request a completed period.
+            clearing = self.adapter.account(session_id, "INTERNAL_SETTLEMENT")
+            net = cashflow.income_stable_vnd - cashflow.expense_fixed_vnd - cashflow.expense_var_avg_vnd
+            if wallet.available_balance_vnd + net < 0:
+                raise PlanVersionConflictError("Ví và thu nhập kỳ mới không đủ trả chi phí định kỳ mô phỏng.")
+            for code, label, direction, amount in (
+                ("income", "Thu nhập ổn định", "INFLOW", cashflow.income_stable_vnd),
+                ("fixed", "Chi cố định", "OUTFLOW", cashflow.expense_fixed_vnd),
+                ("variable", "Chi sinh hoạt biến đổi", "OUTFLOW", cashflow.expense_var_avg_vnd),
+            ):
+                if not amount:
+                    continue
+                source, destination = (clearing, wallet) if direction == "INFLOW" else (wallet, clearing)
+                tx = LedgerService.execute_transfer(
+                    self.db, session_id, source.id, destination.id, amount,
+                    idempotency_key=f"period:{next_period}:{code}",
+                    memo=f"{label} mô phỏng kỳ {next_period} ({next_month:%m/%Y})",
+                )
+                tx.cashflow_source = "PERIOD_SETTLEMENT"
+                movements.append(PeriodMovement(direction=direction, label=label, amount_vnd=amount, transaction_id=tx.id))
+            credit_vnd = max(0, net)
+        else:
+            schedule_updates["cashflow_schedule"] = {
+                "month": next_month.isoformat(), "items": carry_unpaid_bills(cashflow.schedule, current_month),
+            }
 
         update_planning_config(
             self.db,
             session_id,
             simulated_period=next_period,
             simulated_month_offset=next_offset,
+            cashflow_simulated_day=None if settle_regular else 1,
             installment_proposal=None,
+            **schedule_updates,
         )
         goals = [SolverGoal.model_validate(g) for g in active.goals_json]
         contributions = active.goal_contributions_json or None

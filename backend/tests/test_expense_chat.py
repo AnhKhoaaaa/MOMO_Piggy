@@ -162,7 +162,9 @@ def test_urgent_expense_chat_creates_case_and_preserves_plan(
     assert case["terms"]["allow_reserve"] is False
     assert case["terms"]["calendar_reviewed"] is False
     assert case["terms"]["protected_bill_ids"] == [configured_session["bill_id"]]
-    assert case["review"]["funding"]["status"] == "NEEDS_INPUT"
+    assert case["review"]["funding"]["status"] == "SHORTFALL"
+    assert case["review"]["funding"]["from_wallet_vnd"] == 2 * M
+    assert case["review"]["funding"]["schedule_events"][0]["status"] == "EXPECTED"
     assert case["review"]["alternatives"]["keep_reserve"]["missing_vnd"] == M
     assert case["review"]["alternatives"]["use_reserve"]["missing_vnd"] == 0
     assert "Tiền học" in result["ai_explanation"]

@@ -60,7 +60,7 @@ export interface Cashflow extends ManualCashflow {
   emergencyFund: { currentVnd: number; targetVnd: number; isSufficient: boolean; earmarkedVnd?: number };
   leaks: { category: string; monthlyAvgVnd: number; suggestedCutVnd: number }[];
   uncategorizedReviewItems: { txId: string; amountVnd: number; date: string; memo: string }[];
-  schedule: { month: string; items: CashflowScheduleItem[] } | null;
+  schedule: { month: string; items: CashflowScheduleItem[]; asOf?: string | null } | null;
 }
 
 export interface CashflowCategoryGroup {
@@ -870,6 +870,8 @@ export function plannerApi(sessionId: string) {
       newItemId?: string;
       entry: CashflowScheduleEntry | null;
     }) => request<Cashflow>("PUT", base + "/cashflow/schedule", { body }),
+    recordSchedule: (month: string, itemId: string) =>
+      request<Cashflow>("POST", base + "/cashflow/schedule/record", { body: { month, itemId } }),
     chat: () => request<ChatState>("GET", base + "/chat"),
     generate: (body: { rawText: string; preview: boolean; clarificationId?: string; riskLevel: number; riskLevelExplicit?: boolean; skipEmergencyFund?: boolean; reviewedPreviewId?: string }, applyChanges: boolean) =>
       commandRequest<PlanningResult>(sessionId, base + "/plan/generate", { body, query: { applyChanges }, timeoutMs: chatTimeoutMs }),
@@ -919,7 +921,8 @@ export function plannerApi(sessionId: string) {
     execute: (draft: Draft) => request<Receipt>("POST", base + plan(draft.planId) + "/execute", {
       body: { draftId: draft.draftId, confirm: true },
     }),
-    advancePeriod: () => request<AdvancePeriodResponse>("POST", base + "/sandbox/advance-period"),
+    advancePeriod: (settleRegular = true) =>
+      request<AdvancePeriodResponse>("POST", base + "/sandbox/advance-period", { query: { settleRegular } }),
     applyShockV2: (proposalId?: string) =>
       request<PlanningResult>("POST", base + "/plan/apply-shock-v2", {
         body: { proposalId: proposalId ?? null },

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from fractions import Fraction
+from hashlib import sha256
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.models import (
     CashflowTransactionMeta,
     ConsentRecord,
     DemoSession,
+    Transaction,
     UserCategoryRule,
 )
 from app.schemas.planner import (
@@ -31,6 +33,8 @@ from app.schemas.planner import (
     CashflowMonthCategory,
     CashflowMonthTotals,
     CashflowReportCategory,
+    CashflowSchedule,
+    CashflowSchedulePosting,
     CashflowScheduleUpdate,
     Direction,
     EmergencyFundStatus,
@@ -39,6 +43,7 @@ from app.schemas.planner import (
     OneOffExpenseItem,
     OneOffExpenseUpdate,
     ProductId,
+    SimulateTransactionRequest,
     UncategorizedReviewItem,
 )
 from app.services.cashflow_schedule import build_schedule, normalize
@@ -57,6 +62,7 @@ from app.services.policy_loader import PlannerPolicy, load_policy
 from app.services.sandbox_adapter import (
     ObservedTransaction,
     SandboxAdapter,
+    cashflow_calendar_date,
     month_start,
     planning_date,
 )
@@ -243,8 +249,10 @@ class CashflowService:
         current = result.schedule
         if request.month != current.month:
             raise PlanVersionConflictError("Tháng đã thay đổi. Hãy tải lại lịch thu chi.")
-        if request.item_id and all(item.id != request.item_id for item in current.items):
-            raise PlanVersionConflictError("Khoản thu chi đã thay đổi. Hãy tải lại danh sách.")
+        if request.item_id:
+            existing = next((item for item in current.items if item.id == request.item_id), None)
+            if existing is None or existing.settled is True:
+                raise PlanVersionConflictError("Khoản thu chi đã đổi hoặc có giao dịch ghi nhận. Hãy tải lại danh sách.")
         entry = request.entry
         if entry is not None:
             require_vnd(entry.amount_vnd, positive=True)
@@ -255,11 +263,10 @@ class CashflowService:
         saved = config.get("cashflow_schedule", {})
         items = dict(saved["items"]) if saved.get("month") == month else {}
         item_id = request.item_id or request.new_item_id
-        value = entry.model_dump(mode="json") if entry is not None else None
-        if value is not None and entry.settled is None and (items.get(item_id) or {}).get("settled") is True:
-            value["settled"] = True
+        value = entry.model_dump(mode="json", exclude={"settled"}) if entry is not None else None
         if request.new_item_id in items:
-            if items[item_id] != value:
+            previous = {key: value for key, value in (items[item_id] or {}).items() if key != "settled"}
+            if previous != value:
                 raise PlanVersionConflictError("Khoản thu chi đã được lưu. Hãy tải lại danh sách.")
             return result
         if len(items) >= 100 and item_id not in items:
@@ -268,6 +275,59 @@ class CashflowService:
         consent.configuration_json = {**config, "cashflow_schedule": {"month": month, "items": items}}
         self.db.flush()
         return self.analyze(session_id)
+
+    def post_schedule_item(self, session_id: str, request: CashflowSchedulePosting) -> CashflowAnalyzeResponse:
+        lock_session(self.db, session_id)
+        consent = self._lock_planning_consent(session_id)
+        current = self.analyze(session_id, persist=False)
+        schedule = current.schedule
+        if schedule is None or schedule.month != request.month:
+            raise PlanVersionConflictError("Tháng đã thay đổi. Hãy tải lại lịch thu chi.")
+        item = next((entry for entry in schedule.items if entry.id == request.item_id), None)
+        if item is None or item.due_date is None or item.settled is None:
+            raise PlanVersionConflictError("Hãy bổ sung thông tin khoản này trước khi ghi giao dịch.")
+        if item.settled:
+            return current
+
+        config = dict(consent.configuration_json)
+        posted_on = cashflow_calendar_date(self.today, config)
+        if config.get("cashflow_simulated_day") is not None:
+            posted_on = max(posted_on, item.due_date)
+            config["cashflow_simulated_day"] = posted_on.day
+        direction = "INFLOW" if item.kind == "PAYDAY" else "OUTFLOW"
+        key = sha256(f"{schedule.month}:{item.id}".encode()).hexdigest()
+        transfer = self.adapter.record_transaction(session_id, SimulateTransactionRequest(
+            direction=direction, amount_vnd=item.amount_vnd, memo=item.name,
+        ), key=f"schedule:{key}")
+        transfer.cashflow_source = "SCHEDULE_POSTING"
+        calendar = config.get("cashflow_schedule_postings", {})
+        postings = dict(calendar["items"]) if calendar.get("month") == schedule.month.isoformat() else {}
+        postings[item.id] = {"tx_id": transfer.id, "date": posted_on.isoformat(), "direction": direction}
+        config["cashflow_schedule_postings"] = {"month": schedule.month.isoformat(), "items": postings}
+        consent.configuration_json = config
+        self.db.flush()
+        return self.analyze(session_id, persist=False)
+
+    def _build_schedule(
+        self, session_id: str, config: dict, observed_rows: list[ObservedTransaction],
+        rows: list[ObservedTransaction] | None = None, categories: dict[str, CashflowCategory] | None = None,
+    ) -> CashflowSchedule:
+        today = cashflow_calendar_date(self.today, config)
+        calendar = config.get("cashflow_schedule_postings", {})
+        postings = calendar.get("items", {}) if calendar.get("month") == month_start(today).isoformat() else {}
+        linked: dict[str, ObservedTransaction] = {}
+        if postings:
+            entries = {entry["tx_id"]: (item_id, entry) for item_id, entry in postings.items()}
+            transactions = self.db.scalars(select(Transaction).where(
+                Transaction.demo_session_id == session_id, Transaction.id.in_(entries),
+                Transaction.status == "SUCCESS", Transaction.cashflow_source == "SCHEDULE_POSTING",
+            ))
+            for tx in transactions:
+                item_id, entry = entries[tx.id]
+                linked[item_id] = ObservedTransaction(
+                    tx.id, date.fromisoformat(entry["date"]), entry["direction"], tx.amount_vnd, tx.memo,
+                )
+        return build_schedule(today, config, rows, categories, observed_rows=observed_rows, linked_postings=linked)
 
     def update_one_off(self, session_id: str, request: OneOffExpenseUpdate) -> CashflowAnalyzeResponse:
         lock_session(self.db, session_id)
@@ -439,7 +499,7 @@ class CashflowService:
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
                     aggregate_only=True,
                 ),
-                schedule=build_schedule(self.today, config, observed_rows=wallet_postings),
+                schedule=self._build_schedule(session_id, config, wallet_postings),
             )
             result._basis = CashflowBasis(
                 source="số thu chi bạn nhập",
@@ -627,7 +687,7 @@ class CashflowService:
             uncategorized_review_items=sorted(
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
             )[:3],
-            schedule=build_schedule(self.today, config, recurring_rows, categories, observed_rows=observed_rows),
+            schedule=self._build_schedule(session_id, config, observed_rows, recurring_rows, categories),
         )
 
         session = self.db.get(DemoSession, session_id)

@@ -33,6 +33,7 @@ from app.schemas.planner import (
     CashflowCategoryReviewUpdate,
     CashflowReportCategory,
     CashflowScheduleUpdate,
+    CashflowSchedulePosting,
     CashflowSetupResponse,
     ChatMessage,
     Direction,
@@ -166,6 +167,15 @@ def update_cashflow_schedule(
     session_id: str, payload: CashflowScheduleUpdate, db: DatabaseSession,
 ) -> CashflowAnalyzeResponse:
     result = CashflowService(db).update_schedule(session_id, payload)
+    db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/cashflow/schedule/record", response_model=CashflowAnalyzeResponse)
+def record_cashflow_schedule(
+    session_id: str, payload: CashflowSchedulePosting, db: DatabaseSession,
+) -> CashflowAnalyzeResponse:
+    result = CashflowService(db).post_schedule_item(session_id, payload)
     db.commit()
     return result
 
@@ -386,10 +396,10 @@ def execute_plan(
     response_model=AdvancePeriodResponse,
 )
 def advance_sandbox_period(
-    session_id: str, db: DatabaseSession
+    session_id: str, db: DatabaseSession, settle_regular: bool = True,
 ) -> AdvancePeriodResponse:
     """Advance the Sandbox simulation to the next monthly period."""
-    result = ExecutionService(db).advance_period(session_id)
+    result = ExecutionService(db).advance_period(session_id, settle_regular=settle_regular)
     db.commit()
     return result
 

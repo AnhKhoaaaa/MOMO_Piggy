@@ -794,20 +794,24 @@ def test_http_confirmed_calendar_limits_drafts_and_rechecks_confirmation(api_cli
     set_schedule(salary_id, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-16")
     assert get_capacity()["available_now_vnd"] == 2_000_000
     set_schedule(salary_id, kind="PAYDAY", name="Lương", amount=10_000_000, due_date="2026-11-16", settled=True)
-    assert get_capacity()["available_now_vnd"] == 0  # Received income is already reflected in the wallet.
+    assert get_capacity()["available_now_vnd"] == 2_000_000  # A legacy flag does not post salary.
     set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-13")
     assert get_capacity()["limiting_date"] == "2026-11-15"  # Reserve an overdue unpaid bill now.
-    set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-13", settled=True)
+    for item_id in (salary_id, rent_id):
+        api_client.post(base + "/cashflow/schedule/record", json={
+            "month": "2026-11-01", "item_id": item_id,
+        }).raise_for_status()
     assert get_capacity()["available_now_vnd"] == 2_000_000
     receipt = api_client.post(plan_url + "/execute", json=confirmation)
     assert receipt.status_code == 200
-    assert receipt.json()["new_wallet_balance_vnd"] == 2_000_000
+    assert receipt.json()["new_wallet_balance_vnd"] == 7_000_000
 
-    set_schedule(rent_id, kind="BILL", name="Tiền nhà", amount=5_000_000, due_date="2026-11-17")
+    set_schedule("manual-" + "c" * 32, new=True, kind="BILL", name="Tiền điện", amount=500_000,
+                 due_date="2026-11-17")
     retry = api_client.post(plan_url + "/execute", json=confirmation)
     assert retry.status_code == 200
     assert retry.json() == receipt.json()
-    assert api_client.get(base + "/state").json()["wallet_balance_vnd"] == 2_000_000
+    assert api_client.get(base + "/state").json()["wallet_balance_vnd"] == 7_000_000
 
 
 def test_ui_restores_only_the_pending_draft_for_the_active_plan():

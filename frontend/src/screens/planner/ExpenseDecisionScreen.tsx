@@ -18,6 +18,8 @@ import { dateInVietnamese, vnd } from "@/core/format";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { inputClass, MissingCashflow, PlannerDetails, PlannerScreen, type SessionProps } from "./shared";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
+import { ExpenseFundingSchedule } from "./ExpenseFundingSchedule";
+import { concertExpense } from "./expensePresets";
 
 const displayDate = (date: string) => date.split("-").reverse().join("/");
 
@@ -36,7 +38,6 @@ function defaults(today?: string): ExpenseTerms {
     reserveFloorVnd: 0,
     protectedBillIds: [],
     keepCurrentContributions: false,
-    calendarReviewed: false,
     futureBudgetCapVnd: null,
     flexibleGoalId: null,
     periods: 2,
@@ -151,12 +152,16 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   const focusAfterPreview = useRef(false);
   const key = "piggy.expense:" + sessionId;
   const requestedCaseId = useQueryParam("caseId");
+  const requestedPreset = useQueryParam("preset");
+  const startsConcertDraft = requestedPreset === concertExpense.id && !requestedCaseId;
+  const backHref = startsConcertDraft ? "/app/debit" : "/app/plan";
   const [ctx, setCtx] = useState<ExpenseContextView | null>(null);
   const [missingCashflow, setMissingCashflow] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [terms, setTerms] = useState<ExpenseTerms>(() => defaults());
   const [latestRecovery, setLatestRecovery] = useState<ExpenseView["review"]["recovery"]>(null);
   const [view, setView] = useState<ExpenseView | null>(null);
+  const scheduleHref = `/app/cash-flow?view=schedule${view ? `&caseId=${encodeURIComponent(view.caseId)}` : ""}`;
   const [story, setStory] = useState("");
   const [hint, setHint] = useState("");
   const [ambiguousHint, setAmbiguousHint] = useState("");
@@ -172,7 +177,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
     async function restore() {
       try {
         const client = expenseApi(sessionId);
-        const id = requestedCaseId || sessionStorage.getItem(key);
+        const id = startsConcertDraft ? null : requestedCaseId || sessionStorage.getItem(key);
         const [contextResult, savedResult] = await Promise.allSettled([
           client.context(),
           id ? client.read(id) : Promise.resolve(null),
@@ -181,7 +186,10 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
         if (contextResult.status === "fulfilled") {
           setCtx(contextResult.value);
           setMissingCashflow(false);
-          if (savedResult.status !== "fulfilled" || !savedResult.value) {
+          if (startsConcertDraft) {
+            setView(null);
+            setTerms({ ...defaults(contextResult.value.today), amountVnd: concertExpense.amountVnd });
+          } else if (savedResult.status !== "fulfilled" || !savedResult.value) {
             setTerms((old) => ({
               ...old,
               dueDate: old.amountVnd ? old.dueDate : contextResult.value.today,
@@ -204,7 +212,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
     }
     void restore();
     return () => { active = false; };
-  }, [key, loadAttempt, requestedCaseId, sessionId]);
+  }, [key, loadAttempt, requestedCaseId, sessionId, startsConcertDraft]);
 
   useEffect(() => {
     if (!pendingCaseId || dirty) return;
@@ -265,7 +273,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   function restart() {
     sessionStorage.removeItem(key);
-    if (requestedCaseId) router.replace("/app/expense", { scroll: false });
+    if (requestedCaseId || startsConcertDraft) router.replace("/app/expense", { scroll: false });
     setLatestRecovery(null);
     setTerms(defaults(ctx?.today));
     setView(null);
@@ -349,7 +357,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   if (missingCashflow) {
     return (
-      <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+      <PlannerScreen title="Kiểm tra khoản chi gấp" back={backHref}>
         <MissingCashflow title="Nhập thu chi trước khi kiểm tra khoản chi gấp." />
       </PlannerScreen>
     );
@@ -357,7 +365,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   if (!ctx && !view) {
     return (
-      <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+      <PlannerScreen title="Kiểm tra khoản chi gấp" back={backHref}>
         {busy ? <p role="status" className="text-sm text-muted">Đang tải số tiền có thể dùng…</p> : (
           <>
             <Notice tone="warn" role="alert">Chưa tải được dữ liệu thu chi.</Notice>
@@ -373,7 +381,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   }
 
   return (
-    <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+    <PlannerScreen title="Kiểm tra khoản chi gấp" back={backHref}>
       {ctx && !receipt && (
         <Card className="space-y-2 border border-line">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -390,7 +398,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
             <span>Số dư ví mô phỏng</span><strong className="tnum">{vnd(ctx.walletVnd)}</strong>
           </div>
           {!ctx.scheduleReady && (
-            <Link className="inline-flex min-h-9 items-center text-xs font-semibold text-visor-700 underline" href="/app/cash-flow?view=schedule">
+            <Link className="inline-flex min-h-9 items-center text-xs font-semibold text-visor-700 underline" href={scheduleHref}>
               Kiểm tra lịch thu chi
             </Link>
           )}
@@ -494,6 +502,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
             </div>
           ) : (
             <Card className="space-y-3 border border-line">
+              {startsConcertDraft && <p className="text-sm font-semibold text-ink">{concertExpense.label}</p>}
               <div className="grid min-w-0 grid-cols-1 gap-3 @min-[540px]:grid-cols-2">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-muted">Khoản cần chi (đ)</span>
@@ -532,13 +541,6 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
               )}
 
               <div className="space-y-2.5">
-                <Checkbox
-                  checked={terms.calendarReviewed}
-                  onChange={(checked) => change({ calendarReviewed: checked })}
-                  className="text-xs"
-                >
-                  Tôi đã kiểm tra lịch thu chi.
-                </Checkbox>
                 <Checkbox
                   checked={terms.allowReserve}
                   onChange={(checked) => change({ allowReserve: checked })}
@@ -663,6 +665,11 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
           </h2>
           {!receipt && (
             <>
+              <ExpenseFundingSchedule
+                events={r.funding.scheduleEvents}
+                dependsOnExpectedIncome={r.funding.status === "FEASIBLE" && r.funding.dependsOnExpectedIncome}
+                scheduleHref={scheduleHref}
+              />
               {r.funding.status === "NEEDS_INPUT" && (
                 <Notice tone="info">
                   <strong>Cần thêm thông tin để tính khoản chi.</strong>
@@ -671,7 +678,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                       {r.funding.questions.map((q, index) => <li key={index}>{q}</li>)}
                     </ul>
                   </PlannerDetails>
-                  <Link href="/app/cash-flow?view=schedule" className="inline-flex min-h-9 items-center font-semibold underline">Kiểm tra lịch thu chi</Link>
+                  <Link href={scheduleHref} className="inline-flex min-h-9 items-center font-semibold underline">Kiểm tra lịch thu chi</Link>
                 </Notice>
               )}
 
@@ -708,9 +715,12 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
                   {r.funding.status === "FEASIBLE" ? "Đủ tiền · Chưa chi"
                     : r.funding.missingVnd > 0 ? `Còn thiếu ${vnd(r.funding.missingVnd)}` : "Chưa đủ tiền để chi"}
                 </h3>
-                <p className="tnum text-muted">
-                  Tiền dùng được từ ví sau khi chừa khoản phải trả <strong>{vnd(r.funding.walletCapacityVnd)}</strong>
-                </p>
+                <div className="space-y-1 tnum text-muted">
+                  {r.today === terms.dueDate && (
+                    <p>Chừa trong ví theo lịch <strong>{vnd(Math.max(0, r.walletVnd - r.funding.walletCapacityVnd))}</strong></p>
+                  )}
+                  <p>Tiền dùng được từ ví <strong>{vnd(r.funding.walletCapacityVnd)}</strong></p>
+                </div>
                 {!compareSources && (
                   <p className="tnum text-muted">
                     Từ ví {vnd(r.funding.fromWalletVnd)}

@@ -7,6 +7,7 @@ import { Checkbox, Notice, Tag } from "@/components/ui/primitives";
 import { expenseApi, hasDifferentExpenseSources, type ExpenseAlternative, type ExpenseTerms, type ExpenseView } from "@/core/api/expense";
 import { dateInVietnamese, vnd } from "@/core/format";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
+import { ExpenseFundingSchedule } from "./ExpenseFundingSchedule";
 import { PlannerDetails } from "./shared";
 
 function OptionTile({
@@ -160,6 +161,7 @@ export function InlineExpenseCard({
   }
 
   const detailHref = `/app/expense?caseId=${encodeURIComponent(caseId)}`;
+  const scheduleHref = `/app/cash-flow?view=schedule&from=chat&caseId=${encodeURIComponent(caseId)}`;
 
   if (loadedKey !== requestKey) {
     return <p className="rounded-field border border-line bg-canvas p-2.5 text-xs text-muted">Đang tải khoản chi…</p>;
@@ -284,7 +286,13 @@ export function InlineExpenseCard({
       )}
 
       {f.status !== "NEEDS_INPUT" && (
-        <p className="tnum text-muted">Tiền dùng được từ ví sau khi chừa khoản phải trả <strong>{vnd(f.walletCapacityVnd)}</strong></p>
+        <div className="space-y-1 tnum text-muted">
+          <p>Số dư ví <strong>{vnd(r.walletVnd)}</strong></p>
+          {r.today === view.terms.dueDate && (
+            <p>Chừa trong ví theo lịch <strong>{vnd(Math.max(0, r.walletVnd - f.walletCapacityVnd))}</strong></p>
+          )}
+          <p>Tiền dùng được từ ví <strong>{vnd(f.walletCapacityVnd)}</strong></p>
+        </div>
       )}
       {f.status === "FEASIBLE" && availableAfter != null && capacityShort && (
         <Notice tone="warn" className="text-xs leading-relaxed">
@@ -314,29 +322,17 @@ export function InlineExpenseCard({
         </Notice>
       )}
 
-      {f.bills.length > 0 && (
-        <PlannerDetails title="Các hóa đơn đã chừa tiền">
-          <ul>
-            {f.bills.map((bill) => <li key={bill.id}>{bill.name} · {vnd(bill.amountVnd)}</li>)}
-          </ul>
-        </PlannerDetails>
-      )}
-
-      <Checkbox
-        disabled={busy}
-        checked={view.terms.calendarReviewed}
-        onChange={(checked) => void updateTerms({ calendarReviewed: checked })}
-        className="text-xs"
-      >
-        Tôi đã kiểm tra lịch thu chi.
-      </Checkbox>
-
-      {f.questions.length > 0 && !view.terms.calendarReviewed && (
+      <ExpenseFundingSchedule
+        events={f.scheduleEvents}
+        dependsOnExpectedIncome={f.status === "FEASIBLE" && f.dependsOnExpectedIncome}
+        scheduleHref={scheduleHref}
+      />
+      {f.questions.length > 0 && (
         <Notice tone="info" className="text-xs">
           <span>{f.questions[0]}</span>
-          {(f.questions.some((q) => q.includes("lịch thu chi") || q.includes("ngày dự kiến"))) && (
+          {r.scheduleNeedsConfirmation && (
             <Link
-              href="/app/cash-flow?view=schedule"
+              href={scheduleHref}
               className="mt-1.5 inline-block font-semibold text-visor-700 underline"
             >
               Mở lịch thu chi →

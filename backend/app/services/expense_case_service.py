@@ -4,16 +4,16 @@ from datetime import date, datetime
 
 from typing import Literal
 
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database.base import utc_now
 from app.models import ConsentRecord, ExpenseCase
 from app.services.expense_attribution import outstanding, pending_cases
 from app.schemas.planner import CashflowAnalyzeResponse, PlannerStateResponse, PlannerModel, ProductId, SimulateTransactionRequest, Vnd
-from app.services.cashflow_schedule import withdrawal_capacity
 from app.services.cashflow_service import CashflowService, _period_budget
 from app.services.policy_loader import load_policy
-from app.services.expense_decision import DueBill, ExpenseTerms, ExpenseFunding, expense_funding
+from app.services.expense_decision import DueBill, ExpenseTerms, ExpenseFunding, FundingScheduleEvent, expense_funding
 from app.services.expense_plan_preview import ExpensePlanPreview, build_expense_plan_preview
 from app.services.expense_recovery import Commitment, RecoveryComparison, compare_budgets
 from app.services.execution_service import ExecutionService, FUND_GROUP_IDS
@@ -63,6 +63,7 @@ class ExpenseContextView(PlannerModel):
     has_active_plan: bool
     schedule_ready: bool
     schedule_warnings: list[str]
+    schedule_events: list[FundingScheduleEvent] = Field(default_factory=list)
 
 
 class ExpenseReview(PlannerModel):
@@ -195,9 +196,10 @@ def refresh_recovery(db: Session, sid: str, case_id: str) -> RecoveryComparison:
     return recovery_for(db, sid, terms, basis, 0)[1]
 
 
-def _effective_today(state: PlannerStateResponse, today: date) -> date:
-    # Advanced sandbox periods begin on the first day of that simulated month.
+def _effective_today(state: PlannerStateResponse, cash: CashflowAnalyzeResponse, today: date) -> date:
     if state.simulated_month and state.simulated_month != today.replace(day=1):
+        if cash.schedule and cash.schedule.month == state.simulated_month and cash.schedule.as_of:
+            return cash.schedule.as_of
         return state.simulated_month
     return today
 
@@ -242,40 +244,24 @@ def read_expense_context(db: Session, sid: str) -> ExpenseContextView:
     today = planning_date()
     state = ExecutionService(db).state(sid)
     cash = CashflowService(db, today=today).analyze(sid, persist=False)
-    today = _effective_today(state, today)
+    today = _effective_today(state, cash, today)
     reserve = cash.emergency_fund.current_vnd
-    schedule = cash.schedule
-    bills: list[DueBill] = []
-    warnings: list[str] = []
-    if schedule is None or schedule.month != month_start(today):
-        warnings.append("Lịch thu chi tháng hiện tại chưa đầy đủ.")
-    else:
-        for item in schedule.items:
-            if item.settled is True:
-                continue
-            if item.due_date is None or item.settled is None:
-                warnings.append(f"Chưa có ngày thu chi cho «{item.name}».")
-                continue
-            if item.kind == "BILL":
-                bills.append(DueBill(id=item.id, name=item.name, amount_vnd=item.amount_vnd, due_date=item.due_date))
-            elif item.due_date < today:
-                warnings.append(f"Khoản thu «{item.name}» đã quá ngày dự kiến.")
-    basis = plan_basis(state, cash, ExpenseTerms(amount_vnd=1, due_date=today))
+    terms = ExpenseTerms(amount_vnd=1, due_date=today)
+    funding = expense_funding(terms, today, state.wallet_balance_vnd, reserve, cash.schedule)
+    basis = plan_basis(state, cash, terms)
     return ExpenseContextView(
         used_transaction_history=get_planning_config(db, sid).get("manual") is None,
         today=today,
         wallet_vnd=state.wallet_balance_vnd,
-        available_today_vnd=withdrawal_capacity(
-            schedule, today=today, wallet_vnd=state.wallet_balance_vnd,
-            remaining_monthly_vnd=state.wallet_balance_vnd,
-        ).schedule_limit_vnd if not warnings else None,
+        available_today_vnd=funding.wallet_capacity_vnd if not funding.questions else None,
         reserve_vnd=reserve,
         ef_target_vnd=cash.emergency_fund.target_vnd,
-        bills=bills,
+        bills=funding.bills,
         goals=basis.goals,
         has_active_plan=state.active_plan is not None,
-        schedule_ready=not warnings,
-        schedule_warnings=warnings,
+        schedule_ready=not funding.questions,
+        schedule_warnings=funding.questions,
+        schedule_events=funding.schedule_events,
     )
 
 
@@ -283,7 +269,7 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
     today = planning_date()
     state = ExecutionService(db).state(sid)
     cash = CashflowService(db, today=today).analyze(sid, persist=False)
-    today = _effective_today(state, today)
+    today = _effective_today(state, cash, today)
     reserve = cash.emergency_fund.current_vnd
     plan = state.active_plan
     ef_target = cash.emergency_fund.target_vnd
@@ -388,8 +374,7 @@ def review_expense(db: Session, sid: str, terms: ExpenseTerms) -> ExpenseReview:
     summary = _grounded_expense_summary(terms, funding)
     schedule = cash.schedule
     needs_schedule = (schedule is None or schedule.month != month_start(today) or any(
-        item.settled is not True and (item.due_date is None or item.settled is None
-            or (item.kind == "PAYDAY" and item.due_date < today))
+        item.kind == "BILL" and item.settled is not True and (item.due_date is None or item.settled is None)
         for item in (schedule.items if schedule else [])))
     plan_preview = None
     if terms.deferred:

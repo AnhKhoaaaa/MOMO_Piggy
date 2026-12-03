@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BottomBar, PiggyReaction } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,7 @@ import {
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { ContributionBudget } from "./ContributionBudget";
+import { concertExpense } from "./expensePresets";
 import {
   compactProductName,
   ErrorNotice,
@@ -29,8 +31,6 @@ import {
   Values,
 } from "./shared";
 
-const CONCERT_SHOCK_MEMO = "CK mua ve concert";
-const CONCERT_SHOCK_AMOUNT = 3_000_000;
 const REPLAN_CHAT = "/app/plan?view=chat&from=spending";
 
 const shareBarColors = [
@@ -158,8 +158,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
 
   // Sandbox shock transaction state
   const [direction, setDirection] = useState<"OUTFLOW" | "INFLOW">("OUTFLOW");
-  const [shockAmount, setShockAmount] = useState("3000000");
-  const [shockMemo, setShockMemo] = useState(CONCERT_SHOCK_MEMO);
+  const [shockAmount, setShockAmount] = useState("");
+  const [shockMemo, setShockMemo] = useState("");
   const [shockOneOff, setShockOneOff] = useState(true);
 
   const [surplusMode, setSurplusMode] = useState<"accelerate" | "reserve">(() =>
@@ -197,7 +197,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   });
 
   const advanceAction = usePlannerAction(async () => {
-    const res = await api.advancePeriod();
+    const res = await api.advancePeriod(false);
     setAdvanceBanner(res);
     setSurplusMode("reserve");
     window.history.replaceState(null, "", window.location.pathname);
@@ -288,10 +288,11 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
   const goalBuckets = bucketBreakdowns.filter((b) => !isEmergencyOnlyBucket(b));
   const reserveBuckets = bucketBreakdowns.filter((b) => isEmergencyOnlyBucket(b));
 
+  const numericAmount = Number(shockAmount.replace(/[^\d]/g, ""));
+  const canSimulate = Number.isSafeInteger(numericAmount) && numericAmount > 0 && Boolean(shockMemo.trim());
   const handleCustomSimulate = (event: React.FormEvent) => {
     event.preventDefault();
-    const numericAmount = Number(shockAmount.replace(/[^\d]/g, ""));
-    if (!Number.isSafeInteger(numericAmount) || numericAmount <= 0 || !shockMemo.trim()) return;
+    if (!canSimulate) return;
     void simulateAction.submit(direction, numericAmount, shockMemo.trim(), direction === "OUTFLOW" ? shockOneOff : undefined);
   };
 
@@ -318,7 +319,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
                 <Button href="/app/plan?view=plan" variant="secondary">Xem lại kế hoạch</Button>
                 {periodBudget != null && periodBudget < active.simulation.plannedMonthlyVnd && (
                   <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-                    {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
+                    {advanceAction.pending ? "Đang chuyển kỳ…" : "Sang đầu kỳ tiếp theo"}
                   </Button>
                 )}
               </div>
@@ -329,7 +330,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
             )
           ) : (
             <Button disabled={busy} onClick={() => void advanceAction.submit()}>
-              {advanceAction.pending ? "Đang chuyển kỳ…" : "Mô phỏng kỳ tiếp theo"}
+              {advanceAction.pending ? "Đang chuyển kỳ…" : "Sang đầu kỳ tiếp theo"}
             </Button>
           )}
         </BottomBar>
@@ -347,8 +348,8 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
       {advanceBanner && (
         <Notice tone="info" role="status">
           <strong>Đã sang kỳ {advanceBanner.currentPeriod}</strong>
-          <ul>{advanceBanner.movements?.map(m => <li key={m.transactionId}>{m.label}: {m.direction === "INFLOW" ? "+" : "−"}{vnd(m.amountVnd)}</li>)}</ul>
-          Số dư ví sau thu chi: {vnd(advanceBanner.newWalletBalanceVnd)}.
+          <p>Số dư ví đầu kỳ {vnd(advanceBanner.newWalletBalanceVnd)}. Chưa ghi thu chi của kỳ mới.</p>
+          <Link href="/app/cash-flow?view=schedule&from=contribution" className="font-semibold underline">Xem lịch thu chi kỳ này</Link>
         </Notice>
       )}
       {postContributionSpending > 0 && (
@@ -533,24 +534,18 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         )}
 
         <div className="grid gap-4">
+          <Button
+            href={concertExpense.href}
+            variant="secondary"
+            size="sm"
+            disabled={busy || !!uncertain}
+          >
+            Thử mua vé concert · {vnd(concertExpense.amountVnd)}
+          </Button>
+
           {/* Sandbox Shock Tx */}
           <form onSubmit={handleCustomSimulate} className="space-y-3 rounded-xl border border-line bg-bg/50 p-3">
             <h3 className="text-sm font-semibold">Thêm giao dịch mô phỏng</h3>
-
-            <button
-              type="button"
-              disabled={busy || !!uncertain}
-              onClick={() => {
-                setDirection("OUTFLOW");
-                setShockAmount(String(CONCERT_SHOCK_AMOUNT));
-                setShockMemo(CONCERT_SHOCK_MEMO);
-                setShockOneOff(true);
-                void simulateAction.submit("OUTFLOW", CONCERT_SHOCK_AMOUNT, CONCERT_SHOCK_MEMO, true);
-              }}
-              className="min-h-11 w-full rounded-field border border-visor-200 bg-visor-50 px-3 py-2 text-left text-xs font-semibold hover:bg-visor-200 disabled:opacity-60"
-            >
-              Thử chi một lần {vnd(CONCERT_SHOCK_AMOUNT)} mua vé concert
-            </button>
 
             <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
               <select
@@ -576,7 +571,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               aria-label="Nội dung giao dịch"
               value={shockMemo}
               onChange={(e) => setShockMemo(e.target.value)}
-              placeholder="Ví dụ: CK mua ve concert"
+              placeholder="Ví dụ: Mua đồ gia dụng"
               className={inputClass}
             />
 
@@ -586,7 +581,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
               </span>
             </Checkbox>}
 
-            <Button type="submit" size="sm" variant="secondary" disabled={busy || !!uncertain}>
+            <Button type="submit" size="sm" variant="secondary" disabled={busy || !!uncertain || !canSimulate}>
               {simulateAction.pending ? "Đang ghi…" : "Ghi vào ví mô phỏng"}
             </Button>
             {simulatedNotice && <Notice tone={budgetOverrun > 0 ? "warn" : "success"} role="status">
