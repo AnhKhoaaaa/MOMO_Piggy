@@ -1238,21 +1238,24 @@ def _fund_goal_transfers(
     weights: dict[str, dict[ProductId, float]],
     solver: PortfolioSolver,
     *,
-    allow_partial: bool,
-) -> tuple[dict[str, int], int, int]:
+    full_transfer_ids: set[str],
+) -> tuple[dict[str, int], int, int, str | None]:
     funded: dict[str, int] = {}
     for gid in ordered_ids:
         requested = desired.get(gid, 0)
-        cap = min(requested, cash, remaining_budget)
-        if cap <= 0 or (cap < requested and not allow_partial):
+        if not requested:
             continue
-        allocation = solver._split(cap, weights[gid])
-        amount = sum(allocation.values())
-        if amount and (allow_partial or amount == requested):
+        cap = min(requested, cash, remaining_budget)
+        if gid in full_transfer_ids and cap < requested:
+            return funded, cash, remaining_budget, gid
+        amount = sum(solver._split(cap, weights[gid]).values())
+        if gid in full_transfer_ids and amount < requested:
+            return funded, cash, remaining_budget, gid
+        if amount:
             funded[gid] = amount
             cash -= amount
             remaining_budget -= amount
-    return funded, cash, remaining_budget
+    return funded, cash, remaining_budget, None
 
 
 def evaluate_stress_schedule_on_scenario(
@@ -1269,9 +1272,9 @@ def evaluate_stress_schedule_on_scenario(
     entries = {entry.month_index: entry for entry in schedule.monthly_entries}
     goals = {goal.goal_id: goal for goal in snapshot.goals}
     priority = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
-    ranked = sorted(goals, key=lambda gid: (priority[goals[gid].priority], gid))
     locked = set(snapshot.locked_goal_ids)
-    locked_ids = [gid for gid in ranked if gid in locked]
+    ranked = sorted(goals, key=lambda gid: (priority[goals[gid].priority], gid not in locked, gid))
+    full_transfers = set(goals) if adaptive_policy == "KEEP" else locked
     flexible_ids = [gid for gid in ranked if gid not in locked]
     solver = PortfolioSolver(policy)
     weights: dict[str, dict[ProductId, float]] = {gid: {} for gid in goals}
@@ -1353,24 +1356,33 @@ def evaluate_stress_schedule_on_scenario(
             month_cap = budget_cap
             if month == 1 and snapshot.period_budget_vnd is not None:
                 month_cap = min(month_cap, snapshot.period_budget_vnd)
-            actual, cash, budget = _fund_goal_transfers(wanted, cash, month_cap, locked_ids, weights, solver,
-                                                        allow_partial=False)
-            ef_contribution = min(entry.ef_reserve_vnd, cash, budget)
-            if ef_contribution < policy.products[ProductId.TUI_THAN_TAI].min_order_vnd:
-                ef_contribution = 0
-            cash -= ef_contribution
-            budget -= ef_contribution
-            ef += ef_contribution
-            optional, cash, budget = _fund_goal_transfers(
-                wanted, cash, budget, flexible_ids, weights, solver, allow_partial=adaptive_policy != "KEEP",
+            # Reserve keeps its place after active locks. Fund higher-priority goals first
+            # even when a lower-priority goal is locked.
+            reserve_index = max(
+                (i + 1 for i, gid in enumerate(ranked) if gid in locked and wanted.get(gid, 0)),
+                default=0,
             )
-            actual.update(optional)
+            actual, cash, budget, blocked = _fund_goal_transfers(
+                wanted, cash, month_cap, ranked[:reserve_index], weights, solver, full_transfer_ids=full_transfers,
+            )
+            ef_contribution = 0
+            if blocked is None:
+                ef_contribution = min(entry.ef_reserve_vnd, cash, budget)
+                if ef_contribution < policy.products[ProductId.TUI_THAN_TAI].min_order_vnd:
+                    ef_contribution = 0
+                cash -= ef_contribution
+                budget -= ef_contribution
+                ef += ef_contribution
+                optional, cash, budget, blocked = _fund_goal_transfers(
+                    wanted, cash, budget, ranked[reserve_index:], weights, solver, full_transfer_ids=full_transfers,
+                )
+                actual.update(optional)
 
             recovered: dict[str, int] = {}
-            if adaptive_policy in ("RECOVER", "RESERVE"):
+            if blocked is None and adaptive_policy in ("RECOVER", "RESERVE"):
                 catch_up = {gid: min(pending[gid], max(0, room[gid] - actual.get(gid, 0))) for gid in flexible_ids}
-                recovered, cash, budget = _fund_goal_transfers(
-                    catch_up, cash, budget, flexible_ids, weights, solver, allow_partial=True,
+                recovered, cash, budget, _ = _fund_goal_transfers(
+                    catch_up, cash, budget, flexible_ids, weights, solver, full_transfer_ids=set(),
                 )
             missed: dict[str, int] = {}
             reasons: dict[str, str] = {}
@@ -1379,7 +1391,12 @@ def evaluate_stress_schedule_on_scenario(
                 short = max(0, wanted.get(gid, 0) - current)
                 if short:
                     missed[gid] = short
-                    reasons[gid] = "LOCKED_COMMITMENT" if gid in locked else "INSUFFICIENT_CONTRIBUTION_CAPACITY"
+                    if gid in locked:
+                        reasons[gid] = "LOCKED_COMMITMENT"
+                    elif gid == blocked:
+                        reasons[gid] = "UNFUNDED_ALL_OR_NOTHING"
+                    else:
+                        reasons[gid] = "INSUFFICIENT_CONTRIBUTION_CAPACITY"
                     if gid in locked:
                         violations.append(GateViolation(
                             gate_code="LOCKED_GOAL_BREACHED", first_month=month,
@@ -1602,15 +1619,23 @@ def build_safe_phased_plan(
 ) -> EvolutionRecalculateResult:
     """Select one verified policy over BASE and a stable, independent scenario set."""
     scenarios = sorted(compiled_scenarios, key=lambda pair: (pair[0].fingerprint, pair[0].scenario_id))
-    if not 1 <= len(scenarios) <= 4:
-        raise DomainValidationError("Hãy chọn từ 1 đến 4 tình huống.")
+    if not 1 <= len(scenarios) <= 6:
+        raise DomainValidationError("Hãy chọn từ 1 đến 6 tình huống.")
+    sims_per_candidate = 1 + len(scenarios)
+    limit = min(11, max_candidates, min(55, max_simulations) // sims_per_candidate)
+    if limit < 1:
+        raise DomainValidationError("Giới hạn mô phỏng không đủ để kiểm tra kế hoạch nền và tất cả tình huống.")
     p0 = build_baseline_schedule(snapshot, policy)
     normal = compile_scenario(snapshot, scenario_id="BASE_VIEW", category="BASE", source="BASE",
                               title_vi="Kịch bản cơ sở", events=[])
-    sims_per_candidate = 1 + len(scenarios)
-    limit = max(1, min(11, max_candidates, min(55, max_simulations) // sims_per_candidate))
     checked: list[_StressCandidate] = []
     limited = False
+
+    def baseline_feasible(base: ScenarioEvaluation) -> bool:
+        return (
+            base.all_hard_gates_passed and base.total_goal_shortfall_vnd == 0
+            and snapshot.baseline_simulation.feasibility.status == "FEASIBLE"
+        )
 
     def evaluate(schedule: CandidateSchedule, mode: AdaptivePolicy, reserve: int = 0) -> _StressCandidate:
         base = evaluate_stress_schedule_on_scenario(snapshot, schedule, normal, policy, adaptive_policy=mode)
@@ -1622,10 +1647,7 @@ def build_safe_phased_plan(
         ]
         reference = checked[0].base if checked else base
         baseline_goals = {g.goal_id: g for g in reference.goal_outcomes}
-        baseline_valid = (
-            reference.all_hard_gates_passed and reference.total_goal_shortfall_vnd == 0
-            and snapshot.baseline_simulation.feasibility.status == "FEASIBLE"
-        )
+        baseline_valid = baseline_feasible(reference)
         goal_ok = all(g.shortfall_vnd <= baseline_goals[g.goal_id].shortfall_vnd for g in base.goal_outcomes)
         maintains_reserve = all(
             pt.ef_contribution_vnd >= min(p0_entry.ef_reserve_vnd, old_pt.ef_contribution_vnd)
@@ -1635,9 +1657,13 @@ def build_safe_phased_plan(
             pt.ef_contribution_vnd == entry.ef_reserve_vnd
             for pt, entry in zip(base.monthly_trace, schedule.monthly_entries, strict=True)
         )
+        preserves_locks = all(
+            violation.gate_code != "LOCKED_GOAL_BREACHED"
+            for outcome in adverse for violation in outcome.gate_violations
+        )
         eligible = (
             base.all_hard_gates_passed and goal_ok and maintains_reserve and funds_extra_reserve
-            and (baseline_valid or (
+            and preserves_locks and (baseline_valid or (
                 mode != "KEEP" and base.total_goal_shortfall_vnd == 0
                 and all(g.deadline_verified for g in base.goal_outcomes)
             ))
@@ -1656,8 +1682,8 @@ def build_safe_phased_plan(
             return False
         return True
 
-    def best_verified() -> _StressCandidate:
-        return min((c for c in checked if c.eligible), key=lambda c: c.rank, default=checked[0])
+    def best_verified() -> "_StressCandidate | None":
+        return min((c for c in checked if c.eligible), key=lambda c: c.rank, default=None)
 
     keep = evaluate(p0, "KEEP")
     for mode in ("ADAPT", "RECOVER"):
@@ -1665,8 +1691,10 @@ def build_safe_phased_plan(
             evaluate(p0, mode)
 
     preferred = best_verified()
-    residual = [ev for ev in preferred.adverse if ev.outcome_status in ("CRITICAL", "DELAYED")]
-    if residual and preferred.eligible:
+    residual = [
+        ev for ev in preferred.adverse if ev.outcome_status in ("CRITICAL", "DELAYED")
+    ] if preferred else []
+    if residual:
         # A reserve candidate is scheduled once for all scenarios, before the earliest
         # residual impact. There is no advance transfer on a scenario-specific path.
         impacts = [
@@ -1701,23 +1729,28 @@ def build_safe_phased_plan(
                             for e, b in zip(schedule.monthly_entries, p0.monthly_entries, strict=True))
                 evaluate(schedule, "RESERVE", extra)
 
-    winner = best_verified()
+    recommendation = best_verified()
     # Additional EF must improve actual safety/progress ahead of reserve and schedule costs.
-    if winner.additional_reserve_vnd and winner.rank[:9] >= preferred.rank[:9]:
-        winner = preferred
+    if recommendation and preferred and recommendation.additional_reserve_vnd and recommendation.rank[:9] >= preferred.rank[:9]:
+        recommendation = preferred
+    # Keep the original plan's traces as evidence when no candidate qualifies.
+    winner = recommendation or keep
     residual = [ev for ev in winner.adverse if ev.outcome_status in ("CRITICAL", "DELAYED")]
-    partial = bool(residual or not winner.eligible)
+    partial = bool(residual or recommendation is None)
     status = "partial_coverage" if partial else "already_safe" if winner is keep else "adjusted"
+    base_infeasible = not baseline_feasible(keep.base)
     risks = []
-    if not keep.eligible:
+    if base_infeasible:
         risks.append("Kế hoạch gốc chưa đủ để đạt các cam kết trong điều kiện bình thường.")
     for ev in residual:
         if ev.worst_unpaid_expense_vnd:
             detail = f"chưa thanh toán tối đa {_fmt_vnd(ev.worst_unpaid_expense_vnd)} đ trong một tháng"
         elif ev.outcome_status == "CRITICAL":
-            detail = "không giữ được khoản góp bắt buộc"
+            detail = "không giữ được khoản góp đã khóa"
         else:
             detail = f"thiếu {_fmt_vnd(ev.total_goal_shortfall_vnd)} đ tại mốc đánh giá mục tiêu"
+        if ev.worst_unpaid_expense_vnd and any(v.gate_code == "LOCKED_GOAL_BREACHED" for v in ev.gate_violations):
+            detail += " và thiếu khoản góp đã khóa"
         risks.append(f"{ev.title_vi}: {detail}.")
     for ev in winner.adverse:
         if ev.min_ef_balance_vnd == 0 and ev.all_hard_gates_passed and ev.ef_drawdown_vnd > 0:
@@ -1727,15 +1760,17 @@ def build_safe_phased_plan(
     if any(not goal.deadline_verified for goal in winner.base.goal_outcomes):
         risks.append("Mục tiêu dài hạn chỉ được kiểm tra đến mốc cuối mô phỏng.")
     if limited:
-        risks.append("Đã dừng ở giới hạn tính toán. Kết quả là phương án tốt nhất trong các phương án đã kiểm tra.")
-    if winner.additional_reserve_vnd:
+        risks.append("Đã dừng ở giới hạn tính toán.")
+    if recommendation is None:
+        summary = "Không có phương án đủ điều kiện trong các phương án đã kiểm tra."
+    elif winner.additional_reserve_vnd:
         summary = f"Phép thử ưu tiên quỹ thêm {_fmt_vnd(winner.additional_reserve_vnd)} đ. Lịch chỉ để mô phỏng."
     elif winner.adaptive_policy == "RECOVER":
         summary = "Giữ kế hoạch nền. Thử giảm góp khi thiếu tiền và góp bù khi dòng tiền cho phép."
     elif winner.adaptive_policy == "ADAPT":
         summary = "Giữ kế hoạch nền. Thử giảm mức góp trong tháng thiếu tiền."
     else:
-        summary = "Giữ kế hoạch nền." if winner.eligible else "Chưa có phương án đã xác minh trong giới hạn thử."
+        summary = "Giữ kế hoạch nền."
     if partial:
         summary += " Còn tác động cần xem."
     build_months = max(
@@ -1769,7 +1804,7 @@ def build_safe_phased_plan(
         ef_needed_vnd=winner.additional_reserve_vnd,
         ef_target_after_build_vnd=base_trace[build_months - 1].ef_balance_vnd if build_months else snapshot.initial_ef_vnd,
         ef_build_months=build_months, horizon_delta_months=0, adjusted_goals=winner.schedule.adjusted_goals,
-        phase_summaries=phases, monthly_schedule=monthly_schedule,
+        phase_summaries=phases, monthly_schedule=monthly_schedule, baseline_schedule=p0,
         scenario_comparisons=[
             ScenarioComparisonItem(
                 scenario_id=sc.scenario_id, title_vi=sc.title_vi, event_summary_vi=event_summary,
@@ -1783,8 +1818,9 @@ def build_safe_phased_plan(
             for (sc, event_summary), original, new in zip(scenarios, keep.adverse, winner.adverse, strict=True)
         ],
         partial_coverage_note_vi=" ".join(risks) if partial and risks else None,
-        adaptive_policy=winner.adaptive_policy, recommended_additional_ef_vnd=winner.additional_reserve_vnd,
-        base_applicable=False, baseline_infeasible=not keep.eligible,
+        adaptive_policy=recommendation.adaptive_policy if recommendation else None,
+        recommended_additional_ef_vnd=winner.additional_reserve_vnd,
+        base_applicable=False, baseline_infeasible=base_infeasible,
         base_goal_outcomes=winner.base.goal_outcomes, baseline_goal_outcomes=keep.base.goal_outcomes,
         residual_risks=risks, candidates_evaluated=len(checked),
         simulations_run=len(checked) * sims_per_candidate, search_limited=limited,

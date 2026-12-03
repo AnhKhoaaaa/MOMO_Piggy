@@ -305,9 +305,9 @@ export function StressTrajectoryChart({
       <Legend
         items={[
           { label: "Kế hoạch hiện tại", className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
-          ...(recommendedTrace ? [{ label: "Lộ trình an toàn mới", className: "bg-[#16a34a]" }] : []),
+          ...(recommendedTrace ? [{ label: "Phương án mô phỏng", className: "bg-[#16a34a]" }] : []),
           {
-            label: safetyTargetVnd === 0 ? "Mốc cạn tiền (0 đ)" : `Mức an toàn (${compactAmount.format(safetyTargetVnd)})`,
+            label: safetyTargetVnd === 0 ? "Quỹ khả dụng cạn (0 đ)" : `Mức an toàn (${compactAmount.format(safetyTargetVnd)})`,
             className: "border-[#b71967]",
             dashed: true,
           },
@@ -316,7 +316,7 @@ export function StressTrajectoryChart({
       <div className="relative">
         <svg
           role="img"
-          aria-label={`Diễn biến quỹ dự phòng theo tháng trong kịch bản ${scenarioTitle}`}
+          aria-label={`Diễn biến quỹ dự phòng khả dụng theo tháng trong kịch bản ${scenarioTitle}`}
           viewBox={`0 0 ${width} ${height}`}
           className="w-full cursor-crosshair"
           onPointerMove={selectAt}
@@ -394,14 +394,14 @@ export function StressTrajectoryChart({
           )}
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Dự phòng kế hoạch hiện tại</span>
+          <span>Quỹ dự phòng khả dụng · Kế hoạch hiện tại</span>
           <strong className={cn("tnum", basePt.efBalanceVnd < safetyTargetVnd ? "text-danger-700" : "text-ink")}>
             {vnd(basePt.efBalanceVnd)}
           </strong>
         </div>
         {recPt && (
           <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-            <span>Dự phòng phương án đề xuất</span>
+            <span>Quỹ dự phòng khả dụng · Phương án đề xuất</span>
             <strong className="text-success-700 tnum">
               {vnd(recPt.efBalanceVnd)}
               {recPt.efBalanceVnd > basePt.efBalanceVnd && ` (+${vnd(recPt.efBalanceVnd - basePt.efBalanceVnd)})`}
@@ -478,7 +478,7 @@ export function PhasedContributionChart({ points }: { points: MonthlySchedulePoi
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
           <span>Đóng quỹ dự phòng</span>
           <strong className={cn("tnum", active.efContributionVnd > 0 ? "text-success-700" : "text-ink")}>
-            {active.efContributionVnd > 0 ? vnd(active.efContributionVnd) : "0 đ (đã đủ đệm)"}
+            {vnd(active.efContributionVnd)}
           </strong>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
@@ -486,7 +486,7 @@ export function PhasedContributionChart({ points }: { points: MonthlySchedulePoi
           <strong className="text-visor-800 tnum">{vnd(active.goalContributionVnd)}</strong>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-muted">
-          <span>Quỹ dự phòng tích lũy (nếu không có sự cố)</span>
+          <span>Quỹ dự phòng khả dụng (điều kiện bình thường)</span>
           <strong className="text-ink tnum">{vnd(active.efBalanceBaseVnd)}</strong>
         </div>
       </div>
