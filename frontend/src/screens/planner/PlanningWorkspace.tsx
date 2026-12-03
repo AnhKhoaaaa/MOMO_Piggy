@@ -100,9 +100,11 @@ function AssistantMessage({
 }) {
   let message = content;
   let trace;
+  let clarification = false;
   const expenseMeta = extractExpenseMeta(content);
   try {
     const result = JSON.parse(content);
+    clarification = Boolean(result?.clarification_question || result?.clarificationQuestion);
     message =
       result?.clarification_question ||
       result?.clarificationQuestion ||
@@ -121,10 +123,14 @@ function AssistantMessage({
   }
   const normalized = message.replace(/(\d)[ \u00a0]+(?:VND|₫)(?![\p{L}\p{N}])/giu, "$1\u00a0₫");
   const paragraphs = normalized.trim().split(/\n\s*\n/);
-  const collapsed = normalized.length > 420 && paragraphs.length > 2;
+  const summaryIndex = paragraphs.length > 1 && paragraphs[0].startsWith("Đây là bản xem thử.")
+    ? 1 : 0;
+  const summary = paragraphs[summaryIndex];
+  const explanation = paragraphs.filter((_, index) => index !== summaryIndex).join("\n\n");
+  const collapsed = !clarification && explanation.length > 0;
   return (
     <div className="space-y-2">
-      <p className="whitespace-pre-line text-sm leading-relaxed">{collapsed ? paragraphs.slice(0, 2).join("\n\n") : normalized}</p>
+      <p className="whitespace-pre-line text-sm font-medium leading-relaxed">{collapsed ? summary : normalized}</p>
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
@@ -135,7 +141,7 @@ function AssistantMessage({
       )}
       {collapsed ? (
         <PlannerDetails title="Xem phần giải thích">
-          <p className="whitespace-pre-line text-sm leading-relaxed">{paragraphs.slice(2).join("\n\n")}</p>
+          <p className="whitespace-pre-line text-sm leading-relaxed">{explanation}</p>
           <PlannerTraceDetails trace={trace} />
         </PlannerDetails>
       ) : <PlannerTraceDetails trace={trace} />}
