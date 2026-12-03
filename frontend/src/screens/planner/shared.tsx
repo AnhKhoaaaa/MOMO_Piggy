@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Screen, ScreenBody, ScreenHeader } from "@/components/piggy";
 import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/primitives";
-import { defaultUnassessedRiskCap, type PlannerTrace } from "@/core/api/planner";
+import { defaultUnassessedRiskCap } from "@/core/api/planner";
 import { vnd } from "@/core/format";
 import { useMutation } from "@/core/useApi";
 import { cn } from "@/lib/cn";
@@ -36,28 +36,6 @@ export function PlannerDetails({ title, children, open }: { title: string; child
       <div className="space-y-3 border-t border-line p-3.5">{children}</div>
     </details>
   );
-}
-
-const calculationSteps: Record<string, string> = {
-  analyze_cashflow_and_leaks: "Dùng số thu chi hiện có để ước tính khoản có thể dành cho mục tiêu.",
-  estimate_and_solve_portfolio: "Tính mức góp cần thiết theo số tiền, kỳ hạn và mức rủi ro của từng mục tiêu.",
-  negotiate_goal_tradeoffs: "So sánh những phương án điều chỉnh theo ngân sách.",
-  lookup_budget_range: "Tra khoảng giá tham khảo để bạn chọn ngân sách.",
-  propose_period_installment: "Tính lại mức góp kỳ này theo hạn mức và mục tiêu ưu tiên.",
-  execute_sandbox_installment: "Ghi khoản góp đã xác nhận vào ví mô phỏng.",
-  simulate_sandbox_transaction: "Cập nhật dòng tiền từ giao dịch vừa ghi vào ví mô phỏng.",
-  search_product_prospectus: "Đối chiếu câu hỏi với tài liệu sản phẩm hiện có.",
-  review_urgent_expense: "Đối chiếu số dư ví, lịch hóa đơn đến hạn và quỹ dự phòng cho khoản sắp chi.",
-};
-
-export function PlannerTraceDetails({ trace }: { trace?: PlannerTrace | null }) {
-  const steps = [...new Set((trace?.toolsUsed ?? []).flatMap((tool) => calculationSteps[tool] ? [calculationSteps[tool]] : []))];
-  if (!steps.length) return null;
-  return <PlannerDetails title="Cách Piggy tính">
-    <ul className="list-disc space-y-1 pl-4 text-xs">
-      {steps.map((step) => <li key={step}>{step}</li>)}
-    </ul>
-  </PlannerDetails>;
 }
 
 export function PlannerScreen({ title, subtitle, back = "/app", askHref = null, footer, fitContent = false, compact = false, children }: {

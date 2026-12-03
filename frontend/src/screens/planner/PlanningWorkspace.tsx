@@ -38,7 +38,6 @@ import {
   MissingCashflow,
   PlannerDetails,
   PlannerScreen,
-  PlannerTraceDetails,
   RequestStatus,
   readInteger,
   type SessionProps,
@@ -100,7 +99,6 @@ function AssistantMessage({
   onExpenseConfirmed: () => void;
 }) {
   let message = content;
-  let trace;
   let clarification = false;
   const expenseMeta = extractExpenseMeta(content);
   try {
@@ -112,13 +110,6 @@ function AssistantMessage({
       result?.ai_explanation ||
       result?.aiExplanation ||
       content;
-    if (result?.trace) {
-      trace = {
-        toolsUsed: result.trace.tools_used ?? result.trace.toolsUsed ?? [],
-        policyVersion: result.trace.policy_version ?? result.trace.policyVersion,
-        transactionIds: result.trace.transaction_ids ?? result.trace.transactionIds ?? [],
-      };
-    }
   } catch {
     // Plain text fallback
   }
@@ -140,12 +131,11 @@ function AssistantMessage({
           onConfirmed={onExpenseConfirmed}
         />
       )}
-      {collapsed ? (
+      {collapsed && (
         <PlannerDetails title="Xem phần giải thích">
           <AnswerText text={explanation} />
-          <PlannerTraceDetails trace={trace} />
         </PlannerDetails>
-      ) : <PlannerTraceDetails trace={trace} />}
+      )}
     </div>
   );
 }
@@ -1274,7 +1264,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       </PlannerDetails>
                     </PlannerDetails>
                   )}
-                  <PlannerTraceDetails trace={displayPlan.trace} />
                   {isPreviewMode && !localPreview && !sharedPreview && displayGoals.length > 0 && (
                     <PlannerDetails title="Thử điều chỉnh">
                       <p className="text-xs text-muted">Chọn một gợi ý rồi sửa nội dung trong chat trước khi gửi.</p>

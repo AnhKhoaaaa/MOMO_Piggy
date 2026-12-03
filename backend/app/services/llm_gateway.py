@@ -20,7 +20,7 @@ from google.genai import _interactions_errors, errors, types
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.services.turn_trace import LAST_USAGE, traced_model_call
+from app.services.turn_trace import CURRENT_MODEL_CALL, LAST_USAGE, traced_model_call
 from app.schemas.planner import BudgetRange
 from app.services.budget_reference import gemini_web_range, verified_web_range
 
@@ -367,7 +367,25 @@ class LLMGateway:
                     while True:
                         await asyncio.sleep(0)  # Deliver cancellation before a new provider call.
                         try:
-                            raw_json = await generate(system, request_prompt, schema)
+                            call = CURRENT_MODEL_CALL.get()
+                            attempt = {'provider': provider, 'model': {
+                                'openai': self.settings.openai_model_name,
+                                'gemini': self.settings.gemini_model_name,
+                                'bedrock': self.settings.bedrock_model_id,
+                                'meta': self.settings.meta_model_name,
+                            }[provider], 'status': 'started'}
+                            if call is not None:
+                                call['attempts'].append(attempt)
+                            LAST_USAGE.set(None)
+                            attempt_started = monotonic()
+                            try:
+                                raw_json = await generate(system, request_prompt, schema)
+                            except BaseException as exc:
+                                attempt.update(status='failed', error_type=type(exc).__name__)
+                                raise
+                            finally:
+                                attempt['elapsed_ms'] = round((monotonic() - attempt_started) * 1000)
+                                attempt['usage'] = LAST_USAGE.get()
                         except (_interactions_errors.APIStatusError, errors.APIError, httpx.HTTPStatusError) as exc:
                             response = getattr(exc, "response", None)
                             status = (
@@ -389,11 +407,16 @@ class LLMGateway:
                         try:
                             result = response_model.model_validate_json(raw_json)
                         except ValidationError:
+                            attempt.update(status='failed', error_type='ValidationError')
                             if retries_left == 0:
                                 raise
                             retries_left -= 1
                             request_prompt = f"{prompt}\n\n{JSON_RETRY}"
                             continue
+                        attempt['status'] = 'ok'
+                        if call is not None:
+                            call.update(provider=provider, model=attempt['model'],
+                                        fallback_used=provider != self.settings.llm_provider)
                         logger.info("Structured model response provider=%s elapsed_ms=%d",
                                     provider, (monotonic() - started) * 1000)
                         return result

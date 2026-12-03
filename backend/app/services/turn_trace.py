@@ -14,9 +14,13 @@ logger = logging.getLogger(__name__)
 class TurnTrace:
     turn_id: str = field(default_factory=lambda: uuid4().hex)
     calls: list = field(default_factory=list)
+    reference: dict = field(default_factory=dict)
 
 
 CURRENT_TRACE: ContextVar[TurnTrace | None] = ContextVar('piggy_turn_trace', default=None)
+CURRENT_MODEL_CALL: ContextVar[dict | None] = ContextVar('piggy_model_call', default=None)
+
+
 LAST_USAGE: ContextVar[dict | None] = ContextVar('piggy_model_usage', default=None)
 
 
@@ -26,7 +30,9 @@ def traced_model_call(fn):
         started = monotonic()
         token = LAST_USAGE.set(None)
         record = {'event': 'structured_call', 'schema': response_model.__name__,
-            'provider': self.settings.llm_provider, 'model': self.settings.model_name}
+            'configured_provider': self.settings.llm_provider, 'configured_model': self.settings.model_name,
+            'provider': None, 'model': None, 'attempts': []}
+        call_token = CURRENT_MODEL_CALL.set(record)
         trace = CURRENT_TRACE.get()
         if trace:
             record['turn_id'] = trace.turn_id
@@ -54,7 +60,15 @@ def traced_model_call(fn):
             record['elapsed_ms'] = round((monotonic()-started)*1000)
             record['usage'] = LAST_USAGE.get()
             LAST_USAGE.reset(token)
+            CURRENT_MODEL_CALL.reset(call_token)
             if trace:
                 trace.calls.append(record)
             logger.info(json.dumps(record, ensure_ascii=False))
     return invoke
+
+
+def record_turn_reference(**fields):
+    """Only stable IDs/enums/versions; never user text or financial narratives."""
+    trace = CURRENT_TRACE.get()
+    if trace is not None:
+        trace.reference.update({k: v for k, v in fields.items() if v is not None})

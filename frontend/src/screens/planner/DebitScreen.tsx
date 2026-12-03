@@ -8,7 +8,7 @@ import { vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { InstallmentProposalCard } from "./InstallmentProposalCard";
-import { ErrorNotice, PlannerScreen, PlannerTraceDetails, RequestStatus, type SessionProps, usePlannerAction, Values } from "./shared";
+import { ErrorNotice, PlannerScreen, RequestStatus, type SessionProps, usePlannerAction, Values } from "./shared";
 
 const authMethods: Record<string, string> = {
   PIN_OR_DEVICE_BIOMETRIC: "PIN hoặc sinh trắc học thiết bị",
@@ -193,7 +193,6 @@ export function LiveDebitScreen({ sessionId, showShortage = false }: SessionProp
           ["Số dư ví sau khi góp", vnd(receipt.newWalletBalanceVnd)],
           ...receipt.updatedBuckets.map(({ productId, balanceVnd }): [string, string] => [productNames[productId] ?? productId, vnd(balanceVnd)]),
         ]} />
-        <PlannerTraceDetails trace={receipt.trace} />
         {!receipt.trace && <ul className="space-y-1 text-xs text-muted">
           {receipt.transactions.map(({ transactionId, productId }) => <li className="break-all" key={transactionId}>{productNames[productId] ?? productId} · {transactionId}</li>)}
         </ul>}

@@ -220,18 +220,9 @@ def resolve_cashflow_review_item(
 
 
 def get_agent(db: DatabaseSession) -> AgentOrchestrator:
-    settings = LLMSettings()
-    return AgentOrchestrator(
-        cashflow=CashflowService(db),
-        solver=PortfolioSolver(),
-        memory=PlannerMemoryStore(db),
-        execution=ExecutionService(db),
-        semantic_routing=settings.llm_semantic_routing_enabled,
-        semantic_narration=settings.llm_semantic_narration_enabled,
-        preview_task_graph=settings.llm_preview_task_graph_enabled,
-        multi_task_graph=settings.llm_multi_task_graph_enabled,
-        commitment_planning=settings.llm_commitment_planning_enabled,
-    )
+    from app.services.agent_factory import build_agent
+    return build_agent(db)
+
 
 
 @router.post(

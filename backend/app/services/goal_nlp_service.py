@@ -36,6 +36,9 @@ financial_facts là dữ kiện SQL đã ghi nhận, không phải khoản phát
 recorded_expense_reference nếu có đã gắn với biên nhận; không trích khoản đã trả đó
 thành shock_expense_vnd mới. posted_principal là vốn đã góp trong hệ thống, tách
 khỏi existing_savings_vnd (tiền ngoài hệ thống).
+regular_surplus_vnd và period_budget_vnd là dòng tiền theo tháng, TUYỆT ĐỐI không phải
+existing_savings_vnd. Dùng khoản dư hiện tại để lập kế hoạch không có nghĩa user có
+vốn ban đầu bằng khoản dư. Chưa nêu vốn tiết kiệm riêng thì để existing_savings_vnd=0.
 Khi sửa số tiền hiện có của mục tiêu đã góp vốn: capital_roles trích quote hiện tại,
 chọn EXTERNAL_SAVINGS nếu là tiền riêng bên ngoài, TOTAL_CURRENT_CAPITAL nếu là tổng
 hiện có gồm vốn đã góp. Không tự suy ra hai khái niệm giống nhau; chưa rõ thì hỏi.
@@ -530,6 +533,19 @@ class GoalNLPService:
                 reference_date or datetime.now(timezone(timedelta(hours=7))).date(),
             )
 
+        # Never promote SQL monthly cashflow into initial capital. Require the
+        # amount in user input or inherited capital, before asking where to put it.
+        facts = (context or {}).get("financial_facts") or {}
+        cashflow_amounts = {facts.get("regular_surplus_vnd"), facts.get("period_budget_vnd")} - {None, 0}
+        sources = request.raw_text + " " + ((pending or {}).get("original_request") or {}).get("raw_text", "")
+        stated = {int(v) for v in re.findall(r"(\d+) VND\b", normalize_vi_financial_text(sources))}
+        inherited = {(pending or {}).get("extraction", {}).get("existing_savings_vnd", 0)}
+        inherited.update(g.get("existing_savings_vnd", 0) for g in (context or {}).get("active_goals", []))
+        inherited.update(g.get("existing_savings_vnd", 0) for g in (pending or {}).get("extraction", {}).get("goals", []))
+        for item in [extraction, *extraction.goals]:
+            if item.existing_savings_vnd in cashflow_amounts and item.existing_savings_vnd not in stated | inherited:
+                item.existing_savings_vnd = 0
+
         # A budget constraint is typed state, not just wording in a question.
         inherited_contribution = None
         inherited_status = "NOT_STATED"
@@ -537,6 +553,15 @@ class GoalNLPService:
             saved_contribution = pending["extraction"].get("recurring_contribution")
             inherited_contribution = RecurringContribution.model_validate(saved_contribution) if saved_contribution else None
             inherited_status = pending["extraction"].get("recurring_contribution_status", "NOT_STATED")
+        # An explicit withdrawal of a fixed contribution supersedes an earlier
+        # pending slot. Let the solver compute the required amount from goals.
+        contribution_withdrawn = bool(re.search(
+            r"không\s+(?:(?:muốn|cần)\s+)?(?:ấn định|chốt|đặt|cố định)\s+(?:mức|số tiền)\s+góp|không\s+(?:có\s+)?mức góp cố định",
+            request.raw_text, re.I))
+        if contribution_withdrawn:
+            inherited_status, inherited_contribution = "NOT_STATED", None
+            extraction = extraction.model_copy(update={"recurring_contribution_status": "NOT_STATED",
+                "recurring_contribution": None, "missing_clarification": None, "quick_options": []})
         status = extraction.recurring_contribution_status
         if status == "NOT_STATED" and inherited_status != "NOT_STATED":
             status = inherited_status
