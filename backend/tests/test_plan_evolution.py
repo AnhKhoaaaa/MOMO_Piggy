@@ -1521,7 +1521,8 @@ def test_final_f6_spendable_reserve_labels_cover_panel_and_chart():
     assert '{ label: "Tiền còn dùng", amount: point.closingAvailableCashVnd }' in panel
     assert 'label: "Chưa trả", amount: unpaid' in panel
     assert "min-w-[320px]" not in panel
-    assert "Diễn biến quỹ dự phòng khả dụng" in chart
+    assert ">Quỹ dự phòng khả dụng</dt>" in chart
+    assert ">Quỹ dự phòng khả dụng cuối tháng</span>" in chart
 
 
 @pytest.mark.parametrize("error", [ValueError("Invalid response"), TimeoutError("Selector timeout")])
