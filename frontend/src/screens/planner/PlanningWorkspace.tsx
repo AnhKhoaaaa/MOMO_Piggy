@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SimulationChart } from "@/components/charts";
@@ -28,6 +28,7 @@ import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
+import { AnswerText } from "./AnswerText";
 import { InlineExpenseCard } from "./InlineExpenseCard";
 import { ContributionBudget } from "./ContributionBudget";
 import {
@@ -130,7 +131,7 @@ function AssistantMessage({
   const collapsed = !clarification && explanation.length > 0;
   return (
     <div className="space-y-2">
-      <p className="whitespace-pre-line text-sm font-medium leading-relaxed">{collapsed ? summary : normalized}</p>
+      <AnswerText text={collapsed ? summary : normalized} summary={!clarification} />
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
@@ -141,7 +142,7 @@ function AssistantMessage({
       )}
       {collapsed ? (
         <PlannerDetails title="Xem phần giải thích">
-          <p className="whitespace-pre-line text-sm leading-relaxed">{explanation}</p>
+          <AnswerText text={explanation} />
           <PlannerTraceDetails trace={trace} />
         </PlannerDetails>
       ) : <PlannerTraceDetails trace={trace} />}
@@ -226,6 +227,19 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   const transcriptRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const resize = () => {
+      input.style.height = "auto";
+      input.style.height = `${Math.min(input.scrollHeight, 144)}px`;
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [text, tab, cash.loading, state.loading]);
+
   const followTranscript = useRef(true);
 
   const active = state.data?.activePlan;
@@ -828,8 +842,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     void submitMessage(text);
                   }}
                 >
-                  <div className="grid min-w-0 flex-1">
-                    <div aria-hidden className="invisible col-start-1 row-start-1 min-h-11 max-h-28 overflow-hidden px-3 py-2.5 text-base leading-6 wrap-anywhere whitespace-pre-wrap">{text}{" "}</div>
+                  <div className="min-w-0 flex-1">
                     <textarea
                     ref={inputRef}
                     aria-label="Nhắn cho Piggy AI"
@@ -842,8 +855,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       }
                     }}
                     rows={1}
-                    placeholder="Nhập mục tiêu hoặc tên bản muốn tiếp tục…"
-                    className="col-start-1 row-start-1 min-h-11 max-h-28 w-full resize-none rounded-field bg-visor-50 px-3 py-2.5 text-base leading-6 focus:ring-2 focus:ring-visor-400"
+                    placeholder="Nhắn cho Piggy AI…"
+                    className="block min-h-12 max-h-36 w-full resize-none overflow-x-hidden overflow-y-auto rounded-field bg-visor-50 py-3 pr-10 pl-3 text-base leading-6 wrap-anywhere focus:ring-2 focus:ring-visor-400"
                     />
                   </div>
                   <Button
