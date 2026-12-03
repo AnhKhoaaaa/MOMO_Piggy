@@ -122,7 +122,7 @@ def risk_answer(cashflow, goals, selected, solver, risk_level) -> ProductQARespo
 
 
 def projection_answer(simulation, goal_id, month, request):
-    from decimal import Decimal
+    from decimal import Decimal, localcontext
     from app.services.core_chat_service import pending_response
     from app.services.portfolio_solver import future_value
 
@@ -137,9 +137,12 @@ def projection_answer(simulation, goal_id, month, request):
         text = f"Kỳ hạn của «{goal.title}» là {goal.horizon_months} tháng. Bản này chỉ mô phỏng đến mốc đó."
     else:
         if goal.initial_vnd is not None:
-            value = future_value(goal.initial_vnd, goal.monthly_vnd, goal.annual_rate, month)
-            expected = int(value)
-            adverse = int(value * (1 + goal.drawdown * Decimal(min(month, 12)) / 12))
+            with localcontext() as context:
+                context.prec = 64
+                value = future_value(goal.initial_vnd, goal.monthly_vnd, goal.annual_rate, month)
+                reduction = -goal.drawdown * Decimal(min(month, 12)) / 12
+                expected = int(value)
+                adverse = int(value * (1 - reduction))
         elif len(goals) == 1 and len(simulation.goal_allocations) == 1:
             point = next((p for p in simulation.projection_series if p.month == month), None)
             if point is None:
@@ -151,5 +154,58 @@ def projection_answer(simulation, goal_id, month, request):
         outcome = f"thiếu {format_vnd(-delta)}" if delta < 0 else f"dư {format_vnd(delta)}" if delta else "vừa đủ"
         text = (f"«{goal.title}», tháng {month}: dự kiến {format_vnd(expected)}, kịch bản bất lợi {format_vnd(adverse)}. "
                 f"So với mục tiêu {format_vnd(goal.target_amount_vnd)}, {outcome} trong kịch bản bất lợi. Đây là mô phỏng.")
+        if goal.initial_vnd is not None:
+            annual_percent = format(goal.annual_rate * 100, ".4f").rstrip("0").rstrip(".").replace(".", ",")
+            loss_percent = format(reduction * 100, ".4f").rstrip("0").rstrip(".").replace(".", ",")
+            from app.services.policy_loader import load_policy
+            policy = load_policy()
+            allocation = next((a for a in getattr(simulation, "goal_allocations", [])
+                if a.goal_id == goal.goal_id), None)
+            breakdown = ""
+            if allocation and getattr(simulation, "trace", None) and simulation.trace.policy_version == policy.version:
+                total = sum(b.monthly_vnd for b in allocation.buckets)
+                if total:
+                    terms = []
+                    weighted = Decimal(0)
+                    for bucket in allocation.buckets:
+                        weight = Decimal(bucket.monthly_vnd) / total
+                        loss = -Decimal(str(policy.products[bucket.product_id].max_drawdown_12m))
+                        weighted += weight * loss
+                        weight_text = format(weight * 100, ".2f").rstrip("0").rstrip(".").replace(".", ",")
+                        loss_text = format(loss * 100, ".2f").rstrip("0").rstrip(".").replace(".", ",")
+                        terms.append(f"{weight_text}% × {loss_text}% ({bucket.product_name})")
+                    if abs(weighted + goal.drawdown) < Decimal("0.000000000001"):
+                        breakdown = "\nMức giảm 12 tháng được tính bằng " + " + ".join(terms) + "."
+            text += (
+                f"\n\nGiả định cơ sở dùng vốn ban đầu {format_vnd(goal.initial_vnd)}, "
+                f"góp cuối mỗi tháng {format_vnd(goal.monthly_vnd)}, "
+                f"lợi suất danh mục {annual_percent}%/năm, tính lãi kép theo tháng "
+                f"với lãi suất tháng bằng lợi suất năm chia 12."
+                f"\nMức giảm giả định 12 tháng của danh mục được lưu cùng bản kế hoạch, "
+                f"tính bình quân gia quyền theo phân bổ sản phẩm. Tại tháng {month}, "
+                f"mức giảm áp dụng là {loss_percent}%. Các mốc dưới 12 tháng dùng "
+                f"mức giảm 12 tháng nhân số tháng/12; từ tháng 12 áp dụng toàn bộ mức giảm này."
+                f"{breakdown}"
+                f"\nGiá trị bất lợi = giá trị dự kiến × (1 − {loss_percent}%), "
+                f"tính trên giá trị và tỷ lệ chưa làm tròn, sau đó làm tròn xuống đến đồng, ra {format_vnd(adverse)}. "
+                f"Các tỷ lệ hiển thị được làm tròn. "
+                f"Giá trị giảm {format_vnd(expected-adverse)} so với kịch bản cơ sở. "
+                f"Đây là phép thử giảm giá trị tại mốc đang xét, với mức giảm cấu hình cố định, "
+                f"chưa mô phỏng đường đi thị trường hoặc xác suất xảy ra."
+            )
+        else:
+            text += "\nBản cũ chỉ lưu kết quả tổng hợp tại mốc này. Cần tính lại để giải thích đầy đủ giả định của danh mục."
+        if delta < 0:
+            text += (
+                f"\n\nĐể giữ mục tiêu {format_vnd(goal.target_amount_vnd)}, "
+                f"cần có thêm {format_vnd(-delta)} tại mốc tháng {month} trong kịch bản này. "
+                f"Bạn có thể thử tăng mức góp hoặc kéo dài thời hạn để xem bản kế hoạch mới. "
+                f"Nếu giữ mức góp và thời hạn, mức tiền mục tiêu tương ứng kịch bản bất lợi "
+                f"là {format_vnd(adverse)}. Mức góp bù từ hiện tại cần tính theo số kỳ còn lại "
+                f"và vốn thực tế đã góp. Các thay đổi cần được xem và xác nhận trước khi áp dụng."
+            )
+        else:
+            text += "\n\nỞ mốc này, kịch bản bất lợi vẫn dự kiến đủ mục tiêu nên chưa cần bù thiếu theo mô phỏng."
+        text += "\nLợi suất và mức giảm là giả định mô phỏng, kết quả thực tế có thể khác."
     return ProductQAResponse(status="PRODUCT_QA", ai_explanation=text,
         sources=[AnswerSource(title="Dự phóng của kế hoạch", location="data/policy_config.yaml", checked_on=date.today())])
