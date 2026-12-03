@@ -7,7 +7,7 @@ import { Card, Notice, ProgressBar, RadioDot, Sheet, Tag } from "@/components/ui
 import { ApiError } from "@/core/api/client";
 import {
   defaultUnassessedRiskCap, newIdentifier, plannerApi, productNames,
-  type Cashflow, type Goal, type PlannerTrace, type PlanOptions, type PlanningResult, type Simulation, type SolveInput,
+  type Cashflow, type Goal, type PlanOptions, type PlanningResult, type Simulation, type SolveInput,
   type Tradeoff,
 } from "@/core/api/planner";
 import { pct, vnd } from "@/core/format";
@@ -15,7 +15,7 @@ import { useApi, useDebouncedApi } from "@/core/useApi";
 import { useQueryParam } from "@/lib/useQueryParam";
 import {
   ErrorNotice, FundingInputs, inputClass, MissingCashflow, NumberField, PlannerScreen, readInteger,
-  PlannerTraceDetails, RequestStatus, RiskInput, type SessionProps, usePlannerAction, Values,
+  RequestStatus, RiskInput, type SessionProps, usePlannerAction, Values,
 } from "./shared";
 import { PlanAnalysis } from "./PlanAnalysis";
 import { InstallmentProposalCard } from "./InstallmentProposalCard";
@@ -81,28 +81,19 @@ function PlanNumbers({ plan, showAlternatives = false }: { plan: Simulation; sho
         ]} />
         {plan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && <p className="mt-2 text-xs text-muted">Quỹ khẩn cấp chưa đủ. Piggy áp dụng trần rủi ro.</p>}
       </Card>
-      <PlannerTraceDetails trace={plan.trace} />
     </>
   );
 }
 
 function AssistantMessage({ content }: { content: string }) {
   let message = content;
-  let trace: PlannerTrace | undefined;
   try {
     const result = JSON.parse(content);
     message = result?.clarification_question || result?.ai_explanation || content;
-    if (result?.trace) {
-      trace = {
-        toolsUsed: result.trace.tools_used ?? [],
-        policyVersion: result.trace.policy_version,
-        transactionIds: result.trace.transaction_ids ?? [],
-      };
-    }
   } catch {
     // Older chat entries may contain plain text.
   }
-  return <><p className="whitespace-pre-line">{message}</p><PlannerTraceDetails trace={trace} /></>;
+  return <p className="whitespace-pre-line">{message}</p>;
 }
 
 function sourceLink(location: string) {
