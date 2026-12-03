@@ -181,9 +181,8 @@ def execute(output, dataset, settings):
                     raise
 
         def agent(db=Depends(get_db)):
-            return AuditAgent(cashflow=ObservedCashflow(db, events), solver=ObservedSolver(events),
-                              memory=PlannerMemoryStore(db), execution=ExecutionService(db),
-                              gateway=AuditGateway(settings, events), semantic_routing=True, semantic_narration=True)
+            from app.services.agent_factory import build_agent
+            return build_agent(db, settings=settings, agent_class=AuditAgent, gateway=AuditGateway(settings, events), cashflow=ObservedCashflow(db, events), solver=ObservedSolver(events))
 
         patches = []
         for name in ("assess_suitability", "assess_emergency_fund", "build_roadmap", "optimize_goal_plan", "evaluate_auth_policy"):

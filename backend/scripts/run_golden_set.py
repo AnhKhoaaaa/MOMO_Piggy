@@ -49,11 +49,8 @@ def main():
                     raise
 
         def agent(db=Depends(get_db)):
-            return AuditAgent(
-                cashflow=CashflowService(db), solver=PortfolioSolver(),
-                memory=PlannerMemoryStore(db), execution=ExecutionService(db),
-                gateway=AuditGateway(settings, traces),
-            )
+            from app.services.agent_factory import build_agent
+            return build_agent(db, settings=settings, agent_class=AuditAgent, gateway=AuditGateway(settings, traces))
 
         app.dependency_overrides[get_db] = database
         app.dependency_overrides[get_agent] = agent
@@ -177,6 +174,8 @@ def main():
                         "transport":"ASGI HTTP, real provider, isolated SQLite",
                         "results":rows},ensure_ascii=False,indent=2))
                     print(json.dumps({k:row[k] for k in ("number","outcome","seconds","checks")}),flush=True)
+            from scripts.release_gate import require_passed
+            require_passed(rows)
         finally:
             app.dependency_overrides.pop(get_db,None)
             app.dependency_overrides.pop(get_agent,None)

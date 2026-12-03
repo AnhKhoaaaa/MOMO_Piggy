@@ -26,7 +26,7 @@ def bind_contribution_evidence(value: RecurringContribution, raw_text: str,
     # a target followed by "sau 6 tháng" cannot prove a monthly contribution.
     amount = rf"(?<!\d){value.amount_vnd} vnd\b"
     period = rf"(?:(?:moi|hang|tren)\s+|/\s*){unit}\b"
-    if not (re.search(amount + rf"\s*{period}", plain)
+    if not (re.search(amount + rf"\s*(?:(?:la |cho )?(?:ngan sach|muc gop|khoan gop)\s+)?{period}", plain)
             or re.search(period + r"[^\d.!?;]{0,100}" + amount, plain)):
         raise ValueError("Chu kỳ góp chưa khớp trích dẫn.")
     return value.model_copy(update={"source_text": raw_text, "evidence_quote": quote})

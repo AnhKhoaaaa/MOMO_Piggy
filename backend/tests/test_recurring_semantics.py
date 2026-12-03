@@ -206,3 +206,23 @@ def test_contextual_goal_patch_roundtrip_preserves_fields_and_stable_identity():
     assert isinstance(restored.extraction, ContextualGoalExtraction)
     assert restored.extraction.goals[0].goal_id == "car"
     assert restored.extraction.goals[0].changed_fields == ["horizon_months"]
+
+
+@pytest.mark.parametrize('text', ['10,4 triệu là ngân sách mỗi tháng', '10,4 triệu mỗi tháng'])
+def test_explicit_budget_amount_and_period_do_not_require_reconfirmation(text):
+    value=RecurringContribution(amount_vnd=10_400_000,period='MONTH',evidence_quote=text)
+    assert bind_contribution_evidence(value,text).amount_vnd==10_400_000
+
+
+@pytest.mark.asyncio
+async def test_withdrawing_fixed_contribution_clears_pending_slot():
+    from app.schemas.planner import ExtractedGoal
+    raw='Mua xe 24 triệu trong 12 tháng. Không ấn định mức góp, hãy tính mức cần thiết.'
+    gateway=AsyncMock()
+    gateway.generate_structured.return_value=GoalExtractionResult(intent='CREATE_PLAN',
+        goals=[ExtractedGoal(title='Mua xe',target_amount_vnd=24_000_000,horizon_months=12)],
+        recurring_contribution_status='AMBIGUOUS')
+    result=await GoalNLPService(gateway,rule_extraction=False).analyze(PlanGenerateRequest(raw_text=raw))
+    assert isinstance(result,GoalExtractionResult)
+    assert result.recurring_contribution_status=='NOT_STATED'
+    assert result.recurring_contribution is None

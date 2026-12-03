@@ -215,10 +215,8 @@ def main():
                 yield db
 
         def agent(db=Depends(get_db)):
-            return AuditAgent(
-                cashflow=CashflowService(db), solver=PortfolioSolver(),
-                memory=PlannerMemoryStore(db), execution=ExecutionService(db), gateway=AuditGateway(settings, traces),
-            )
+            from app.services.agent_factory import build_agent
+            return build_agent(db, settings=settings, agent_class=AuditAgent, gateway=AuditGateway(settings, traces))
 
         app.dependency_overrides.update({get_db: database, get_agent: agent})
         try:

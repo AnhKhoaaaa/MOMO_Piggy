@@ -56,11 +56,9 @@ async def run(settings, turn_timeout):
                 db.commit()
                 memory = PlannerMemoryStore(db)
                 execution = ExecutionService(db)
-                agent = AgentOrchestrator(
-                    cashflow=cashflow, solver=PortfolioSolver(), memory=memory,
-                    execution=execution, gateway=TracedGateway(settings),
-                    turn_timeout_seconds=turn_timeout,
-                )
+                from app.services.agent_factory import build_agent
+                agent = build_agent(db, settings=settings.model_copy(update={"llm_turn_timeout_seconds": turn_timeout}),
+                                    gateway=TracedGateway(settings), cashflow=cashflow)
                 first_goals = None
                 draft = None
                 turns = [

@@ -14,7 +14,7 @@ from app.services.planning_knowledge import ConceptId
 Action = Literal[
     "assess_risk", "assess_emergency_fund", "build_roadmap", "optimize_portfolio", "evaluate_auth",
     "explain_monthly_contribution", "explain_planning_terms", "review_urgent_expense",
-    "preview_period_surplus", "read_projection", "delegate_planner", "clarify", "cancel",
+    "preview_period_surplus", "read_projection", "assess_installment_impact", "delegate_planner", "clarify", "cancel",
     "reject_stock_picking", "reject_guarantee", "reject_unrelated",
 ]
 
@@ -22,6 +22,7 @@ QUESTIONS_TOOL_NAMES = {"assess_risk", "assess_emergency_fund", "build_roadmap",
 
 # The model reads these contracts, not keyword patterns. Backend dispatch is an allowlist.
 TOOL_CONTRACTS = {
+    "assess_installment_impact": {"purpose": "Đánh giá tác động dài hạn của đề xuất giảm góp kỳ này hoặc kỳ đã góp ít hơn: còn về đích đúng hạn không, thiếu bao nhiêu, cần góp bù không. Dùng dữ liệu kỳ góp của kế hoạch đã lưu, không trả lời chỉ bằng tính khả thi lúc lập kế hoạch. Nếu yêu cầu một mức góp/chi mới chưa tính, dùng delegate_planner trước.", "effect": "Tính lại từ lịch góp; chỉ đọc, không đổi kế hoạch hoặc chuyển tiền."},
     "preview_period_surplus": {"purpose": "Dùng, chia đều khoản DƯ hiện có sau mức góp cơ sở để góp thêm, đẩy nhanh mục tiêu trong kỳ. Đọc số có thể trích và mức thêm từng mục tiêu. KHÔNG dùng cho kịch bản giả định cắt/giảm chi tiêu mỗi tháng (vd 'nếu cắt bớt 1 triệu/tháng'), không dùng khi hỏi sau khoản chi/biến cố kỳ này còn góp được bao nhiêu hoặc giữ/bảo vệ một mục tiêu (dùng delegate_planner).", "effect": "Xem trước số tiền, xác nhận ở màn Góp tiền."},
     "read_projection": {"purpose": "Đọc giá trị kỳ vọng, bất lợi, số còn thiếu ở một mốc của bản xem thử hoặc kế hoạch đã lưu. Hỏi cuối năm thứ 5 có đủ mua nhà trong kịch bản xấu là đọc tháng 60. Phân biệt với sửa mục tiêu, thử mức góp mới hoặc yêu cầu bảo đảm lợi nhuận.", "effect": "Chỉ đọc kết quả mô phỏng."},
     "assess_risk": {"purpose": "Tìm mức chịu rủi ro phù hợp qua phản ứng khi lỗ, biến động chấp nhận và kinh nghiệm; tiếp nhận câu trả lời tự nhiên của bảng hỏi.", "effect": "Xem trước đánh giá; chỉ lưu sau quyền xác nhận của backend."},
@@ -268,6 +269,9 @@ explain_planning_terms phải có ít nhất một concept ID phù hợp, không
 Phân biệt hỏi định nghĩa và yêu cầu làm việc mà không dùng thuật ngữ khó.
 Nếu chỉ hủy chọn cancel. Nếu hủy việc cũ để làm việc mới chọn hành động mới.
 clarify chỉ khi ý định mơ hồ, câu hỏi phải ngắn, không đưa số tiền/khẳng định tự bịa.
+Yêu cầu lập bản xem thử có nhiều mục tiêu là delegate_planner: planner hỗ trợ nhiều mục tiêu
+đồng thời và tự tính phân bổ. Không bắt chọn một mục tiêu trước chỉ vì có hai mục tiêu.
+Nếu user đã nêu tiền và thời hạn của các mục tiêu, chuyển nguyên yêu cầu cho planner.
 Với clarify, clarification_options có thể đưa 2–4 câu trả lời ngắn để user chọn vai trò
 của số tiền/mục tiêu cần sửa; không tự chọn thay user và không lặp yêu cầu đã đủ dữ liệu.
 
@@ -580,7 +584,7 @@ Nếu câu hiện tại có sửa tiền/hạn/vốn/ưu tiên/thu chi thì prev
         mechanical_error = None
         decision = await gateway.generate_structured(system=system,
             prompt=json.dumps(packet, ensure_ascii=False), response_model=SemanticDecision)
-        if decision.action in ("read_projection", "preview_period_surplus"):
+        if decision.action in ("read_projection", "preview_period_surplus", "assess_installment_impact"):
             return decision
         if not decision.action.startswith("reject_") and decision.action != "cancel":
             reference = decision.expense_reference

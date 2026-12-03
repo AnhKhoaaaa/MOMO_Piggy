@@ -39,15 +39,15 @@ from app.services.sandbox_adapter import PLANNING_TZ, get_planning_config, plann
 from app.services.semantic_router import SemanticDecision, choose_semantic_action, explicitly_splits_plan_remainder, verified_quote
 from app.services.vi_financial_itn import normalize_vi_financial_text
 from app.services.product_qa_service import prospectus_answer, risk_answer, projection_answer
+from app.services.plan_read_context import resolve_plan_read, ReadReferenceUnclear
 from app.services.grounding_validator import (
-    allowed_simulation_numbers, deterministic_tradeoff_explanations, explain_plan_basis,
+    deterministic_tradeoff_explanations, explain_plan_basis,
     format_tradeoff_summary, format_vnd, ground_explanation, solver_explanation, installment_budget_explanation,
-    verify_numeric_tokens,
 )
 from app.services.llm_gateway import LLMGateway, LLMGatewayError, LLMSettings
 from app.services.turn_transaction import CURRENT_TRANSACTION, TurnTransaction, begin_turn_write
 from app.services.financial_context import financial_context, remaining_goals, bind_external_capital, CapitalRoleUnclear
-from app.services.turn_trace import CURRENT_TRACE, TurnTrace
+from app.services.turn_trace import CURRENT_TRACE, TurnTrace, record_turn_reference
 from app.services.policy_loader import load_policy
 from app.services.suitability_service import DEFAULT_UNASSESSED_RISK_CAP, get_session_suitability_cap
 from app.services.planner_contracts import (
@@ -120,27 +120,6 @@ ToolAction = Annotated[
 
 class AgentDecision(PlannerModel):
     action: ToolAction
-
-
-class TradeoffNarrativeItem(PlannerModel):
-    option_index: int
-    title: str = Field(min_length=1)
-    summary: str = Field(min_length=1)
-    pros: list[str] = Field(min_length=1, max_length=3)
-    cons: list[str] = Field(min_length=1, max_length=3)
-
-
-class TradeoffNarrativeBatch(PlannerModel):
-    items: list[TradeoffNarrativeItem] = Field(min_length=1, max_length=3)
-
-
-TRADEOFF_SYSTEM = """
-Bạn là trợ lý tài chính Piggy. Hãy diễn đạt tự nhiên, rõ ràng ưu điểm và nhược điểm
-của các phương án đánh đổi từ dữ liệu Solver đã cho bằng tiếng Việt.
-- KHÔNG bịa hoặc thay đổi bất kỳ con số tiền VND, số tháng hay phần trăm nào.
-- KHÔNG khuyến nghị mua/bán/nắm giữ mã cổ phiếu hoặc mã quỹ cụ thể.
-- Giữ đúng option_index của từng phương án trong dữ liệu đầu vào.
-""".strip()
 
 
 class AgentTurnResult(PlannerModel):
@@ -435,7 +414,7 @@ class AgentOrchestrator:
                 trace = CURRENT_TRACE.get()
                 logging.getLogger(__name__).info(json.dumps({'event': 'turn_summary',
                     'turn_id': trace.turn_id, 'structured_calls': len(trace.calls),
-                    'write_phase': bool(tx and tx.writing)}, ensure_ascii=False))
+                    'write_phase': bool(tx and tx.writing), 'reference': trace.reference}, ensure_ascii=False))
                 CURRENT_TRACE.reset(trace_token)
                 if tx is not None:
                     tx.close()
@@ -448,6 +427,10 @@ class AgentOrchestrator:
         cashflow_db = getattr(self.cashflow, "db", None)
         memory = self.memory.load(session_id)
         facts = financial_context(cashflow_db, session_id) if isinstance(cashflow_db, Session) else None
+        record_turn_reference(plan_id=facts.active_plan_id if facts else None,
+                              plan_version=memory.active_plan.version if memory.active_plan else None,
+                              period=facts.period if facts else None,
+                              effective_date=facts.effective_date.isoformat() if facts else None)
         scenario_adjustment = None
         recorded_recheck = False
         receipt_note = ""
@@ -462,20 +445,14 @@ class AgentOrchestrator:
         task_turn = None
         configuration = get_planning_config(cashflow_db, session_id) if self.semantic_routing and isinstance(cashflow_db, Session) else {}
         saved_core = configuration.get("core_chat_pending")
+        semantic_question = configuration.get("semantic_chat_pending")
+        answered_semantic = (semantic_question if semantic_question and request.clarification_id
+                             == semantic_question.get("clarification_id") else None)
         exact_confirmation = bool(
             saved_core and request.clarification_id == saved_core.get("clarification_id")
             and saved_core.get("field") == "confirm"
             and request.raw_text.strip().casefold() == CONFIRM_ASSESSMENT
         )
-        if memory.active_plan and isinstance(cashflow_db, Session) and not saving_review and not apply_changes:
-            question = request.raw_text.casefold()
-            if (re.search(r"ảnh hưởng|tác động|góp bù|bù lại|về đích|kịp hạn|đúng hạn|dài hạn", question)
-                    and re.search(r"giảm góp|giảm mức góp|góp ít|kỳ này|tháng này|góp bù|bù lại", question)
-                    and not re.search(r"\d+ VND", normalize_vi_financial_text(request.raw_text))
-                    and not re.search(r"đổi mục tiêu|thêm mục tiêu|tăng mục tiêu|nếu.*(?:giảm thêm|tăng thêm)", question)):
-                impact = SandboxExecutionService(cashflow_db).explain_installment_impact(session_id, active_id)
-                if impact:
-                    return self._save_turn(session_id, request, memory, impact, tools=["assess_installment_impact"])
         if self.preview_task_graph and self.semantic_routing and isinstance(cashflow_db, Session):
             task_turn = PreviewTaskTurn(cashflow_db, session_id, active_id, reference_date=facts.effective_date if facts else None)
             CURRENT_TURN.set(task_turn)
@@ -484,6 +461,16 @@ class AgentOrchestrator:
                 previous_review = latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
+        if memory.active_plan and isinstance(cashflow_db, Session) and not saving_review and not apply_changes:
+            question = request.raw_text.casefold()
+            if (re.search(r"ảnh hưởng|tác động|góp bù|bù lại|về đích|kịp hạn|đúng hạn|dài hạn", question)
+                    and re.search(r"giảm góp|giảm mức góp|góp ít|kỳ này|tháng này|góp bù|bù lại", question)
+                    and not re.search(r"\d+ VND", normalize_vi_financial_text(request.raw_text))
+                    and not re.search(r"đổi mục tiêu|thêm mục tiêu|tăng mục tiêu|nếu.*(?:giảm thêm|tăng thêm)", question)):
+                impact = self._read_plan_answer(session_id, request, memory,
+                    SemanticDecision(action="assess_installment_impact"), task_turn)
+                if impact:
+                    return self._save_turn(session_id, request, memory, impact, tools=["assess_installment_impact"])
         # Explicit read-only questions about a saved plan have enough evidence
         # to bind the plan, amount and goal before consulting conversational history.
         if memory.active_plan and facts and not saving_review and not apply_changes and not request.clarification_id:
@@ -512,7 +499,9 @@ class AgentOrchestrator:
                     point = re.search(r"tháng (?:thứ )?(\d+)", words)
                     year = re.search(r"(?:cuối )?năm thứ (\d+)", words)
                     month = int(point[1]) if point else int(year[1]) * 12 if year else None
-                    answer = projection_answer(sim, named[0].goal_id, month, request)
+                    answer = self._read_plan_answer(session_id, request, memory,
+                        SemanticDecision(action="read_projection", projection_source="saved",
+                                         projection_goal_id=named[0].goal_id, projection_month=month), task_turn)
                     return self._save_turn(session_id, request, memory, answer, tools=["read_projection"])
         if (memory.active_plan and isinstance(cashflow_db, Session) and not saving_review
                 and not request.clarification_id and not apply_changes
@@ -740,7 +729,7 @@ class AgentOrchestrator:
                     semantic_pending = task_turn.task.semantic_pending
                 if not exact_confirmation:
                     record = cashflow_db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan else None
-                    plan_state = None if record is None or (task_turn and task_turn.selected and task_turn.routing) else {
+                    plan_state = None if record is None else {
                         "plan_id": record.id, "version": record.version,
                         "risk_level_input": record.risk_level_input, "policy_version": record.policy_version,
                         "goals": record.goals_json,
@@ -761,17 +750,12 @@ class AgentOrchestrator:
                     except LLMGatewayError:
                         semantic = None
                 if semantic is not None:
-                    if semantic.action == "read_projection":
-                        review = task_turn.task.review if task_turn and task_turn.task and task_turn.task.status == "OPEN" else None
-                        if not review and not memory.active_plan:
-                            review = latest_chat_review(memory, latest_only=True)
-                        if semantic.projection_source == "saved":
-                            review = None
-                        snapshot = review.simulation if review else None
-                        if snapshot is None and record and semantic.projection_source != "preview":
-                            snapshot = SimulationResult.model_validate(record.simulation_json)
-                        answer = projection_answer(snapshot, semantic.projection_goal_id, semantic.projection_month, request)
-                        return self._save_turn(session_id, request, memory, answer, tools=["read_projection"])
+                    if semantic.action in ("read_projection", "assess_installment_impact"):
+                        answer = self._read_plan_answer(session_id, request, memory, semantic, task_turn)
+                        if answer is None:
+                            answer = pending_response(request,
+                                "Chưa có đề xuất giảm góp hoặc kỳ góp đã điều chỉnh để đánh giá. Bạn muốn thử giảm mức góp kỳ này như thế nào?", [])
+                        return self._save_turn(session_id, request, memory, answer, tools=[semantic.action])
                     if semantic.action == "preview_period_surplus" and not record:
                         return self._save_turn(session_id, request, memory, pending_response(request,
                             "Bạn muốn lưu kế hoạch nào để tính phần tiền dư có thể góp kỳ này?", []))
@@ -967,6 +951,19 @@ class AgentOrchestrator:
                                     "goals": [g.model_dump(mode="json") for g in task.goals]}, ensure_ascii=False)
                             # Any edit must be reviewed again before it can be saved.
                             task_turn.invalidate_review()
+                    if answered_semantic and semantic.conversation_mode != "switch":
+                        # A router question has no extracted goals yet. When creating
+                        # a task, retain its explicitly linked original input rather
+                        # than replacing it with the new task's empty message window.
+                        original = PlanGenerateRequest.model_validate(answered_semantic["original_request"])
+                        effective_request = effective_request.model_copy(update={
+                            "raw_text": original.raw_text + "\nTrả lời câu hỏi bổ sung: " + request.raw_text,
+                            "clarification_id": None,
+                        })
+                        context["semantic_clarification"] = {
+                            "question": answered_semantic["question"],
+                            "reply": request.raw_text,
+                        }
                     context["semantic_scope_verified"] = True
                     core_reply = None
                 else:
@@ -1490,47 +1487,32 @@ class AgentOrchestrator:
             s.llm_provider == "openai" and s.gemini_fallback_configured
         )
 
+    def _read_plan_answer(self, session_id, request, memory, decision, task_turn=None):
+        db = self.cashflow.db
+        saved = db.get(FinancialPlan, memory.active_plan.plan_id) if memory.active_plan else None
+        review = (task_turn.task.review if task_turn and task_turn.task
+                  and task_turn.task.status == "OPEN" else latest_chat_review(memory, latest_only=True))
+        try:
+            bound = resolve_plan_read(request=request, action=decision.action, saved=saved, review=review,
+                source=decision.projection_source, goal_id=decision.projection_goal_id,
+                month=decision.projection_month)
+        except ReadReferenceUnclear as exc:
+            return pending_response(request, str(exc), [])
+        if decision.action == "assess_installment_impact":
+            return SandboxExecutionService(db).explain_installment_impact(session_id, bound.plan_id)
+        answer = projection_answer(bound.simulation, bound.goal_id, bound.month, request)
+        if isinstance(answer, ProductQAResponse):
+            label = (f"Kế hoạch đã lưu v{bound.plan_version}. " if bound.source == "saved" else
+                     "Bản xem thử chưa lưu. ")
+            answer.ai_explanation = label + answer.ai_explanation
+        return answer
+
     async def _build_tradeoff_explanations(
         self, simulation, goals: list[SolverGoal],
     ) -> list[TradeoffExplanationItem]:
-        fallback = deterministic_tradeoff_explanations(simulation, goals)
-        if not fallback or not self._has_llm_credentials():
-            return fallback
-        allowed = allowed_simulation_numbers(simulation, goals)
-        try:
-            batch = await self.gateway.generate_structured(
-                system=TRADEOFF_SYSTEM,
-                prompt=json.dumps({
-                    "gap_vnd": simulation.feasibility.gap_vnd,
-                    "budget_vnd": simulation.budget_vnd,
-                    "goals": [
-                        {"title": g.title, "target_amount_vnd": g.target_amount_vnd, "horizon_months": g.horizon_months}
-                        for g in goals
-                    ],
-                    "options": [item.model_dump(mode="json") for item in fallback],
-                }, ensure_ascii=False),
-                response_model=TradeoffNarrativeBatch,
-            )
-            by_idx = {item.option_index: item for item in fallback}
-            if len(batch.items) != len(fallback) or {i.option_index for i in batch.items} != set(by_idx):
-                return fallback
-            polished: list[TradeoffExplanationItem] = []
-            for item in batch.items:
-                base = by_idx[item.option_index]
-                texts = [item.title, item.summary, *item.pros, *item.cons]
-                if not all(verify_numeric_tokens(chunk, allowed) for chunk in texts):
-                    return fallback
-                polished.append(TradeoffExplanationItem(
-                    option_index=base.option_index,
-                    option_type=base.option_type,
-                    title=item.title,
-                    summary=item.summary,
-                    pros=item.pros,
-                    cons=item.cons,
-                ))
-            return polished
-        except Exception:  # noqa: BLE001 -- always fall back to verified deterministic pros/cons
-            return fallback
+        # Financial meaning is authored by Core, including goal/option identity,
+        # timing and caveats. A numeric allowlist cannot protect those relations.
+        return deterministic_tradeoff_explanations(simulation, goals)
 
     def _save_turn(
         self, session_id: str, request: PlanGenerateRequest, memory: AgentMemoryContext,
@@ -1547,6 +1529,8 @@ class AgentOrchestrator:
             **pending.model_dump(exclude={"original_request", "extraction"}),
         ) if pending else response
         public_response.trace = _turn_trace(public_response.trace, tools or [])
+        record_turn_reference(tools=tools or [], response_status=public_response.status,
+                              preview_id=reviewed.preview_id if reviewed else None)
         if pending:
             pending = pending.model_copy(update={"trace": public_response.trace})
             if pending.extraction.risk_hint is not None:

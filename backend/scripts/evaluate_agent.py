@@ -66,11 +66,8 @@ def main():
                     raise
 
         def agent(db=Depends(get_db)):
-            return AgentOrchestrator(
-                cashflow=CashflowService(db), solver=PortfolioSolver(),
-                memory=PlannerMemoryStore(db), execution=ExecutionService(db),
-                gateway=TracedGateway(settings),
-            )
+            from app.services.agent_factory import build_agent
+            return build_agent(db, settings=settings, gateway=TracedGateway(settings))
 
         app.dependency_overrides[get_db] = database
         app.dependency_overrides[get_agent] = agent
@@ -238,6 +235,8 @@ def main():
                              "NEEDS_CLARIFICATION", version=expected_version,
                              check=lambda d,m,e,db: {"hypothetical_not_posted_shock": e.get("shock_expense_vnd") == 0})
             print(json.dumps(save(), ensure_ascii=False), flush=True)
+            from scripts.release_gate import require_passed
+            require_passed(rows)
         finally:
             app.dependency_overrides.pop(get_db, None)
             app.dependency_overrides.pop(get_agent, None)

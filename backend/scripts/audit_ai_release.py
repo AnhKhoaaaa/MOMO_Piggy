@@ -58,7 +58,9 @@ def main():
         "source_sha256": {str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
         "limits": "Context/knowledge/safety assertions; does not prove sequential funding, migrations or human comprehension."}
     (folder / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-    execute(folder, dataset, settings)
+    report = execute(folder, dataset, settings)
+    from scripts.release_gate import require_passed
+    require_passed(row for case in report['cases'] for row in case['turns'])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,32 @@
+name: Piggy AI Release Gate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Evaluate production agent with real model
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_PROVIDER: openai
+          PYTHONPATH: .:scripts
+        run: python scripts/audit_ai_release.py artifacts/ai-release 0/1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-release-evidence
+          path: backend/artifacts/ai-release/
