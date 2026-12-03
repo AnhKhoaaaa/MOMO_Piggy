@@ -2,17 +2,15 @@ import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BottomBar, DesignIcon, Mascot } from "@/components/piggy";
 import { Button, TextLink } from "@/components/ui/Button";
-import { Card, Checkbox, Notice, PillTabs, ProgressBar, Sheet, Tag } from "@/components/ui/primitives";
+import { Card, Checkbox, Notice, PillTabs } from "@/components/ui/primitives";
 import { CashflowBars, Legend } from "@/components/charts";
 import { ApiError } from "@/core/api/client";
 import { expenseApi, type ExpenseContextView } from "@/core/api/expense";
 import { newIdentifier, personas, plannerApi, productNames, type Cashflow } from "@/core/api/planner";
-import { dec, vnd } from "@/core/format";
-import type { EmergencyFactors } from "@/core/types";
+import { vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
 import { useQueryParam } from "@/lib/useQueryParam";
-import { EmergencyFactorFields } from "../flow/EmergencyFundScreen";
 import { CashflowCategories, cashflowCategoryNames } from "./CashflowCategories";
 import { CashflowSchedule } from "./CashflowSchedule";
 import {
@@ -30,7 +28,7 @@ const reviewQuickCategories = [
 
 const personaRoles: Record<string, [string, string, string]> = {
   minh_anh: ["M", "Mới đi làm", "Đang xây quỹ khẩn cấp"],
-  tuan_kiet: ["T", "Thu nhập ổn định", "Đã có quỹ khẩn cấp"],
+  tuan_kiet: ["T", "Thu nhập ổn định", "Quỹ dự phòng 8 triệu"],
   thao_vy: ["V", "Làm tự do", "Thu nhập thay đổi theo tháng"],
 };
 
@@ -436,9 +434,6 @@ export function LiveCashflowDetail(props: SessionProps) {
   return <LiveCashflowScreen {...props} detail />;
 }
 
-const incomeOptions = ["dual", "single", "variable"] as const;
-const obligationOptions = ["low", "medium", "high"] as const;
-
 function CashflowAmounts({ data, detail, headingRef }: {
   data: Cashflow;
   detail: boolean;
@@ -478,31 +473,6 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
   const review = usePlannerAction(api.reviewCashflow);
   const overviewRef = useRef<HTMLHeadingElement>(null);
 
-  const [efOpen, setEfOpen] = useState(false);
-  const [efEssential, setEfEssential] = useState<string>();
-  const [efFactors, setEfFactors] = useState<EmergencyFactors>({
-    incomeStructure: 0,
-    jobSearch: 0,
-    obligations: 0,
-  });
-  const saveEf = usePlannerAction(async () => {
-    if (!cash.data) throw new Error("Chưa có dữ liệu dòng tiền.");
-    const essentialMonthlyVnd = readInteger(
-      efEssential ?? String(Math.max(1, cash.data.expenseFixedVnd)),
-      "Chi tiêu thiết yếu",
-      1,
-    );
-    await api.assessEmergencyFund({
-      essentialMonthlyVnd,
-      currentLiquidVnd: cash.data.emergencyFund.currentVnd,
-      incomeStructure: incomeOptions[efFactors.incomeStructure],
-      jobSearchBuffer: efFactors.jobSearch,
-      obligations: obligationOptions[efFactors.obligations],
-    });
-    await cash.reload();
-    setEfOpen(false);
-  });
-
   const missing = cash.error instanceof ApiError && [404, 409].includes(cash.error.status);
   const data = cash.data;
   const showSpendable = !!data && !detail;
@@ -518,7 +488,6 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
     shock: month.oneOffOutflowVnd,
   }));
 
-  const efRatio = data ? data.emergencyFund.currentVnd / Math.max(1, data.emergencyFund.targetVnd) : 0;
   const schedule = data?.schedule && (
     <CashflowSchedule
       sessionId={sessionId}
@@ -608,39 +577,12 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
 
           {schedule}
 
-          <Card className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Quỹ khẩn cấp</h2>
-              <Tag tone={data.emergencyFund.isSufficient ? "success" : "warn"}>
-                {data.emergencyFund.isSufficient ? "Đã đủ quỹ" : "Chưa đủ quỹ"}
-              </Tag>
-            </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-1 text-sm">
-              <span className="min-w-0 font-semibold wrap-anywhere tnum">{vnd(data.emergencyFund.currentVnd)}</span>
-              <span className="min-w-0 text-xs wrap-anywhere text-muted">Mục tiêu {vnd(data.emergencyFund.targetVnd)}</span>
-            </div>
-            <ProgressBar value={efRatio} tone="pink" />
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              {!data.emergencyFund.isSufficient && <p className="text-xs leading-relaxed text-muted">Piggy sẽ đề xuất mức góp cho quỹ trong kế hoạch.</p>}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                fullWidth={false}
-                className="px-3.5"
-                onClick={() => {
-                  const baseFixed = Math.max(1, data.expenseFixedVnd);
-                  setEfEssential(String(baseFixed));
-                  const monthsTarget = data.emergencyFund.targetVnd / baseFixed;
-                  if (monthsTarget <= 3.5) {
-                    setEfFactors({ incomeStructure: 0, jobSearch: 0, obligations: 0 });
-                  }
-                  setEfOpen(true);
-                }}
-              >
-                Chỉnh mục tiêu quỹ
-              </Button>
-            </div>
+          <Card className="space-y-1.5">
+            <h2 className="text-sm font-semibold">Quỹ dự phòng hiện có</h2>
+            <p className="text-lg font-semibold wrap-anywhere tnum">{vnd(data.emergencyFund.currentVnd)}</p>
+            <p className="text-xs leading-relaxed text-muted">
+              Mức quỹ dự phòng an toàn sẽ được kiểm thử theo các tình huống rủi ro thực tế ở bước Lập kế hoạch.
+            </p>
           </Card>
 
           {data.leaks.length > 0 && (
@@ -671,37 +613,6 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
           )}
         </>
       )}
-
-      <Sheet open={efOpen} onClose={() => setEfOpen(false)} label="Chỉnh mục tiêu quỹ khẩn cấp">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">Chỉnh mục tiêu quỹ khẩn cấp</h2>
-          <p className="text-xs text-muted">Chọn số tháng chi tiêu bạn cần dự phòng.</p>
-        </div>
-        {data && (
-          <div className="space-y-3">
-            <NumberField
-              label="Chi thiết yếu mỗi tháng (₫)"
-              value={efEssential ?? String(Math.max(1, data.expenseFixedVnd))}
-              onChange={setEfEssential}
-            />
-            <EmergencyFactorFields
-              f={efFactors}
-              set={(patch) => setEfFactors((cur) => ({ ...cur, ...patch }))}
-              suggestedIncomeStructure={data.volatilityFlag ? 2 : null}
-            />
-            <div className="rounded-field bg-visor-50 px-3 py-2 text-xs text-muted">
-              Số tháng dự phòng{" "}
-              <strong className="text-ink">
-                {dec(3 + [0, 1.5, 3][efFactors.incomeStructure] + efFactors.jobSearch + [0, 0.5, 3][efFactors.obligations])} tháng
-              </strong>
-            </div>
-            <ErrorNotice error={saveEf.error} />
-            <Button type="button" onClick={() => void saveEf.submit()} disabled={saveEf.pending}>
-              {saveEf.pending ? "Đang cập nhật…" : "Lưu mục tiêu quỹ"}
-            </Button>
-          </div>
-        )}
-      </Sheet>
     </PlannerScreen>
   );
 }

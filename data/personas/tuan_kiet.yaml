@@ -4,7 +4,7 @@ months: 6
 seed: 20261101
 initial_wallet_vnd: 20000000
 initial_bank_vnd: 5000000
-initial_emergency_fund_vnd: 45000000
+initial_emergency_fund_vnd: 8000000
 
 recurring_streams:
   - stream_id: salary

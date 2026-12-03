@@ -66,6 +66,7 @@ from app.services.evolution_snapshot import (
 from app.services.llm_gateway import LLMGatewayError, LLMSettings
 from app.services.policy_loader import load_policy
 from app.services.portfolio_solver import PortfolioSolver
+from reviewed_history import reviewed_history
 
 
 def _configure_manual_session(
@@ -1534,3 +1535,75 @@ async def test_final_t20_invalid_or_timed_out_selector_has_no_extra_calls(error)
     assert gateway.generate_structured.await_count == result.llm_calls_used == 1
     assert result.fallback_used
     assert all(scenario.source == "RULE_FALLBACK" for scenario in result.stress_scenarios)
+
+
+def test_tuan_kiet_8m_ef_demo_pass_drawdown_and_fail_recalculate(api_client: TestClient, monkeypatch) -> None:
+    """Tuấn Kiệt 8M demo EF visibly drops on moderate shock (PASS) and fails <0 on heavy shock, triggering Step 2."""
+    async def offline_fallback(self, *, system, prompt, response_model, **kwargs):
+        raise LLMGatewayError("Simulated offline fallback")
+
+    monkeypatch.setattr("app.services.llm_gateway.LLMGateway.generate_structured", offline_fallback)
+
+    session_id = "tk-demo-8m-evolve"
+    r_cf = reviewed_history(
+        api_client,
+        f"/api/v1/planner/sessions/{session_id}/cashflow/analyze",
+        json={"consent_granted": True, "persona_id": "tuan_kiet"},
+    )
+    assert r_cf.status_code == 200
+    assert r_cf.json()["emergency_fund"]["current_vnd"] == 8_000_000
+
+    goals = [
+        {
+            "goal_id": "g_demo",
+            "title": "Mua ô tô cũ",
+            "target_amount_vnd": 115_000_000,
+            "horizon_months": 12,
+            "priority": "HIGH",
+            "goal_type": "PURCHASE",
+            "existing_savings_vnd": 0,
+        }
+    ]
+    r_solve = api_client.post(
+        f"/api/v1/planner/sessions/{session_id}/plan/solve",
+        json={"goals": goals, "risk_level": 2, "skip_emergency_fund": True, "preview": False},
+    )
+    assert r_solve.status_code == 200, r_solve.text
+    solve_body = r_solve.json()
+    assert solve_body["feasibility"]["status"] == "FEASIBLE"
+    plan_id = solve_body["plan_id"]
+
+    r_evo = api_client.post(
+        f"/api/v1/planner/sessions/{session_id}/plan/evolve-preview",
+        json={"plan_id": plan_id},
+    )
+    assert r_evo.status_code == 200, r_evo.text
+    evo = EvolutionResult.model_validate(r_evo.json())
+
+    r_recalc = api_client.post(
+        f"/api/v1/planner/sessions/{session_id}/plan/evolve-recalculate",
+        json={
+            "plan_id": plan_id,
+            "expected_snapshot_version": evo.snapshot_version,
+            "selected_scenarios": [
+                {"scenario_id": "UNEXP_MEDICAL", "start_month": 2, "magnitude_band": "MEDIUM"},
+                {"scenario_id": "INC_GAP_SWITCH", "start_month": 3, "magnitude_band": "HIGH"},
+            ],
+        },
+    )
+    assert r_recalc.status_code == 200, r_recalc.text
+    recalc = EvolutionRecalculateResult.model_validate(r_recalc.json())
+
+    medical = next(c for c in recalc.scenario_comparisons if c.scenario_id == "UNEXP_MEDICAL")
+    gap_switch = next(c for c in recalc.scenario_comparisons if c.scenario_id == "INC_GAP_SWITCH")
+    assert medical.baseline_passed is True
+    assert medical.baseline_outcome_status == "UNAFFECTED"
+    assert medical.baseline_min_ef_vnd == 8_000_000
+    assert medical.unpaid_expense_vnd == 0
+
+    assert gap_switch.baseline_passed is False
+    assert gap_switch.baseline_outcome_status == "CRITICAL"
+    assert gap_switch.goal_shortfall_vnd > 0
+
+    assert recalc.status in ("adjusted", "partial_coverage")
+    assert all(c.safe_min_ef_vnd >= 0 for c in recalc.scenario_comparisons)

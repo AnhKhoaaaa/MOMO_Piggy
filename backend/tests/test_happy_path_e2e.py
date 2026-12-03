@@ -16,9 +16,10 @@ from app.services.execution_service import ExecutionService
 from app.services.goal_nlp_service import ContextualGoalExtraction
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.sandbox_adapter import SandboxAdapter
 
 
-def test_full_happy_path_multiperiod_oneoff_shock_and_two_way_tracking(api_client):
+def test_full_happy_path_multiperiod_oneoff_shock_and_two_way_tracking(api_client, db):
     gateway = Mock()
     nlp = Mock()
 
@@ -53,6 +54,8 @@ def test_full_happy_path_multiperiod_oneoff_shock_and_two_way_tracking(api_clien
         cf = api_client.post(root + "/cashflow/analyze", json={
             "consent_granted": True, "persona_id": "tuan_kiet",
         }).raise_for_status().json()
+        SandboxAdapter(db).account("happy-path-e2e", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+        db.commit()
         assert len(cf["uncategorized_review_items"]) == 2
         for item in cf["uncategorized_review_items"]:
             cf_after = api_client.put(root + "/cashflow/review", json={

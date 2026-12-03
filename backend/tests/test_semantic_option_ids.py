@@ -129,5 +129,5 @@ def test_very_hard_provider_choice_reaches_core_as_three_without_changing_math(
     payload=observed.call_args.args[0]
     assert type(payload.job_search_buffer) is int and payload.job_search_buffer == 3
     result=results[0]
-    assert result.target_multiplier == 10.5 and result.target_vnd == 68_250_000 and result.gap_vnd == 23_250_000
+    assert result.target_multiplier == 10.5 and result.target_vnd == 68_250_000 and result.gap_vnd == 60_250_000
     assert "rất khó" in body["clarification_question"] and "68.250.000 VND" in body["clarification_question"]

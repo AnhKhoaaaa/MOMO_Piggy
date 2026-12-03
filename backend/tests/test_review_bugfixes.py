@@ -28,6 +28,7 @@ from app.services.goal_nlp_service import GoalNLPService
 from app.services.llm_gateway import LLMSettings
 from app.services.memory_store import PlannerMemoryStore
 from app.services.planner_contracts import PlanVersionConflictError
+from app.services.sandbox_adapter import SandboxAdapter
 from app.services.portfolio_solver import PortfolioSolver
 from app.services.roadmap_service import RoadmapRequest, build_roadmap
 from app.services.sandbox_adapter import (
@@ -136,6 +137,10 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
         json={"persona_id": "tuan_kiet", "consent_granted": True},
     )
     cf.raise_for_status()
+    SandboxAdapter(db).account(sid, "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
+    cf = api_client.post(f"/api/v1/planner/sessions/{sid}/cashflow/refresh")
+    cf.raise_for_status()
     assert cf.json()["emergency_fund"]["is_sufficient"] is True
 
     goal_payload = {
@@ -223,12 +228,14 @@ async def test_br12_suitability_enforced_across_solve_roadmap_optimize_and_chat(
     assert "QUY_CAN_BANG" not in [a["product_id"] for a in solve.json()["allocations_by_product"]]
 
 
-def test_suitability_downgrade_blocks_draft_and_first_transfer(api_client) -> None:
+def test_suitability_downgrade_blocks_draft_and_first_transfer(api_client, db) -> None:
     sid = "suitability-downgrade"
     root = f"/api/v1/planner/sessions/{sid}"
     reviewed_history(api_client,
         root + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True}
     ).raise_for_status()
+    SandboxAdapter(db).account(sid, "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
     api_client.post(
         "/api/v1/planner/suitability/assess",
         json={"session_id": sid, "q1_loss_reaction": 4, "q2_return_volatility": 4, "q3_experience": 4},

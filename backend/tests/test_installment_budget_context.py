@@ -21,7 +21,7 @@ def test_tuan_kiet_budget_explanation_and_draft_preserve_the_three_scopes(api_cl
         }).raise_for_status().json()
     assert flow["safe_surplus_vnd"] == 11_100_000
     assert flow["period_budget_vnd"] == 7_100_000
-    plan = api_client.post(root + "/plan/solve", json={"risk_level": 3, "goals": [
+    plan = api_client.post(root + "/plan/solve", json={"risk_level": 3, "skip_emergency_fund": True, "goals": [
         {"goal_id": "jp", "title": "Đi Nhật", "target_amount_vnd": 50_000_000, "horizon_months": 12, "priority": "HIGH"},
         {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
     ]}).raise_for_status().json()

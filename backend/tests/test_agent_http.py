@@ -19,6 +19,7 @@ from app.services.goal_nlp_service import ContextualGoalExtraction
 from app.services.llm_gateway import LLMGatewayError
 from app.services.memory_store import PlannerMemoryStore
 from app.services.portfolio_solver import PortfolioSolver
+from app.services.sandbox_adapter import SandboxAdapter
 
 
 @pytest.fixture
@@ -65,6 +66,8 @@ def test_http_create_preview_apply_draft_execute_reload(api_client, db, scripted
         assert reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).status_code == 200
+        SandboxAdapter(db).account("http-flow", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+        db.commit()
         first = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ trong 12 tháng"})
         assert first.status_code == 200, first.text
         trace = first.json()["trace"]
@@ -206,7 +209,7 @@ def test_http_never_returns_a_fabricated_numeric_explanation(
         reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).raise_for_status()
-        result = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ"})
+        result = api_client.post(base + "/plan/generate", json={"raw_text": "Mua xe 45 củ", "skip_emergency_fund": True})
         assert result.status_code == 200
         body = result.json()
         assert "999" not in body["ai_explanation"]
@@ -328,6 +331,8 @@ def test_rule_scenarios_and_citations_use_http_without_extra_inference(api_clien
         configured = reviewed_history(api_client, base + "/cashflow/analyze", json={
             "persona_id": "tuan_kiet", "consent_granted": True,
         }).json()
+        SandboxAdapter(db).account("rule-scenarios", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+        db.commit()
         original = api_client.post(base + "/plan/solve", json={"goals": [
             {"goal_id": "car", "title": "Mua xe", "target_amount_vnd": 45_000_000, "horizon_months": 12},
             {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 500_000_000, "horizon_months": 72},
@@ -418,11 +423,14 @@ def test_chat_attributes_suggested_cut_to_observed_category(api_client, memo, la
     assert any(option["type"] == "CUT_LEAKS" for option in result["feasibility"]["options"])
 
 
-def test_allocate_ef_surplus_to_selected_goal_without_llm(api_client):
+def test_allocate_ef_surplus_to_selected_goal_without_llm(api_client, db):
     base = "/api/v1/planner/sessions/ef-surplus-allocate"
-    cf = reviewed_history(api_client, base + "/cashflow/analyze", json={
+    reviewed_history(api_client, base + "/cashflow/analyze", json={
         "persona_id": "tuan_kiet", "consent_granted": True,
-    }).raise_for_status().json()
+    }).raise_for_status()
+    SandboxAdapter(db).account("ef-surplus-allocate", "TUI_THAN_TAI").available_balance_vnd = 45_000_000
+    db.commit()
+    cf = api_client.post(base + "/cashflow/refresh").raise_for_status().json()
     expected_surplus = cf["emergency_fund"]["current_vnd"] - cf["emergency_fund"]["target_vnd"]
     assert expected_surplus > 15_000_000
 

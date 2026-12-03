@@ -1167,7 +1167,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     )}
                     <p className="text-xs text-muted">
                       Mức rủi ro áp dụng {displayPlan.effectiveRiskLevel}/5
-                      {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && " · Giới hạn vì quỹ khẩn cấp chưa đủ"}
                     </p>
                   </section>
 
@@ -1437,9 +1436,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       ["Ngân sách dành để góp", vnd(displayPlan.budgetVnd)],
                       ["Mức rủi ro áp dụng", `${displayPlan.effectiveRiskLevel}/5`],
                     ]} />
-                    {displayPlan.riskCapReason === "EMERGENCY_FUND_INSUFFICIENT" && (
-                      <p className="text-xs text-muted">Mức rủi ro được giảm vì quỹ dự phòng chưa đủ.</p>
-                    )}
                     {(displayPlan.goalAllocations?.length ?? 0) > 0 && (
                       <PlannerDetails title="Tiền góp theo mục tiêu">
                         <div className="space-y-2.5">

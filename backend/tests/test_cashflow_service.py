@@ -76,7 +76,7 @@ def configure(db, rows, *, ai_consent=None, **kwargs):
     ("persona", "income", "fixed", "variable", "safe", "volatile", "ef"),
     [
         ("minh_anh", 13_000_000, 5_500_000, 5_500_000, 2_000_000, False, 0),
-        ("tuan_kiet", 26_000_000, 9_128_167, 6_606_500, 10_200_000, False, 45_000_000),
+        ("tuan_kiet", 26_000_000, 9_128_167, 6_606_500, 10_200_000, False, 8_000_000),
         ("thao_vy", 15_000_000, 5_000_000, 4_000_000, 6_000_000, True, 0),
     ],
 )

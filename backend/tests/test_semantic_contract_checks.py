@@ -38,7 +38,7 @@ def configure(client, sid, plan=True):
     base = "/api/v1/planner/sessions/"+sid
     reviewed_history(client, base+"/cashflow/analyze",json={"persona_id":"tuan_kiet","consent_granted":True}).raise_for_status()
     if plan:
-        client.post(base+"/plan/solve",json={"goals":[{"goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12}]}).raise_for_status()
+        client.post(base+"/plan/solve",json={"goals":[{"goal_id":"car","title":"Mua xe","target_amount_vnd":45_000_000,"horizon_months":12}],"skip_emergency_fund":True}).raise_for_status()
     return base
 
 

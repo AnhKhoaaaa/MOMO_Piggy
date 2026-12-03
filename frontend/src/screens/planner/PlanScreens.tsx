@@ -474,7 +474,7 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
   const savedBudget = active?.simulation.monthlyBudgetOverrideVnd ?? undefined;
   const options: PlanOptions = {
     riskLevel: Math.min(risk ?? active?.requestedRiskLevel ?? active?.simulation.effectiveRiskLevel ?? defaultUnassessedRiskCap, cap ?? defaultUnassessedRiskCap),
-    skipEmergencyFund: skip ?? active?.simulation.skipEmergencyFund ?? false,
+    skipEmergencyFund: skip ?? active?.simulation.skipEmergencyFund ?? true,
     monthlyBudgetOverrideVnd: budget === undefined ? savedBudget : budget ?? undefined,
   };
   const missing = cash.error instanceof ApiError && [404, 409].includes(cash.error.status);
@@ -574,7 +574,7 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
             <RiskInput value={options.riskLevel} cap={cap} onChange={setRisk} />
             <FundingInputs safeSurplus={surplus}
               budget={options.monthlyBudgetOverrideVnd == null ? undefined : Math.min(surplus, options.monthlyBudgetOverrideVnd)}
-              skip={options.skipEmergencyFund ?? false}
+              skip={options.skipEmergencyFund ?? true}
               onBudget={(value) => {
                 setTrialCurrentPeriod(false);
                 setBudget(value ?? null);
@@ -592,7 +592,7 @@ export function LivePlanScreen({ sessionId, showShortfall = false }: SessionProp
         {ready && active.goals.length > 0 && <PlanAnalysis
           key={`${active.planId}-${stale}`} sessionId={sessionId} goals={active.goals} cashflowChanged={stale} options={{
             riskLevel: active.requestedRiskLevel ?? active.simulation.effectiveRiskLevel,
-            skipEmergencyFund: active.simulation.skipEmergencyFund ?? false,
+            skipEmergencyFund: active.simulation.skipEmergencyFund ?? true,
             monthlyBudgetOverrideVnd: active.simulation.monthlyBudgetOverrideVnd ?? undefined,
           }}
         />}
