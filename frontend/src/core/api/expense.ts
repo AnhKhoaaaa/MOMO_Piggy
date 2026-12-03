@@ -58,6 +58,7 @@ export interface ExpenseContextView {
   usedTransactionHistory: boolean;
   today: string;
   walletVnd: number;
+  availableTodayVnd: number | null;
   reserveVnd: number;
   efTargetVnd: number;
   bills: DueBill[];
@@ -102,6 +103,7 @@ export interface ExpenseView {
       fromWalletVnd: number;
       fromReserveVnd: number;
       reserveAfterVnd: number;
+      availableAfterPaymentVnd: number | null;
       walletAfterPaymentVnd: number | null;
       missingVnd: number;
       baselineShortfallVnd: number;
@@ -116,7 +118,7 @@ export interface ExpenseView {
       note: string;
     } | null;
   };
-  receipt: { expenseTxId: string; paidVnd: number; reserveUsedVnd: number; walletAfterVnd: number; reserveAfterVnd: number } | null;
+  receipt: { expenseTxId: string; paidVnd: number; reserveUsedVnd: number; walletAfterVnd: number; availableAfterVnd?: number | null; reserveAfterVnd: number } | null;
 }
 
 export interface ExpensePlanPreview {

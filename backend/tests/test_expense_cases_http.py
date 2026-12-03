@@ -69,11 +69,19 @@ def test_expense_restore_revision_refusal_and_isolation(wallet, api_client, db_e
 
 def test_expense_group_receipt_retry_and_one_off(wallet, api_client, db_engine):
     _, tx, entries = balances(db_engine)
+    context = api_client.get(URL + "/context").json()
+    assert context["wallet_vnd"] == 4 * M
+    assert context["available_today_vnd"] == 2 * M
     v = create(api_client,wallet)
+    assert v["review"]["funding"]["available_after_payment_vnd"] == 0
     r = confirm(api_client,v)
     assert r.status_code == 200, r.text
     receipt = r.json()["receipt"]
     assert receipt["reserve_used_vnd"] == M and receipt["wallet_after_vnd"] == 2*M
+    assert receipt["available_after_vnd"] == 0
+    context = api_client.get(URL + "/context").json()
+    assert context["wallet_vnd"] == 2 * M
+    assert context["available_today_vnd"] == 0
     assert receipt["reserve_after_vnd"] == M and receipt["reserve_tx_id"] != receipt["expense_tx_id"]
     assert confirm(api_client,v).json() == r.json()
     after, tx2, entries2 = balances(db_engine)
@@ -238,3 +246,12 @@ def test_expense_context_alternatives_and_risk_lock_warning(wallet, api_client, 
     assert alts["keep_reserve"]["missing_vnd"] == M and alts["keep_reserve"]["triggers_risk_lock"] is False
     assert alts["use_reserve"]["missing_vnd"] == 0 and alts["use_reserve"]["from_reserve_vnd"] == M
     assert alts["use_reserve"]["triggers_risk_lock"] is True
+
+
+def test_unreviewed_expense_does_not_report_certainty(wallet, api_client):
+    view = create(api_client, wallet | {"amount_vnd": M, "calendar_reviewed": False})
+    funding = view["review"]["funding"]
+    assert funding["status"] == "NEEDS_INPUT"
+    assert funding["available_after_payment_vnd"] is None
+    assert "cần thêm dữ liệu" in view["review"]["grounded_summary"]
+    assert confirm(api_client, view).status_code == 409

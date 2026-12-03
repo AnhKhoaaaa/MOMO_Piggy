@@ -5,6 +5,7 @@ import { Button, TextLink } from "@/components/ui/Button";
 import { Card, Checkbox, Notice, PillTabs, ProgressBar, Sheet, Tag } from "@/components/ui/primitives";
 import { CashflowBars, Legend } from "@/components/charts";
 import { ApiError } from "@/core/api/client";
+import { expenseApi, type ExpenseContextView } from "@/core/api/expense";
 import { newIdentifier, personas, plannerApi, productNames, type Cashflow } from "@/core/api/planner";
 import { dec, num, vnd } from "@/core/format";
 import type { EmergencyFactors } from "@/core/types";
@@ -114,9 +115,25 @@ export function LiveConsentScreen({ sessionId }: SessionProps) {
   );
 }
 
+function SpendableToday({ spending }: { spending: ExpenseContextView }) {
+  return (
+    <Card className="space-y-2">
+      <h2 className="font-semibold">Số tiền có thể dùng</h2>
+      <p className="text-2xl font-semibold tnum">{spending.availableTodayVnd == null ? "Chưa đủ dữ liệu" : vnd(spending.availableTodayVnd)}</p>
+      <p className="text-xs text-muted">
+        {spending.scheduleReady ? "Hôm nay, sau khi chừa các khoản phải trả." : "Xác nhận lịch thu chi để tính số tiền hôm nay."}
+      </p>
+      {!spending.scheduleReady && <Button href="/app/cash-flow?view=schedule" size="sm" variant="ghost" fullWidth={false}>Kiểm tra lịch thu chi</Button>}
+      <PlannerDetails title="Số dư ví mô phỏng"><p>{vnd(spending.walletVnd)}</p></PlannerDetails>
+    </Card>
+  );
+}
+
 export function PlannerHome({ sessionId, newSession }: SessionProps & { newSession: () => void }) {
   const state = useApi(plannerApi(sessionId).state, [sessionId]);
   const active = state.data?.activePlan;
+  const source = state.data?.cashflowSource;
+  const spending = useApi(() => source ? expenseApi(sessionId).context() : Promise.resolve(null), [sessionId, source]);
   return (
     <PlannerScreen title="Piggy" back={null}>
       <Card tone="pink" className="flex items-center gap-3">
@@ -131,13 +148,7 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
       <RequestStatus loading={state.loading} error={state.error} retry={state.reload} />
       {state.data ? (
         <>
-          <Card className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">Số dư ví mô phỏng</h2>
-              <Tag tone="visor">{state.data.executedPeriods ?? 0} kỳ đã góp</Tag>
-            </div>
-            <p className="text-2xl font-semibold wrap-anywhere tnum">{vnd(state.data.walletBalanceVnd)}</p>
-          </Card>
+          {!spending.loading && spending.data && <SpendableToday spending={spending.data} />}
           <div className="grid gap-2">
             {active ? (
               <>
@@ -146,11 +157,12 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
               </>
             ) : (
               <>
-                <Button href="/app/plan">Lập kế hoạch</Button>
+                <Button href="/app/plan">Tạo kế hoạch đầu tiên</Button>
                 <Button href="/app/cash-flow" variant="secondary">Xem dòng tiền</Button>
               </>
             )}
           </div>
+          <Button href="/app/expense" variant="secondary">Kiểm tra khoản chi gấp</Button>
           {state.data.buckets.length > 0 && (
             <PlannerDetails title="Số dư theo nhóm">
               <Values rows={state.data.buckets.map((bucket) => [productNames[bucket.productId] ?? bucket.productId, vnd(bucket.balanceVnd)])} />
