@@ -28,7 +28,7 @@ with zipfile.ZipFile(io.BytesIO(archive)) as source:
         env_real = path.name.startswith('.env') and not path.name.endswith('.example')
         if forbidden.intersection(path.parts) or env_real or path.suffix in {'.pem', '.key', '.db', '.sqlite', '.sqlite3', '.log'}:
             raise SystemExit(f'Refusing sensitive/runtime file: {path}')
-    required = {'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/SUBMISSION_HANDOFF.md',
+    required = {'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
                 'docker-compose.production.yml', '.env.production.example', 'frontend/package-lock.json', 'backend/uv.lock'}
     missing = required - {i.filename for i in files}
     if missing:

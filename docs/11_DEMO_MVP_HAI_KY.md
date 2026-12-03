@@ -1,6 +1,8 @@
-# Nghiệm thu luồng Piggy qua hai kỳ
+# Kịch bản kiểm tra hai kỳ
 
-Chạy ngày 03/12/2026 trên nhánh `feat/authoritative-turn-context`, với hồ sơ Tuấn Kiệt, ví sandbox 20.000.000 ₫ và quỹ dự phòng ban đầu 45.000.000 ₫. Kịch bản dùng Chrome cho thao tác phân loại, lập phiếu, xác nhận và sang kỳ. Các lượt chat gửi qua API đang chạy với model thật. Số dư dưới đây lấy từ trạng thái backend sau khi xác nhận.
+Dùng hồ sơ mẫu Tuấn Kiệt, ví mô phỏng 20.000.000 ₫, quỹ dự phòng ban đầu
+45.000.000 ₫ và rủi ro 3/5. Các số dưới đây là tham chiếu theo policy hiện tại;
+đối chiếu với trạng thái và biên nhận thực tế khi tự chạy lại.
 
 ## Kỳ 1 · Phân loại và lập kế hoạch
 
