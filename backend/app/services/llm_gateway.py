@@ -113,6 +113,28 @@ def _bedrock_schema(schema: dict) -> dict:
     return _strict_schema(schema, UNSUPPORTED_BEDROCK_KEYS)
 
 
+def _gemini_schema(schema: dict) -> dict:
+    """Reduce provider grammar complexity; Pydantic still validates original rules."""
+    unsupported = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+                   "multipleOf", "minLength", "maxLength", "minItems", "maxItems",
+                   "pattern", "format", "description", "title", "default"}
+
+    def visit(value):
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {}
+        for key, item in value.items():
+            if key in ("properties", "$defs", "definitions"):
+                result[key] = {name: visit(child) for name, child in item.items()}
+            elif key not in unsupported:
+                result[key] = visit(item)
+        return result
+
+    return visit(schema)
+
+
 class LLMGateway:
     def __init__(self, settings: LLMSettings | None = None) -> None:
         self.settings = settings if settings is not None else LLMSettings()
@@ -168,7 +190,7 @@ class LLMGateway:
                 model=self.settings.gemini_model_name,
                 system_instruction=system,
                 input=prompt,
-                response_format={"type": "text", "mime_type": "application/json", "schema": schema},
+                response_format={"type": "text", "mime_type": "application/json", "schema": _gemini_schema(schema)},
                 generation_config={"max_output_tokens": self.settings.llm_max_output_tokens},
                 store=False,
             )

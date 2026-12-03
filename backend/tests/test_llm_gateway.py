@@ -161,7 +161,8 @@ async def test_gemini_request_is_schema_constrained(monkeypatch: pytest.MonkeyPa
     assert len(requests) == 1
     request = json.loads(requests[0].content)
     assert request["response_format"]["mime_type"] == "application/json"
-    assert request["response_format"]["schema"] == GoalExtractionResult.model_json_schema()
+    from app.services.llm_gateway import _gemini_schema
+    assert request["response_format"]["schema"] == _gemini_schema(GoalExtractionResult.model_json_schema())
     assert request["store"] is False
 
 
@@ -420,3 +421,29 @@ async def test_both_providers_unavailable_reports_failure_without_private_detail
         await generate(gateway)
     assert 'private' not in str(error.value)
     gateway._gemini.assert_awaited_once()
+
+
+def test_gemini_schema_removes_grammar_bounds_without_losing_named_properties():
+    from copy import deepcopy
+    from app.services.llm_gateway import _gemini_schema
+    original = {"type": "object", "properties": {
+        "title": {"type": "string", "maxLength": 200},
+        "amount": {"type": "integer", "minimum": 1, "maximum": 10**15},
+    }, "required": ["title", "amount"], "$defs": {"title": {"type": "string", "pattern": "[a-z]+"}}}
+    before = deepcopy(original)
+    adapted = _gemini_schema(original)
+    assert adapted['properties'] == {'title': {'type': 'string'}, 'amount': {'type': 'integer'}}
+    assert adapted['required'] == ['title', 'amount']
+    assert adapted['$defs'] == {'title': {'type': 'string'}}
+    assert original == before
+
+
+async def test_original_numeric_validation_still_rejects_invalid_gemini_money():
+    from pydantic import BaseModel, Field, StrictInt
+    class Amount(BaseModel):
+        amount: StrictInt = Field(gt=0, le=100)
+    gateway = make_gateway(llm_provider='gemini', gemini_api_key='test-key')
+    gateway._gemini = AsyncMock(return_value='{"amount":-1}')
+    with pytest.raises(LLMGatewayError, match='ValidationError'):
+        await gateway.generate_structured(system='Extract amount', prompt='Test', response_model=Amount)
+    assert gateway._gemini.await_count == 2
