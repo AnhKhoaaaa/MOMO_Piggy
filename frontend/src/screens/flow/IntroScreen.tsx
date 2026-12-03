@@ -18,7 +18,7 @@ export function IntroScreen() {
           <div className="piggy-hero-copy space-y-2">
             <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Chào bạn, mình là Piggy</h1>
             <p className="text-sm leading-relaxed text-muted">
-              Xem mỗi tháng bạn còn dư bao nhiêu, lên kế hoạch cho các mục tiêu và thử góp bằng ví mô phỏng.
+              Xem tiền còn dư, đặt mục tiêu và thử góp bằng ví mô phỏng.
             </p>
           </div>
         </div>
@@ -31,7 +31,7 @@ export function IntroScreen() {
             </summary>
             <div className="space-y-2 text-sm leading-relaxed text-muted">
               <p>Piggy ước tính mức góp từ thu chi, thời hạn và mức rủi ro bạn chọn.</p>
-              <p>Mỗi lần góp trên ví mô phỏng cần bạn xác nhận. Piggy không khuyến nghị mua, bán hay nắm giữ chứng khoán cụ thể.</p>
+              <p>Bạn xác nhận từng lần góp trên ví mô phỏng. Piggy không khuyến nghị mua bán chứng khoán.</p>
             </div>
           </details>
         </div>

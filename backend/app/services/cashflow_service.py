@@ -255,6 +255,8 @@ class CashflowService:
         items = dict(saved["items"]) if saved.get("month") == month else {}
         item_id = request.item_id or request.new_item_id
         value = entry.model_dump(mode="json") if entry is not None else None
+        if value is not None and entry.settled is None and (items.get(item_id) or {}).get("settled") is True:
+            value["settled"] = True
         if request.new_item_id in items:
             if items[item_id] != value:
                 raise PlanVersionConflictError("Khoản thu chi đã được lưu. Hãy tải lại danh sách.")
@@ -374,6 +376,13 @@ class CashflowService:
         active_period_key = active_period_month.isoformat()
         if manual is not None:
             values = ManualCashflowInput.model_validate(manual)
+            schedule_month = month_start(self.today)
+            saved_schedule = config.get("cashflow_schedule", {})
+            wallet_postings = (
+                self.adapter.history(session_id, schedule_month, self.today, include_statement=False)
+                if saved_schedule.get("month") == schedule_month.isoformat() and any(saved_schedule["items"].values())
+                else []
+            )
             if month_offset > 0:
                 period_items = list(config.get("period_one_offs", {}).get(active_period_key, []))
                 period_other = list(config.get("period_other_spending", {}).get(active_period_key, []))
@@ -435,7 +444,7 @@ class CashflowService:
                     {CashflowCategory.EXPENSE_OTHER: values.expense_var_avg_vnd},
                     aggregate_only=True,
                 ),
-                schedule=build_schedule(self.today, consent.configuration_json),
+                schedule=build_schedule(self.today, config, observed_rows=wallet_postings),
             )
             result._basis = CashflowBasis(
                 source="số thu chi bạn nhập",
@@ -462,6 +471,7 @@ class CashflowService:
             if persist and model_names != config.get("cashflow_model_names", {}):
                 config["cashflow_model_names"] = model_names
                 consent.configuration_json = config
+        observed_rows = rows
         rows = self._with_reviewed_amounts(rows, config)
         income, fixed, variable = defaultdict(int), defaultdict(int), defaultdict(int)
         category_totals, review = defaultdict(int), []
@@ -630,7 +640,7 @@ class CashflowService:
             uncategorized_review_items=sorted(
                 review, key=lambda item: (-item.amount_vnd, item.tx_id)
             )[:3],
-            schedule=build_schedule(self.today, config, recurring_rows, categories),
+            schedule=build_schedule(self.today, config, recurring_rows, categories, observed_rows=observed_rows),
         )
 
         session = self.db.get(DemoSession, session_id)

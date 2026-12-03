@@ -32,6 +32,14 @@ export const dec = (n: number, fractionDigits = 1) => n.toFixed(fractionDigits).
 /** Giữ lại chữ số từ chuỗi người dùng nhập */
 export const digitsOnly = (v: string) => v.replace(/[^0-9]/g, "");
 
+/** Hiển thị ngày ISO rõ nghĩa kể cả khi trình duyệt dùng ô ngày kiểu tháng/ngày. */
+export function dateInVietnamese(value: string) {
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+  if (!match) return "";
+  const [, year, month, day] = match;
+  return `${Number(day)} tháng ${Number(month)} năm ${year}`;
+}
+
 /** Định dạng lại ô nhập tiền khi người dùng gõ: "8000000" → "8.000.000" */
 export const prettyInput = (v: string) => {
   const d = digitsOnly(v);

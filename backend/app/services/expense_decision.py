@@ -64,7 +64,7 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         if item.settled is True:
             continue
         if item.due_date is None or item.settled is None:
-            questions.append(f"Xác nhận ngày và trạng thái của «{item.name}» trong lịch thu chi.")
+            questions.append(f"Bổ sung ngày thu chi cho «{item.name}» trong lịch thu chi.")
             continue
         if item.kind == "BILL":
             bills.append(DueBill(id=item.id, name=item.name, amount_vnd=item.amount_vnd, due_date=item.due_date))
@@ -72,7 +72,7 @@ def expense_funding(terms: ExpenseTerms, today: date, wallet: int, reserve: int,
         elif item.due_date >= today:
             credits[item.due_date] += item.amount_vnd
         else:
-            questions.append(f"Khoản thu «{item.name}» đã quá ngày dự kiến. Hãy xác nhận đã nhận hoặc đổi ngày.")
+            questions.append(f"Chưa thấy khoản thu «{item.name}» đã quá ngày dự kiến. Hãy kiểm tra ngày nhận trong lịch thu chi.")
 
     known = {item.id for item in schedule.items if item.kind == "BILL" and item.settled is not None} if schedule else set()
     if set(terms.protected_bill_ids) - known:

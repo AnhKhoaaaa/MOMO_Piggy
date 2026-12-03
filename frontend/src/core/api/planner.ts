@@ -85,13 +85,13 @@ export interface CashflowScheduleEntry {
   name: string;
   amountVnd: number;
   dueDate: string;
-  settled: boolean;
 }
 
-export interface CashflowScheduleItem extends Omit<CashflowScheduleEntry, "dueDate" | "settled"> {
+export interface CashflowScheduleItem extends Omit<CashflowScheduleEntry, "dueDate"> {
   id: string;
   dueDate: string | null;
   settled: boolean | null;
+  settledOn?: string | null;
   lastObservedDate: string | null;
   memo: string;
   uncertain: boolean;

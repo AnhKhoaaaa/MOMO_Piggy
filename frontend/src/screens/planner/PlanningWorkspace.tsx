@@ -110,6 +110,17 @@ function extractExpenseMeta(content: string): { caseId: string; revision?: numbe
   return null;
 }
 
+function splitAssistantMessage(message: string): [string, string] {
+  const text = message.trim();
+  if (text.length <= 240) return [text, ""];
+  const limit = text.slice(0, 210);
+  const breaks = [...limit.matchAll(/[.!?](?=\s)|\n/g)];
+  const lastSentence = breaks.at(-1)?.index ?? -1;
+  const lastSpace = limit.lastIndexOf(" ");
+  const boundary = lastSentence >= 90 ? lastSentence + 1 : lastSpace > 0 ? lastSpace : limit.length;
+  return [text.slice(0, boundary).trimEnd(), text.slice(boundary).trimStart()];
+}
+
 function AssistantMessage({
   content,
   sessionId,
@@ -123,29 +134,30 @@ function AssistantMessage({
 }) {
   let message = content;
   let clarification = false;
+  let sources: { location: string; title: string }[] = [];
   const expenseMeta = extractExpenseMeta(content);
   try {
     const result = JSON.parse(content);
     clarification = Boolean(result?.clarification_question || result?.clarificationQuestion);
-    message =
-      result?.clarification_question ||
-      result?.clarificationQuestion ||
-      result?.ai_explanation ||
-      result?.aiExplanation ||
-      content;
+    const copy = result?.clarification_question || result?.clarificationQuestion ||
+      result?.ai_explanation || result?.aiExplanation;
+    if (typeof copy === "string" && copy.trim()) message = copy;
+    else if (result && typeof result === "object") message = "Piggy chưa có câu trả lời cho yêu cầu này.";
+    if (Array.isArray(result?.sources)) {
+      const rawSources: unknown[] = result.sources;
+      sources = rawSources.filter((source): source is { location: string; title: string } =>
+        !!source && typeof source === "object" && "location" in source && "title" in source &&
+        typeof source.location === "string" && typeof source.title === "string" && !!source.title.trim(),
+      );
+    }
   } catch {
     // Plain text fallback
   }
   const normalized = message.replace(/(\d)[ \u00a0]+(?:VND|₫)(?![\p{L}\p{N}])/giu, "$1\u00a0₫");
-  const paragraphs = normalized.trim().split(/\n\s*\n/);
-  const summaryIndex = paragraphs.length > 1 && paragraphs[0].startsWith("Đây là bản xem thử.")
-    ? 1 : 0;
-  const summary = paragraphs[summaryIndex];
-  const explanation = paragraphs.filter((_, index) => index !== summaryIndex).join("\n\n");
-  const collapsed = !clarification && explanation.length > 0;
+  const [preview, rest] = splitAssistantMessage(normalized);
   return (
-    <div className="space-y-2">
-      <AnswerText text={collapsed ? summary : normalized} summary={!clarification} />
+    <div className="min-w-0 space-y-2">
+      {preview && <AnswerText text={preview} summary={!clarification} />}
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
@@ -154,9 +166,22 @@ function AssistantMessage({
           onConfirmed={onExpenseConfirmed}
         />
       )}
-      {collapsed && (
-        <PlannerDetails title="Xem phần giải thích">
-          <AnswerText text={explanation} />
+      {rest && (
+        <PlannerDetails title="Đọc đầy đủ">
+          <AnswerText text={rest} />
+        </PlannerDetails>
+      )}
+      {sources.length > 0 && (
+        <PlannerDetails title="Nguồn tham khảo">
+          <ul className="space-y-1 text-xs">
+            {sources.map((source) => (
+              <li className="wrap-anywhere" key={source.location + source.title}>
+                {sourceLink(source.location)
+                  ? <a className="text-visor-700 underline" href={source.location} target="_blank" rel="noreferrer">{source.title}</a>
+                  : source.title}
+              </li>
+            ))}
+          </ul>
         </PlannerDetails>
       )}
     </div>
@@ -216,8 +241,12 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const [initialSavedPreview] = useState<PersistedWorkspacePreview | undefined>(() =>
     loadPersistedWorkspacePreview(sessionId),
   );
-  const [tabOverride, setTabOverride] = useState<WorkspaceTab | undefined>(() => initialSavedPreview?.tabOverride);
-  const tab = tabOverride ?? (view === "plan" ? "saved" : view === "chat" ? "chat" : initialTab);
+  const [tabOverride, setTabOverride] = useState<WorkspaceTab>();
+  const active = state.data?.activePlan;
+  const linkedTab = view === "plan" ? "saved" : view === "chat" || view === "preview" ? view : undefined;
+  const defaultTab = initialTab === "saved" && state.data && !active ? "chat" : initialTab;
+  const rememberedTab = initialTab === "saved" ? initialSavedPreview?.tabOverride : undefined;
+  const tab = tabOverride ?? linkedTab ?? rememberedTab ?? defaultTab;
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
   const [localTurn, setLocalTurn] = useState<{
@@ -267,7 +296,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   const followTranscript = useRef(true);
 
-  const active = state.data?.activePlan;
   const riskLevel = riskPreference ?? active?.requestedRiskLevel ?? 3;
   const pending =
     chatResult?.status === "NEEDS_CLARIFICATION"
@@ -790,19 +818,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   <PiggyReaction expression={chatExpression} size={32} />
                   <strong className="text-sm font-semibold">Piggy AI</strong>
                 </div>
-                <select
-                  aria-label="Mức rủi ro cho yêu cầu chat tiếp theo"
-                  value={riskLevel}
-                  onChange={(event) => setRiskLevel(Number(event.target.value))}
-                  disabled={busy}
-                  className="min-h-11 w-[116px] max-w-full rounded-btn border border-line bg-white px-1 text-xs font-semibold"
-                >
-                  {RISK_LEVELS.map((risk) => (
-                    <option key={risk.level} value={risk.level}>{risk.level} · {risk.label}</option>
-                  ))}
-                </select>
-                <button type="button" aria-label="Về trợ lý Piggy" onClick={() => setAboutOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-pink-50">
-                  <span aria-hidden className="grid size-5 place-items-center rounded-full border border-visor-700 text-xs font-bold text-visor-700">i</span>
+                <button type="button" onClick={() => setAboutOpen(true)}
+                  className="min-h-11 rounded-field px-3 text-xs font-semibold text-visor-700 hover:bg-pink-50">
+                  Tùy chọn
                 </button>
               </div>
 
@@ -831,7 +849,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           disabled={busy || !state.data}
                           onClick={() => { selectTab("preview"); openSample(); }}
                         >
-                          Thử mẫu đi Nhật & mua nhà
+                          Xem kế hoạch mẫu
                         </Button>
                         <Button
                           size="sm"
@@ -841,7 +859,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                           disabled={busy || !state.data}
                           onClick={() => void submitMessage("Mai cần 3 triệu sửa laptop, giữ tiền học.", { clarify: false })}
                         >
-                          Thử cân đối khoản sửa laptop 3 triệu
+                          Thử một khoản chi gấp
                         </Button>
                       </div>
                     </div>
@@ -942,24 +960,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   </div>
                 )}
 
-                {chatResult?.status === "PRODUCT_QA" && !chatResult.expenseCase && (
-                  <Card className="border border-line text-xs">
-                    <strong className="block">Nguồn tham khảo chính thức</strong>
-                    {chatResult.sources.map((src) => (
-                      <p key={src.location} className="mt-1">
-                        {sourceLink(src.location) ? (
-                          <a className="text-pink-700 underline" href={src.location} target="_blank" rel="noreferrer">
-                            {src.title}
-                          </a>
-                        ) : (
-                          src.title
-                        )}{" "}
-                        · {src.checkedOn}
-                      </p>
-                    ))}
-                  </Card>
-                )}
-
                 {sendChat.pending && (
                   <div role="status" className="piggy-message-enter flex w-fit items-center gap-2 rounded-full bg-white px-3 py-2 text-xs text-muted">
                     <span aria-hidden="true" className="piggy-typing flex gap-1">
@@ -972,9 +972,13 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 )}
                 <ErrorNotice error={sendChat.error ?? solveAction.error ?? allocateEfAction.error} />
                 {planUpdatedFlag && (
-                  <p role="status" className="rounded-field bg-pink-50 px-3 py-2 text-xs font-medium text-pink-700">
-                    Piggy đã cập nhật bản xem thử.
-                  </p>
+                  <div className="rounded-field bg-pink-50 px-3 py-2">
+                    <p role="status" className="text-xs font-medium text-pink-700">Bản xem thử đã cập nhật.</p>
+                    <button type="button" onClick={() => selectTab("preview")}
+                      className="min-h-9 text-xs font-semibold text-visor-700 underline underline-offset-2">
+                      Xem kế hoạch
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1385,6 +1389,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         <div className="space-y-2.5">
                           {displayPlan.tradeoffExplanations?.map((item) => {
                             const option = displayPlan.feasibility.options[item.optionIndex];
+                            const [summary, details] = splitAssistantMessage(item.summary);
                             return (
                               <div key={`${item.optionIndex}-${item.optionType}`} className="rounded-field border border-line bg-canvas p-3 space-y-2">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1404,21 +1409,22 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                     </Button>
                                   )}
                                 </div>
-                                <p className="text-xs leading-relaxed text-ink">{item.summary}</p>
-                                <div className="grid gap-2 text-xs sm:grid-cols-2">
-                                  <div className="rounded-lg bg-success-50 p-2 text-success-700">
-                                    <strong className="block">Ưu điểm</strong>
-                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                                      {item.pros.map((pro) => <li key={pro}>{pro}</li>)}
-                                    </ul>
-                                  </div>
-                                  <div className="rounded-lg bg-warn-50 p-2 text-warn-900">
-                                    <strong className="block">Nhược điểm</strong>
-                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                                      {item.cons.map((con) => <li key={con}>{con}</li>)}
-                                    </ul>
-                                  </div>
-                                </div>
+                                {summary && <p className="text-xs leading-relaxed wrap-anywhere">{summary}</p>}
+                                {(details || item.pros.length > 0 || item.cons.length > 0) && (
+                                  <PlannerDetails title="Điểm được và điểm cần cân nhắc">
+                                    {details && <p className="text-xs leading-relaxed wrap-anywhere">{details}</p>}
+                                    {([{ label: "Điểm được", notes: item.pros }, { label: "Cần cân nhắc", notes: item.cons }]).map(({ label, notes }) =>
+                                      notes.length > 0 && (
+                                        <div key={label} className="space-y-1 text-xs">
+                                          <strong>{label}</strong>
+                                          <ul className="list-disc space-y-0.5 pl-4">
+                                            {notes.map((note) => <li key={note}>{note}</li>)}
+                                          </ul>
+                                        </div>
+                                      ),
+                                    )}
+                                  </PlannerDetails>
+                                )}
                               </div>
                             );
                           })}
@@ -1647,24 +1653,20 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         </Sheet>
       )}
 
-      <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} label="Về trợ lý Piggy">
-        <div className="space-y-3 text-xs leading-relaxed text-ink">
-          <div>
-            <h2 className="text-base font-semibold">Về trợ lý Piggy</h2>
-            <p className="mt-1 text-muted">
-              Piggy ước tính mức góp từ khoản dư, thời hạn và mức rủi ro bạn chọn.
-            </p>
-          </div>
-          <Notice tone="info">
-            Các nhóm tài sản dùng để mô phỏng. Piggy không khuyến nghị mua, bán hoặc nắm giữ mã chứng khoán cụ thể.
-          </Notice>
-          <p className="text-muted">
-            Khi đầu tư thật, bạn xem bản cáo bạch và xác nhận lệnh tại đối tác được cấp phép.
-          </p>
-          <Button type="button" variant="secondary" onClick={() => setAboutOpen(false)}>
-            Đã hiểu
-          </Button>
-        </div>
+      <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} label="Tùy chọn trò chuyện">
+        <h2 className="text-base font-semibold">Tùy chọn trò chuyện</h2>
+        <label className="block space-y-1 text-sm font-semibold">
+          <span>Mức rủi ro cho yêu cầu tiếp theo</span>
+          <select value={riskLevel} onChange={(event) => setRiskLevel(Number(event.target.value))} disabled={busy}
+            className={inputClass}>
+            {RISK_LEVELS.map((risk) => <option key={risk.level} value={risk.level}>{risk.label}</option>)}
+          </select>
+        </label>
+        <PlannerDetails title="Về trợ lý Piggy">
+          <p className="text-xs text-muted">Piggy ước tính mức góp từ số tiền còn dư, thời hạn và mức rủi ro bạn chọn.</p>
+          <p className="text-xs text-muted">Các nhóm tài sản dùng để mô phỏng. Piggy không khuyến nghị mua, bán hoặc nắm giữ mã chứng khoán cụ thể. Khi đầu tư thật, hãy xem bản cáo bạch của đối tác được cấp phép.</p>
+        </PlannerDetails>
+        <Button type="button" variant="secondary" onClick={() => setAboutOpen(false)}>Xong</Button>
       </Sheet>
     </PlannerScreen>
   );

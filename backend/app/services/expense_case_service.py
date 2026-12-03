@@ -255,7 +255,7 @@ def read_expense_context(db: Session, sid: str) -> ExpenseContextView:
             if item.settled is True:
                 continue
             if item.due_date is None or item.settled is None:
-                warnings.append(f"Chưa xác nhận ngày hoặc trạng thái của «{item.name}».")
+                warnings.append(f"Chưa có ngày thu chi cho «{item.name}».")
                 continue
             if item.kind == "BILL":
                 bills.append(DueBill(id=item.id, name=item.name, amount_vnd=item.amount_vnd, due_date=item.due_date))
