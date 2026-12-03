@@ -714,6 +714,8 @@ export interface EvolutionRecalculateResult {
   monthlySchedule: MonthlySchedulePoint[];
   scenarioComparisons: ScenarioComparisonItem[];
   partialCoverageNoteVi?: string | null;
+  candidatesEvaluated?: number;
+  simulationsRun?: number;
 }
 
 export interface EvolutionResult {

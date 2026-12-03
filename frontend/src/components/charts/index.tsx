@@ -99,7 +99,6 @@ export function Legend({ items }: { items: { label: string; className: string; d
 export function SimulationChart({
   points,
   selectedMonth,
-  goalProjections,
   onSelect,
 }: {
   points: Simulation["projectionSeries"];
@@ -121,42 +120,6 @@ export function SimulationChart({
   ] as const;
   const selected = points.find((point) => point.month === selectedMonth);
   const ticks = [...new Set([0, ...points.filter((_, i) => i % Math.max(1, Math.ceil((points.length - 1) / 5)) === 0).map((point) => point.month), months])];
-  const spread = Math.max(1, ...points.flatMap((point) => [Math.abs(point.expectedVnd - point.principalVnd), Math.abs(point.pessimisticVnd - point.principalVnd)]));
-  const deltaY = (value: number) => 27 - 23 * value / spread;
-
-  // Derive verified 1/2 (50%) and Completion (100%) milestones from actual goal projections.
-  const goalList = goalProjections ?? [];
-  const milestones: { id: string; month: number; label: string; kind: "half" | "done" }[] = [];
-  if (months > 0) {
-    goalList.forEach((gp) => {
-      const words = gp.title.trim().split(/\s+/);
-      const shortTitle = words.slice(0, 2).join(" ");
-      const tag = goalList.length > 1 ? shortTitle : "";
-      const halfPt = points.find((pt) =>
-        pt.goalValues?.some((gv) => gv.goalId === gp.goalId && gv.progressRatio >= 0.5),
-      );
-      const donePt = points.find((pt) =>
-        pt.goalValues?.some((gv) => gv.goalId === gp.goalId && gv.progressRatio >= 0.99),
-      );
-      if (halfPt && halfPt.month > 0 && halfPt.month <= months) {
-        milestones.push({
-          id: `${gp.goalId}-half`,
-          month: halfPt.month,
-          label: tag ? `½ ${tag}·T${halfPt.month}` : `½ T${halfPt.month}`,
-          kind: "half",
-        });
-      }
-      if (donePt && donePt.month > 0 && donePt.month <= months && donePt.month !== halfPt?.month) {
-        milestones.push({
-          id: `${gp.goalId}-done`,
-          month: donePt.month,
-          label: tag ? `${tag}·T${donePt.month}` : `Đích T${donePt.month}`,
-          kind: "done",
-        });
-      }
-    });
-  }
-  const visibleMilestones = milestones.slice(0, 6);
 
   function selectAt(event: React.PointerEvent<SVGSVGElement>) {
     if (!onSelect || !points.length) return;
@@ -166,32 +129,7 @@ export function SimulationChart({
     onSelect(points.reduce((near, point) => Math.abs(point.month - month) < Math.abs(near.month - month) ? point : near).month);
   }
   return <div className="space-y-2">
-    <Legend items={[
-      ...series.map((line) => ({ label: line.label, className: line.style, dashed: !!line.dash })),
-      ...(visibleMilestones.length > 0 ? [{ label: "Mốc ½ & Đích", className: "border-[#16a34a]", dashed: true }] : []),
-    ]} />
-    {visibleMilestones.length > 0 && (
-      <div className="relative h-5 text-[10px] leading-none">
-        {visibleMilestones.map((m, idx) => {
-          const leftPct = Math.min(92, Math.max(8, (m.month / Math.max(1, months)) * 100));
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => onSelect?.(m.month)}
-              style={{ left: `${leftPct}%`, top: idx % 2 === 1 ? "10px" : "0px" }}
-              className={cn(
-                "absolute -translate-x-1/2 rounded px-1 py-0.5 font-semibold whitespace-nowrap",
-                m.kind === "done" ? "bg-success-50 text-success-700" : "bg-visor-50 text-visor-700",
-              )}
-              title={`Chuyển tới tháng ${m.month}`}
-            >
-              {m.label}
-            </button>
-          );
-        })}
-      </div>
-    )}
+    <Legend items={series.map((line) => ({ label: line.label, className: line.style, dashed: !!line.dash }))} />
     <div className="relative">
     <svg role="img" aria-label="Biểu đồ tổng gốc, giá trị kỳ vọng và kịch bản bất lợi theo tháng"
       onPointerMove={onSelect ? selectAt : undefined} onPointerDown={onSelect ? selectAt : undefined}
@@ -200,60 +138,55 @@ export function SimulationChart({
       viewBox={`0 0 ${width} ${height}`} className={cn("w-full", onSelect && "cursor-crosshair")}>
       {[0, 0.5, 1].map((ratio) => <line key={ratio} x1={4} x2={width - 4} y1={valueY(max * ratio)}
         y2={valueY(max * ratio)} stroke="#ddd8e8" />)}
-      {visibleMilestones.map((m) => (
-        <line
-          key={m.id}
-          x1={monthX(m.month)}
-          x2={monthX(m.month)}
-          y1={6}
-          y2={height - 8}
-          stroke={m.kind === "done" ? "#16a34a" : "#8b7fe8"}
-          strokeWidth="1.2"
-          strokeDasharray="3 3"
-        />
-      ))}
       <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={6} y2={height - 8} stroke="#ccc3db" />
       {series.map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
         strokeDasharray={line.dash || undefined}
         points={points.map((p) => `${monthX(p.month)},${valueY(p[line.key])}`).join(" ")} />)}
       {selected && series.map((line) => <circle key={line.key} cx={monthX(selected.month)} cy={valueY(selected[line.key])} r={3} fill={line.color} stroke="white" />)}
     </svg>
-    {hovering && selected && <div aria-hidden="true" className={cn("pointer-events-none absolute top-1 z-10 max-w-[78%] rounded-field border border-line bg-white/95 p-2 text-[11px] shadow-bubble", selectedMonth <= months / 2 ? "right-1" : "left-1")}>
-      <strong>{selected.month ? `Tháng ${selected.month}` : "Ban đầu"}</strong>
-      {series.map((line) => <p key={line.key} className="flex flex-wrap justify-between gap-x-2 text-muted">
-        <span>{line.label}</span><strong className="text-ink tnum">{vnd(selected[line.key])}</strong>
-      </p>)}
+    {hovering && selected && <div aria-hidden="true" className={cn("pointer-events-none absolute top-1 z-10 w-60 max-w-[82%] rounded-field border border-visor-200 bg-white/95 p-2.5 text-[11px] shadow-bubble", selectedMonth <= months / 2 ? "right-1" : "left-1")}>
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-ink">{selected.month ? `Tháng ${selected.month}` : "Ban đầu"}</strong>
+        <span className="text-[10px] font-semibold text-visor-700 tnum">{vnd(selected.expectedVnd)}</span>
+      </div>
+      <div className="mt-1 space-y-0.5 text-[10px] text-muted">
+        <p className="flex justify-between gap-2"><span>Gốc đã góp</span><strong className="text-ink tnum">{vnd(selected.principalVnd)}</strong></p>
+        <p className="flex justify-between gap-2"><span>Kỳ vọng</span><strong className="text-[#b71967] tnum">{vnd(selected.expectedVnd)}</strong></p>
+      </div>
       {(selected.goalValues?.length ?? 0) > 0 && (
-        <div className="mt-1 space-y-0.5 border-t border-line pt-1">
-          {selected.goalValues?.map((gv) => (
-            <p key={gv.goalId} className="flex flex-wrap justify-between gap-x-2 text-[10px] text-visor-700">
-              <span className="truncate max-w-28">{gv.title}</span>
-              <strong className="tnum">{vnd(gv.accumulatedVnd)} ({pct(gv.progressRatio)})</strong>
-            </p>
-          ))}
+        <div className="mt-1.5 space-y-1.5 border-t border-line pt-1.5">
+          <p className="text-[10px] font-semibold text-ink">Tiến độ hoàn thành mục tiêu</p>
+          {selected.goalValues?.map((gv) => {
+            const done = gv.progressRatio >= 0.99;
+            return (
+              <div key={gv.goalId} className="space-y-0.5">
+                <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                  <span className="truncate font-medium text-ink">{gv.title}</span>
+                  <span className={cn("shrink-0 font-semibold tnum", done ? "text-success-700" : "text-visor-700")}>
+                    {pct(gv.progressRatio)}{done ? " · Đạt đích" : ""}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-visor-100">
+                  <div
+                    className={cn("h-full rounded-full transition-all", done ? "bg-success-600" : "bg-visor-700")}
+                    style={{ width: `${Math.min(100, Math.round(gv.progressRatio * 100))}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>}
     </div>
     <div className="flex justify-between text-[10px] text-muted">{ticks.map((month) => <span key={month}>{month === 0 ? "Ban đầu" : `T${month}`}</span>)}</div>
-    {onSelect && <div className="rounded-field bg-visor-50 px-2 py-2">
-      <p className="text-xs font-medium">Chênh lệch so với gốc · Thang riêng</p>
-      <svg role="img" aria-label="Chênh lệch so với gốc của kịch bản kỳ vọng và bất lợi"
-        viewBox={`0 0 ${width} 54`} className="w-full cursor-crosshair" onPointerMove={selectAt} onPointerDown={selectAt}>
-        <line x1={4} x2={width - 4} y1={27} y2={27} stroke="#a69abd" strokeDasharray="2 3" />
-        <line x1={monthX(selectedMonth)} x2={monthX(selectedMonth)} y1={3} y2={51} stroke="#a69abd" />
-        {series.slice(1).map((line) => <polyline key={line.key} fill="none" stroke={line.color} strokeWidth="2"
-          strokeDasharray={line.dash || undefined} points={points.map((point) => `${monthX(point.month)},${deltaY(point[line.key] - point.principalVnd)}`).join(" ")} />)}
-      </svg>
-    </div>}
   </div>;
 }
 
-/* ---------- Quỹ dự phòng qua từng tháng khi gặp biến cố (Idea #15) ---------- */
+/* ---------- Mức góp mục tiêu theo tháng khi gặp biến cố (Idea #15) ---------- */
 export function StressTrajectoryChart({
   baselineTrace,
   recommendedTrace,
-  safetyTargetVnd,
   scenarioTitle,
 }: {
   baselineTrace: EvolutionMonthlyTracePoint[];
@@ -261,11 +194,14 @@ export function StressTrajectoryChart({
   safetyTargetVnd: number;
   scenarioTitle: string;
 }) {
+  const contribOf = (pt: EvolutionMonthlyTracePoint) =>
+    pt.actualContributionVnd ?? pt.plannedContributionVnd ?? 0;
+
   const [selectedIdx, setSelectedIdx] = useState<number>(() => {
     if (!baselineTrace.length) return 0;
     let worst = 0;
     baselineTrace.forEach((pt, idx) => {
-      if (pt.efBalanceVnd < baselineTrace[worst].efBalanceVnd) worst = idx;
+      if (contribOf(pt) < contribOf(baselineTrace[worst])) worst = idx;
     });
     return worst;
   });
@@ -273,20 +209,24 @@ export function StressTrajectoryChart({
   if (!baselineTrace.length) return null;
 
   const width = 340;
-  const height = 136;
-  const values = [
+  const height = 148;
+  const padL = 34;
+  const padR = 10;
+  const padT = 12;
+  const padB = 18;
+  const allContribs = [
     0,
-    safetyTargetVnd,
-    ...baselineTrace.map((pt) => pt.efBalanceVnd),
-    ...(recommendedTrace?.map((pt) => pt.efBalanceVnd) ?? []),
+    ...baselineTrace.map(contribOf),
+    ...(recommendedTrace?.map(contribOf) ?? []),
   ];
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(1, ...values);
+  const minVal = 0;
+  const maxVal = Math.max(1_000_000, ...allContribs);
   const span = Math.max(1, maxVal - minVal);
   const months = baselineTrace.length;
-  const xAt = (idx: number) => (months === 1 ? width / 2 : 10 + ((width - 20) * idx) / (months - 1));
-  const yAt = (val: number) => height - 10 - ((height - 20) * (val - minVal)) / span;
-  const firstIncome = baselineTrace[0]?.incomeVnd ?? 0;
+  const xAt = (idx: number) =>
+    months === 1 ? (padL + width - padR) / 2 : padL + ((width - padL - padR) * idx) / (months - 1);
+  const yAt = (val: number) => height - padB - ((height - padT - padB) * (val - minVal)) / span;
+  const maxIncome = Math.max(...baselineTrace.map((pt) => pt.incomeVnd));
 
   const safeIdx = Math.min(baselineTrace.length - 1, Math.max(0, selectedIdx));
   const basePt = baselineTrace[safeIdx];
@@ -296,7 +236,7 @@ export function StressTrajectoryChart({
     if (months <= 1) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const pos = ((event.clientX - bounds.left) * width) / bounds.width;
-    const ratio = Math.min(1, Math.max(0, (pos - 10) / (width - 20)));
+    const ratio = Math.min(1, Math.max(0, (pos - padL) / (width - padL - padR)));
     setSelectedIdx(Math.round(ratio * (months - 1)));
   }
 
@@ -306,91 +246,125 @@ export function StressTrajectoryChart({
         items={[
           { label: "Kế hoạch hiện tại", className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
           ...(recommendedTrace ? [{ label: "Phương án mô phỏng", className: "bg-[#16a34a]" }] : []),
-          {
-            label: safetyTargetVnd === 0 ? "Quỹ khả dụng cạn (0 đ)" : `Mức an toàn (${compactAmount.format(safetyTargetVnd)})`,
-            className: "border-[#b71967]",
-            dashed: true,
-          },
+          { label: "Tháng biến cố", className: "bg-[#b71967]" },
         ]}
       />
-      <div className="relative">
+      <div className="relative rounded-field border border-line bg-white p-2">
         <svg
           role="img"
-          aria-label={`Diễn biến quỹ dự phòng khả dụng theo tháng trong kịch bản ${scenarioTitle}`}
+          aria-label={`Biểu đồ mức góp mục tiêu theo tháng trong kịch bản ${scenarioTitle}`}
           viewBox={`0 0 ${width} ${height}`}
           className="w-full cursor-crosshair"
           onPointerMove={selectAt}
           onPointerDown={selectAt}
         >
-          {minVal < 0 && (
-            <line x1={6} x2={width - 6} y1={yAt(0)} y2={yAt(0)} stroke="#e11d48" strokeWidth="1" strokeDasharray="2 3" />
-          )}
-          <line
-            x1={6}
-            x2={width - 6}
-            y1={yAt(safetyTargetVnd)}
-            y2={yAt(safetyTargetVnd)}
-            stroke="#b71967"
-            strokeWidth="1.2"
-            strokeDasharray="4 4"
-          />
-          <line x1={xAt(safeIdx)} x2={xAt(safeIdx)} y1={6} y2={height - 8} stroke="#ccc3db" />
+          {[0, 0.5, 1].map((ratio) => {
+            const val = Math.round(maxVal * ratio);
+            const y = yAt(val);
+            return (
+              <g key={ratio}>
+                <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#ebe6f3" strokeDasharray={ratio === 0 ? undefined : "3 3"} />
+                <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fill="#655878">
+                  {val === 0 ? "0" : compactAmount.format(val)}
+                </text>
+              </g>
+            );
+          })}
+          <line x1={xAt(safeIdx)} x2={xAt(safeIdx)} y1={padT - 4} y2={height - padB} stroke="#ccc3db" />
           <polyline
             fill="none"
             stroke="#655878"
             strokeWidth={recommendedTrace ? "2" : "2.4"}
             strokeDasharray={recommendedTrace ? "5 4" : undefined}
-            points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(pt.efBalanceVnd)}`).join(" ")}
+            points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(contribOf(pt))}`).join(" ")}
           />
           {recommendedTrace && (
             <polyline
               fill="none"
               stroke="#16a34a"
-              strokeWidth="2.5"
-              points={recommendedTrace.map((pt, i) => `${xAt(i)},${yAt(pt.efBalanceVnd)}`).join(" ")}
+              strokeWidth="2.6"
+              points={recommendedTrace.map((pt, i) => `${xAt(i)},${yAt(contribOf(pt))}`).join(" ")}
             />
           )}
           {baselineTrace.map((pt, i) => {
-            const isShock = pt.unexpectedExpenseVnd > 0 || pt.incomeVnd < firstIncome;
-            if (!isShock) return null;
-            return (
-              <circle
-                key={pt.monthIndex}
-                cx={xAt(i)}
-                cy={yAt(pt.efBalanceVnd)}
-                r={3.2}
-                fill="#b71967"
-                stroke="white"
-                strokeWidth="1.2"
-              />
-            );
+            const isShock = pt.unexpectedExpenseVnd > 0 || (pt.monthIndex > 1 && pt.incomeVnd < maxIncome);
+            const yVal = recPt && recommendedTrace ? contribOf(recommendedTrace[i]) : contribOf(pt);
+            if (isShock) {
+              return (
+                <circle
+                  key={`shock-${pt.monthIndex}`}
+                  cx={xAt(i)}
+                  cy={yAt(yVal)}
+                  r={3.8}
+                  fill="#b71967"
+                  stroke="white"
+                  strokeWidth="1.2"
+                />
+              );
+            }
+            if (recommendedTrace && contribOf(recommendedTrace[i]) > contribOf(pt)) {
+              return (
+                <circle
+                  key={`catchup-${pt.monthIndex}`}
+                  cx={xAt(i)}
+                  cy={yAt(contribOf(recommendedTrace[i]))}
+                  r={3.2}
+                  fill="#16a34a"
+                  stroke="white"
+                  strokeWidth="1.2"
+                />
+              );
+            }
+            return null;
           })}
-          <circle cx={xAt(safeIdx)} cy={yAt(basePt.efBalanceVnd)} r={3.5} fill="#655878" stroke="white" />
-          {recPt && <circle cx={xAt(safeIdx)} cy={yAt(recPt.efBalanceVnd)} r={3.8} fill="#16a34a" stroke="white" />}
+          {baselineTrace.map((pt, i) => (
+            (i === 0 || i === months - 1 || i % 2 === 1) && (
+              <text key={`tick-${pt.monthIndex}`} x={xAt(i)} y={height - 4} textAnchor="middle" fontSize="9" fill="#655878">
+                T{pt.monthIndex}
+              </text>
+            )
+          ))}
+          <circle cx={xAt(safeIdx)} cy={yAt(contribOf(basePt))} r={3.5} fill="#655878" stroke="white" />
+          {recPt && <circle cx={xAt(safeIdx)} cy={yAt(contribOf(recPt))} r={4} fill="#16a34a" stroke="white" />}
         </svg>
       </div>
       <div className="space-y-2 rounded-field border border-line bg-white p-3 text-xs">
         <label className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold">Quỹ dự phòng khả dụng</span>
+          <span className="font-semibold">Mức góp tháng {basePt.monthIndex}</span>
           <select className="rounded-field border border-line bg-white px-2 py-1.5"
-            aria-label="Chọn tháng xem quỹ dự phòng" value={safeIdx} onChange={(event) => setSelectedIdx(Number(event.target.value))}>
+            aria-label="Chọn tháng xem biểu đồ biến cố" value={safeIdx} onChange={(event) => setSelectedIdx(Number(event.target.value))}>
             {baselineTrace.map((point, index) => <option key={point.monthIndex} value={index}>Tháng {point.monthIndex}</option>)}
           </select>
         </label>
         {basePt.unexpectedExpenseVnd > 0 && (
-          <p className="text-danger-700">Chi đột xuất {vnd(basePt.unexpectedExpenseVnd)}</p>
+          <p className="font-medium text-danger-700">Phát sinh chi đột xuất {vnd(basePt.unexpectedExpenseVnd)}</p>
+        )}
+        {basePt.monthIndex > 1 && basePt.incomeVnd < maxIncome && (
+          <p className="font-medium text-danger-700">Thu nhập tháng này giảm còn {vnd(basePt.incomeVnd)}</p>
         )}
         <dl className="grid gap-x-4 gap-y-2 min-[350px]:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-muted">Kế hoạch hiện tại</dt>
-            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(basePt.efBalanceVnd)}</dd>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(contribOf(basePt))}</dd>
           </div>
           {recPt && (
             <div className="min-w-0">
               <dt className="text-muted">Phương án mô phỏng</dt>
-              <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(recPt.efBalanceVnd)}</dd>
+              <dd className="mt-0.5 font-semibold text-success-700 wrap-anywhere tnum">{vnd(contribOf(recPt))}</dd>
             </div>
           )}
+          <div className="min-w-0">
+            <dt className="text-muted">Tiền còn dùng</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">
+              {(recPt?.closingAvailableCashVnd ?? basePt.closingAvailableCashVnd) == null
+                ? "—"
+                : vnd((recPt?.closingAvailableCashVnd ?? basePt.closingAvailableCashVnd) as number)}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted">Quỹ dự phòng khả dụng</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(recPt ? recPt.efBalanceVnd : basePt.efBalanceVnd)}</dd>
+          </div>
         </dl>
       </div>
     </div>

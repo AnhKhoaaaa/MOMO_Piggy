@@ -57,13 +57,13 @@ function ScenarioCard({ title, value, periods, accent }: {
           {value.refillCompletionPeriod === 0
             ? "Không cần bù"
             : value.refillCompletionPeriod !== null
-              ? `Bù hết khoản đã rút sau ${value.refillCompletionPeriod} kỳ`
+              ? `Bù đủ sau ${value.refillCompletionPeriod} kỳ`
               : "Chưa đủ nguồn bù"}
         </Tag>
       </div>
       <p className="text-xs text-muted">
-        Kỳ tới bù <strong className="tnum text-ink">{vnd(value.nextRefillVnd)}</strong> · Sau {periods} kỳ còn{" "}
-        <strong className="tnum text-ink">{vnd(value.outstandingVnd)}</strong> cần bù.
+        Bù quỹ kỳ tới: <strong className="tnum text-ink">{vnd(value.nextRefillVnd)}</strong> · Sau {periods} kỳ còn{" "}
+        <strong className="tnum text-ink">{vnd(value.outstandingVnd)}</strong>
       </p>
       {value.goals.length > 0 && (
         <div className="space-y-1.5 border-t border-line pt-2 text-xs">
@@ -322,7 +322,6 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   const receipt = view?.receipt;
   const receiptAvailable = receipt?.availableAfterVnd ??
     (receipt && r ? Math.max(0, r.funding.walletCapacityVnd - r.funding.fromWalletVnd) : undefined);
-  const receiptGap = receipt ? Math.max(0, (r?.efTargetVnd ?? 0) - receipt.reserveAfterVnd) : 0;
 
   if (missingCashflow) {
     return (
@@ -378,24 +377,30 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
       {receipt ? (
         <Card className="space-y-3 border border-line">
           <Notice tone="success">Đã chi <strong>{vnd(receipt.paidVnd)}</strong> trên ví mô phỏng.</Notice>
-          {receiptAvailable !== undefined && (
-            <div>
-              <h2 className="text-sm font-semibold text-ink">Số tiền có thể dùng sau chi</h2>
-              <p className="text-xl font-semibold tnum">{vnd(receiptAvailable)}</p>
-              <p className="text-xs text-muted">Đã chừa các khoản phải trả trong lịch.</p>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-field border border-line bg-canvas p-2">
+              <p className="text-[11px] text-muted">Tiền ví còn dùng được</p>
+              <p className="mt-0.5 text-sm font-semibold text-ink tnum">{vnd(receiptAvailable ?? 0)}</p>
             </div>
-          )}
-          <p className="text-xs text-muted">
-            Quỹ còn {vnd(receipt.reserveAfterVnd)}. {receiptGap > 0 && `Thiếu ${vnd(receiptGap)} để đạt mục tiêu quỹ.`}
-          </p>
-          {receipt.reserveUsedVnd > 0 && (
-            <p className="text-xs text-muted">Đã rút {vnd(receipt.reserveUsedVnd)} · Còn phải bù {vnd(Math.max(0, receipt.reserveUsedVnd - (view?.actuallyRefilledVnd ?? 0)))}.</p>
-          )}
+            <div className="rounded-field border border-line bg-canvas p-2">
+              <p className="text-[11px] text-muted">Quỹ dự phòng còn lại</p>
+              <p className="mt-0.5 text-sm font-semibold text-ink tnum">{vnd(receipt.reserveAfterVnd)}</p>
+            </div>
+            <div className="rounded-field border border-line bg-canvas p-2">
+              <p className="text-[11px] text-muted">Cần bù lại vào quỹ</p>
+              <p className="mt-0.5 text-sm font-semibold text-visor-800 tnum">
+                {vnd(Math.max(0, receipt.reserveUsedVnd - (view?.actuallyRefilledVnd ?? 0)))}
+              </p>
+            </div>
+          </div>
           {(r?.currentCommittedVnd ?? 0) > 0 && r && (
             <>
-              <p className="text-xs text-muted">
-                Có thể góp tối đa {vnd(r.currentCapacityAfterVnd)} kỳ này.
-                {r.currentCommitmentGapVnd > 0 && ` Thiếu ${vnd(r.currentCommitmentGapVnd)} so với kế hoạch.`}
+              <p className="rounded-field bg-visor-50/70 px-2.5 py-2 text-xs text-ink">
+                {r.currentCapacityAfterVnd === 0
+                  ? (receipt.reserveUsedVnd > 0
+                    ? "Kỳ này tạm dừng góp mục tiêu (0 đ) để ưu tiên bù quỹ dự phòng."
+                    : "Kỳ này tạm dừng góp mục tiêu (0 đ) sau khoản chi.")
+                  : `Kỳ này có thể góp tối đa ${vnd(r.currentCapacityAfterVnd)} cho mục tiêu.`}
               </p>
               <Button variant="secondary" href="/app/debit">Xem kỳ góp sau khoản chi</Button>
             </>
@@ -416,7 +421,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
         </Card>
       ) : (
         <fieldset disabled={busy} className="space-y-3 text-sm">
-          <PlannerDetails title="Mô tả khoản chi bằng lời">
+          <PlannerDetails open title="Mô tả khoản chi bằng lời">
             <div className="space-y-2.5">
               <label className="block">
                 <span className="sr-only">Lời kể gửi cho AI</span>

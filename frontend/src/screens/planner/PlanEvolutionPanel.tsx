@@ -39,7 +39,7 @@ const scenarioNames: Record<string, string> = {
   INC_DROP_TEMP_TWO_M: "Thu nhập giảm hai tháng",
   INC_DROP_SHARP_ONE_M: "Thu nhập giảm mạnh",
   INC_DELAY_BONUS: "Thu nhập phụ giảm hai tháng",
-  INC_GAP_SWITCH: "Thu nhập giảm một tháng",
+  INC_GAP_SWITCH: "Gián đoạn thu nhập 1 tháng",
   UNEXP_MEDICAL: "Chi phí khám chữa bệnh",
   UNEXP_VEHICLE_HOME: "Chi phí sửa xe, đồ dùng",
   UNEXP_FAMILY_SUPPORT: "Hỗ trợ người thân",
@@ -60,10 +60,18 @@ function scenarioName(scenario: { scenarioId: string; titleVi: string }) {
 function scenarioStatus(scenario: StressScenarioResult) {
   switch (scenario.outcomeStatus) {
     case "RECOVERABLE": return "Có thể góp bù";
-    case "DELAYED": return "Chậm mục tiêu";
+    case "DELAYED": return (scenario.goalShortfallVnd ?? 0) >= 5_000_000 ? "Nguy cơ vỡ kế hoạch" : "Chậm mục tiêu";
     case "CRITICAL": return scenario.unpaidExpenseVnd ? "Thiếu tiền chi" : "Thiếu khoản góp đã khóa";
     default: return scenario.passed ? "Giữ tiến độ" : "Thiếu tiền chi";
   }
+}
+
+function scenarioTagTone(scenario: StressScenarioResult): "success" | "warn" | "danger" {
+  if (scenario.outcomeStatus === "UNAFFECTED" || scenario.outcomeStatus === "RECOVERABLE") return "success";
+  if (scenario.outcomeStatus === "CRITICAL" || (scenario.outcomeStatus === "DELAYED" && (scenario.goalShortfallVnd ?? 0) >= 5_000_000)) {
+    return "danger";
+  }
+  return "warn";
 }
 
 function comparisonImpact(scenario: ScenarioComparisonItem) {
@@ -235,7 +243,10 @@ export function PlanEvolutionPanel({
             </h4>
             {scenarios.length > 0 && (
               <fieldset className="min-w-0 space-y-2">
-                <legend className="mb-2 text-xs text-muted">Chọn tình huống muốn tính lại.</legend>
+                <Notice tone="info" className="text-xs leading-relaxed">
+                  <strong>Piggy đã gợi ý các tình huống này dựa trên lịch sử giao dịch của bạn.</strong> Chọn tình huống để tính lại.
+                </Notice>
+                <legend className="sr-only">Chọn tình huống muốn tính lại.</legend>
                 {scenarios.map((scenario) => {
                   const checked = selectedIds.includes(scenario.scenarioId);
                   const chartOpen = expandedChartId === scenario.scenarioId;
@@ -254,9 +265,12 @@ export function PlanEvolutionPanel({
                         <span className="min-w-0 wrap-anywhere">{name}</span>
                       </label>
                       <div className="ml-[26px] mt-1.5 space-y-1.5 text-xs">
-                        <p className="text-muted">{scenario.eventSummaryVi}</p>
+                        <p className="font-medium text-ink">{scenario.eventSummaryVi}</p>
+                        {scenario.whyRelevantVi && (
+                          <p className="leading-relaxed text-visor-700">{scenario.whyRelevantVi}</p>
+                        )}
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <Tag tone={scenario.outcomeStatus === "UNAFFECTED" ? "success" : "warn"}>{scenarioStatus(scenario)}</Tag>
+                          <Tag tone={scenarioTagTone(scenario)}>{scenarioStatus(scenario)}</Tag>
                           {scenario.efDeficitVnd > 0
                             ? <span>Chưa trả đến {vnd(scenario.efDeficitVnd)} trong một tháng</span>
                             : scenario.goalShortfallVnd && scenario.outcomeStatus === "DELAYED"
@@ -296,20 +310,45 @@ export function PlanEvolutionPanel({
 
           {recalcResult && (
             <section className="min-w-0 space-y-3 rounded-field border border-visor-200 bg-visor-50/40 p-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <h4 ref={recommendation} tabIndex={-1} className="text-sm font-semibold">{evidenceOnly ? "Kết quả kiểm thử" : "Phương án mô phỏng"}</h4>
+                {!!recalcResult.candidatesEvaluated && (
+                  <p className="rounded-field border border-visor-200 bg-white px-2.5 py-2 text-xs leading-relaxed text-visor-800">
+                    Piggy đã thử nghiệm và chấm điểm <strong>{recalcResult.candidatesEvaluated} phương án kế hoạch</strong>
+                    {recalcResult.simulationsRun ? ` (${recalcResult.simulationsRun} lượt mô phỏng dòng tiền)` : ""} trước khi chọn phương án tối ưu này.
+                  </p>
+                )}
                 <p className="text-sm">{recommendationSummary(recalcResult, addedReserve)}</p>
                 <p className="text-xs text-muted">Kế hoạch hiện tại chưa thay đổi.</p>
               </div>
 
               {recalcResult.baselineInfeasible && <Notice tone="warn">Kế hoạch hiện tại thiếu tiền ngay cả khi chưa có biến cố.</Notice>}
               <ul className="divide-y divide-line text-xs">
-                {comparisons.map((scenario) => (
-                  <li key={scenario.scenarioId} className="space-y-1 py-2.5">
-                    <p className="font-semibold">{scenarioName(scenario)}</p>
-                    <p className={scenario.outcomeStatus === "CRITICAL" ? "text-danger-700" : "text-muted"}>{comparisonImpact(scenario)}</p>
-                  </li>
-                ))}
+                {comparisons.map((scenario) => {
+                  const statusTone =
+                    scenario.outcomeStatus === "RECOVERABLE" || scenario.outcomeStatus === "UNAFFECTED"
+                      ? "success"
+                      : scenario.outcomeStatus === "CRITICAL"
+                        ? "danger"
+                        : "warn";
+                  const statusLabel =
+                    scenario.outcomeStatus === "RECOVERABLE"
+                      ? "Phục hồi đủ"
+                      : scenario.outcomeStatus === "UNAFFECTED"
+                        ? "An toàn"
+                        : scenario.outcomeStatus === "CRITICAL"
+                          ? "Không đủ tiền"
+                          : "Giảm thiếu hụt";
+                  return (
+                    <li key={scenario.scenarioId} className="space-y-1 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold">{scenarioName(scenario)}</p>
+                        <Tag tone={statusTone}>{statusLabel}</Tag>
+                      </div>
+                      <p className={scenario.outcomeStatus === "CRITICAL" ? "text-danger-700" : "text-muted"}>{comparisonImpact(scenario)}</p>
+                    </li>
+                  );
+                })}
               </ul>
 
               {activeComparison && (

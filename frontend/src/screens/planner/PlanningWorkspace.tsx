@@ -154,10 +154,16 @@ function AssistantMessage({
     // Plain text fallback
   }
   const normalized = message.replace(/(\d)[ \u00a0]+(?:VND|₫)(?![\p{L}\p{N}])/giu, "$1\u00a0₫");
-  const [preview, rest] = splitAssistantMessage(normalized);
+  const isStaleExpensePrompt =
+    Boolean(expenseMeta && showExpenseCard) &&
+    /cần thêm dữ liệu|kiểm tra lịch thu chi và điều kiện đang chọn/i.test(normalized);
+  const displayMessage = isStaleExpensePrompt
+    ? "Piggy đã đối chiếu số dư ví, quỹ dự phòng và kế hoạch của bạn cho khoản chi này:"
+    : normalized;
+  const [preview, rest] = splitAssistantMessage(displayMessage);
   return (
     <div className="min-w-0 space-y-2">
-      {preview && <AnswerText text={preview} summary={!clarification} />}
+      {preview && <AnswerText text={preview} summary={!clarification && !isStaleExpensePrompt} />}
       {expenseMeta && showExpenseCard && (
         <InlineExpenseCard
           sessionId={sessionId}
