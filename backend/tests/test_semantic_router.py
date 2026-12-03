@@ -247,3 +247,20 @@ def test_multi_goal_remainder_cannot_be_dispatched_as_single_goal_roadmap(api_cl
     assert answer["trace"]["tools_used"] == ["preview_period_surplus"]
     for expected in ("1.575.000", "3.525.000", "6.875.000", "7 tháng", "49 tháng"):
         assert expected in answer["ai_explanation"]
+
+
+def test_saved_goal_projection_and_budget_use_authoritative_plan(api_client, semantic_gateway):
+    base = "/api/v1/planner/sessions/saved-plan-reads"
+    reviewed_history(api_client, base + "/cashflow/analyze", json={"persona_id": "tuan_kiet", "consent_granted": True})
+    api_client.post(base + "/plan/solve", json={"risk_level": 3, "goals": [
+        {"goal_id": "trip", "title": "Đi Nhật", "target_amount_vnd": 24_000_000, "horizon_months": 12},
+        {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000, "horizon_months": 60},
+    ]}).raise_for_status()
+    before = api_client.get(base + "/state").json()
+    projection = send(api_client, base, "Mua nhà trong kế hoạch đang lưu, tháng 59 dự kiến và bất lợi bao nhiêu?")
+    assert projection["trace"]["tools_used"] == ["read_projection"]
+    assert "tháng 59" in projection["ai_explanation"] and "VND" in projection["ai_explanation"]
+    budget = send(api_client, base, "Nếu ngân sách dành cho kế hoạch chỉ còn 5 triệu mỗi tháng thì có khả thi không?")
+    assert budget["budget_vnd"] == 5_000_000
+    assert budget["feasibility"]["gap_vnd"] > 0
+    assert api_client.get(base + "/state").json() == before

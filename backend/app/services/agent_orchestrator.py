@@ -475,6 +475,36 @@ class AgentOrchestrator:
                 previous_review = latest_chat_review(memory, latest_only=True)
                 if previous_review and previous_review.active_plan_id == active_id:
                     task_turn.transition("observe", review=previous_review)
+        # Explicit read-only questions about a saved plan have enough evidence
+        # to bind the plan, amount and goal before consulting conversational history.
+        if memory.active_plan and facts and not saving_review and not apply_changes and not request.clarification_id:
+            words = normalize_vi_financial_text(request.raw_text).casefold()
+            saved = cashflow_db.get(FinancialPlan, active_id)
+            sim = SimulationResult.model_validate(saved.simulation_json)
+            budget = re.search(
+                r"\b(?:ngân sách|hạn mức góp)\s+(?:(?:dành )?cho (?:cả |toàn bộ )?kế hoạch\s+)?"
+                r"(?:(?:chỉ còn|còn|là|tối đa|giới hạn ở|giảm xuống|tăng lên)\s+)?(\d{1,15}) vnd\b", words)
+            if (budget and len(re.findall(r"\d+ vnd", words)) == 1
+                    and re.search(r"\b(?:nếu|giả sử|giả định|khả thi)\b", words)
+                    and not any(g.title.casefold() in words for g in sim.goal_projections)
+                    and not re.search(r"tăng thêm|giảm đi|giảm thêm|thêm mục tiêu|mỗi (?:ngày|tuần|năm)|/tuần|/năm", words)):
+                goals = facts.solver_inputs(remaining_goals(facts, memory.active_plan.active_goals))
+                trial = self.solver.solve(self.cashflow.analyze(session_id), goals,
+                    min(sim.effective_risk_level, get_session_suitability_cap(cashflow_db, session_id)),
+                    sim.skip_emergency_fund, int(budget[1]))
+                return self._save_turn(session_id, request, memory, PlanPreviewResponse(
+                    **trial.model_dump(), status="PREVIEW", ai_explanation=solver_explanation(trial)),
+                    tools=["estimate_and_solve_portfolio"])
+            if (re.search(r"bất lợi|kịch bản xấu|giá trị dự kiến|dự phóng", words)
+                    and not re.search(r"nếu|giả sử|giả định|đổi hạn|thử mức góp|bản (?:xem )?thử", words)
+                    and ("đang lưu" in words or not latest_chat_review(memory, latest_only=True))):
+                named = [g for g in sim.goal_projections if g.title.casefold() in words]
+                if len(named) == 1:
+                    point = re.search(r"tháng (?:thứ )?(\d+)", words)
+                    year = re.search(r"(?:cuối )?năm thứ (\d+)", words)
+                    month = int(point[1]) if point else int(year[1]) * 12 if year else None
+                    answer = projection_answer(sim, named[0].goal_id, month, request)
+                    return self._save_turn(session_id, request, memory, answer, tools=["read_projection"])
         if (memory.active_plan and isinstance(cashflow_db, Session) and not saving_review
                 and not request.clarification_id and not apply_changes
                 and explicitly_splits_plan_remainder(request.raw_text, len(memory.active_plan.active_goals))):
@@ -1363,6 +1393,8 @@ class AgentOrchestrator:
         summary = ground_explanation(solver_explanation(simulation), simulation).text
         period_summary = ""
         if proposal is not None:
+            saved_plan = cashflow_db.get(FinancialPlan, proposal.plan_id)
+            simulation = SimulationResult.model_validate(saved_plan.simulation_json)
             summary = (
                 f"Mức góp theo kế hoạch dài hạn vẫn là {format_vnd(proposal.previous_total_vnd)}/tháng. "
                 "Đề xuất ở trên chỉ áp dụng kỳ này; chưa cập nhật kế hoạch dài hạn."
@@ -1374,8 +1406,8 @@ class AgentOrchestrator:
         if shared_task:
             commitment_impact, commitment_note = describe_impact(cashflow_db,session_id,active,simulation,goals,cashflow)
             contribution_change = commitment_note
-        tradeoff_summary = format_tradeoff_summary(simulation.tradeoff_explanations)
-        basis = explain_plan_basis(simulation, cashflow)
+        tradeoff_summary = "" if proposal else format_tradeoff_summary(simulation.tradeoff_explanations)
+        basis = explain_plan_basis(simulation, cashflow, cashflow_only=proposal is not None)
         explanation = "\n\n".join(
             part for part in (recalculation_note, receipt_note, contribution_note, horizon_explanation, contribution_change, summary, period_summary, tradeoff_summary, basis) if part
         )

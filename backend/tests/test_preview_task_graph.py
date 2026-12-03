@@ -146,8 +146,12 @@ def test_edit_preview_preserves_identity_options_and_requires_fresh_review(api_c
     assert first["status"] == "PREVIEW"
     with Session(db_engine) as db:
         before = PreviewTask.model_validate(get_planning_config(db, "task-test")[KEY])
+    restored = api_client.get(base + "/chat").raise_for_status().json()["preview"]
+    assert restored["preview_id"] == first["preview_id"]
+    assert restored["reviewed_goals"] == first["reviewed_goals"]
     for i in range(8):
         send(api_client, base, f"PMT là gì? {i}").raise_for_status()
+    assert api_client.get(base + "/chat").json()["preview"]["preview_id"] == first["preview_id"]
     changed = send(api_client, base, "Đổi hạn thành 18 tháng").json()
     assert changed["status"] == "PREVIEW", changed
     assert changed["preview_id"] != first["preview_id"]

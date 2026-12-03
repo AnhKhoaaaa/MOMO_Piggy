@@ -738,6 +738,7 @@ class ChatMessage(PlannerModel):
 
 
 class PlannerChatResponse(PlannerModel):
+    preview: PlanPreviewResponse | None = None
     next_cursor: str | None = None
     messages: list[ChatMessage]
     clarification: ClarificationResponse | None = None

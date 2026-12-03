@@ -503,6 +503,7 @@ export type PlanningResult =
   | { status: "OUT_OF_SCOPE_REJECTED" | "PRODUCT_QA_UNAVAILABLE"; aiExplanation: string };
 
 export interface ChatState {
+  preview?: Extract<PlanningResult, { status: "PREVIEW" }> | null;
   messages: { role: "USER" | "ASSISTANT"; content: string }[];
   clarification: Clarification | null;
 }

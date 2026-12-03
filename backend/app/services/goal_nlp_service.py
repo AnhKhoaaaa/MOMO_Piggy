@@ -541,6 +541,19 @@ class GoalNLPService:
         if status == "NOT_STATED" and inherited_status != "NOT_STATED":
             status = inherited_status
         contribution = extraction.recurring_contribution or inherited_contribution
+        # A verified target owns its amount. A separate sentence such as
+        # "dựa trên tiền dư mỗi tháng" supplies no fixed installment amount.
+        if trusted_target_indexes and inherited_status == "NOT_STATED" and inherited_contribution is None:
+            clauses = re.split(r"[.!?;]", text)
+            amounts = [int(v) for v in re.findall(r"(\d+) VND\b", text)]
+            targets = [extraction.goals[i].target_amount_vnd for i in trusted_target_indexes]
+            periodic_amount = any(re.search(r"\d+ VND", clause) and re.search(
+                r"(?:mỗi|hàng|hằng)\s+(?:tuần|tháng|năm)|/\s*(?:tuần|tháng|năm)", clause, re.I)
+                for clause in clauses)
+            if amounts and sorted(amounts) == sorted(t for t in targets if t is not None) and not periodic_amount:
+                status, contribution = "NOT_STATED", None
+                extraction = extraction.model_copy(update={
+                    "recurring_contribution_status": status, "recurring_contribution": None})
         if status == "STATED" and contribution is None:
             repaired = await self.gateway.generate_structured(
                 system=SYSTEM_PROMPT,

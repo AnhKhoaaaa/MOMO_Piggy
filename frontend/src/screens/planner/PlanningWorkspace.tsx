@@ -327,7 +327,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     storedCombineSources.reload();
   }
 
-  const chatPreview = chatResult?.status === "PREVIEW" ? chatResult : undefined;
+  const restoredPreview = chat.data?.preview;
+  const chatPreview = chatResult?.status === "PREVIEW" ? chatResult
+    : !chatResult && restoredPreview && restoredPreview.reviewedActivePlanId === (active?.planId ?? null) ? restoredPreview : undefined;
   const previewSources = (["saved", "sample", "chat", "combined"] as const).filter((source) =>
     source === "combined" ? Boolean(combinedPreview) : Boolean(structuredPreviews[source] || (source === "chat" && chatPreview)),
   );

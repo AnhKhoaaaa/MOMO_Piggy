@@ -127,7 +127,8 @@ def projection_answer(simulation, goal_id, month, request):
     from app.services.portfolio_solver import future_value
 
     goals = simulation.goal_projections if simulation else []
-    selected = [g for g in goals if g.goal_id == goal_id] if goal_id else goals
+    named = [g for g in goals if g.title.casefold() in request.raw_text.casefold()]
+    selected = named if len(named) == 1 else [g for g in goals if g.goal_id == goal_id] if goal_id else goals
     if len(selected) != 1:
         return pending_response(request, "Bạn muốn xem dự phóng của mục tiêu nào?", [g.title for g in goals])
     goal = selected[0]

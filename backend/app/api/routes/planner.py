@@ -326,8 +326,20 @@ def get_planner_chat(session_id: str, db: DatabaseSession,
                 content.pop("reviewed_plan")
                 message = message.model_copy(update={"content": json.dumps(content, ensure_ascii=False)})
         messages.append(message)
+    preview = None
+    review = latest_chat_review(memory, latest_only=True)
+    active_id = memory.active_plan.plan_id if memory.active_plan else None
+    if review is None:
+        task = PreviewTaskTurn(db, session_id, active_id).task
+        if task and task.status == "OPEN" and not task.pending and not task.semantic_pending:
+            review = task.review
+    if review and review.active_plan_id == active_id:
+        preview = PlanPreviewResponse(**review.simulation.model_dump(), status="PREVIEW",
+            ai_explanation=review.explanation, preview_id=review.preview_id,
+            reviewed_goals=review.goals, reviewed_active_plan_id=active_id,
+            reviewed_risk_level=review.requested_risk_level, commitment_impact=review.commitment_impact)
     return PlannerChatResponse(
-        messages=messages, clarification=memory.pending_clarification, next_cursor=next_cursor,
+        preview=preview, messages=messages, clarification=memory.pending_clarification, next_cursor=next_cursor,
     )
 
 

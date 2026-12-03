@@ -73,7 +73,7 @@ def installment_budget_explanation(proposal: InstallmentProposal) -> str:
 
 
 def explain_plan_basis(
-    simulation: SimulationResult, cashflow: CashflowAnalyzeResponse,
+    simulation: SimulationResult, cashflow: CashflowAnalyzeResponse, *, cashflow_only: bool = False,
 ) -> str:
     """Render provenance from the inputs and allocations used by the Core services."""
     sections = []
@@ -119,6 +119,8 @@ def explain_plan_basis(
                 "hoặc lấy tháng thấp nhất khi có ít hơn 3 tháng."
             )
         sections.append(section)
+    if cashflow_only:
+        return "\n\n".join(sections)
 
     categories = {
         CashflowCategory.EXPENSE_DINING: "ăn uống ngoài",
