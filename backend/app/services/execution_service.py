@@ -75,6 +75,7 @@ from app.services.sandbox_adapter import (
     update_planning_config,
 )
 from app.services.suitability_service import get_session_suitability_cap
+from app.services.stress_installment import apply_stress_installment
 
 
 FUND_GROUP_IDS = {
@@ -427,7 +428,7 @@ class ExecutionService:
         base = [DraftTransfer(product_id=a.product_id, amount_vnd=a.monthly_vnd)
                 for a in simulation.allocations_by_product]
         mapping = self._goal_bucket_map(plan, simulation)
-        if mode is None or (mapping is None and simulation.planned_monthly_vnd):
+        if mode is None or simulation.stress_schedule_month is not None or (mapping is None and simulation.planned_monthly_vnd):
             return {}, mapping, base
         today = planning_date(now)
         cash = CashflowService(self.db, today=today).analyze(session_id, persist=False)
@@ -696,18 +697,20 @@ class ExecutionService:
         current_period, month_offset, _ = self._period_context(session_id, today)
         cashflow = CashflowService(self.db, today=today).analyze(session_id)
         require_reviewed_cashflow(cashflow)
+        simulation = SimulationResult.model_validate(active.simulation_json)
+        self._require_current_simulation(simulation)
+        scheduled_skip = simulation.stress_schedule_month is not None and simulation.planned_monthly_vnd == 0
         if (
             active.status != "EXECUTED"
             and not _post_contribution_spending(get_planning_config(self.db, session_id), current_period)
             and cashflow.one_off_expense_vnd <= 0
+            and not scheduled_skip
         ):
             raise PlanVersionConflictError("Hãy thực thi kỳ hiện tại trước khi chuyển sang tháng tiếp theo.")
         next_period = current_period + 1
         next_offset = month_offset + 1
         next_month = month_start(today, next_offset)
 
-        simulation = SimulationResult.model_validate(active.simulation_json)
-        self._require_current_simulation(simulation)
         # Replay the profile's regular income and bills as sandbox movements.
         # The spending limit stays conservative even when cash rounding leaves a few extra VND.
         wallet = self.adapter.account(session_id)
@@ -742,6 +745,15 @@ class ExecutionService:
         )
         goals = [SolverGoal.model_validate(g) for g in active.goals_json]
         contributions = active.goal_contributions_json or None
+        schedule = simulation.saved_stress_plan
+        scheduled_month = None
+        if schedule is not None and schedule.start_period is not None:
+            index = next_period - schedule.start_period + 1
+            if 1 <= index <= len(schedule.monthly_schedule):
+                scheduled_month = index
+                simulation, contributions = apply_stress_installment(simulation, schedule, index, self.policy)
+            elif simulation.stress_schedule_month is not None:
+                simulation, contributions = apply_stress_installment(simulation, schedule, None, self.policy)
         # Preserve regular contributions after a one-off unless a goal or the
         # reserve would now be overfunded by copying the previous installment.
         from app.services.financial_context import financial_context
@@ -753,15 +765,16 @@ class ExecutionService:
             remaining = goal.target_amount_vnd - goal.existing_savings_vnd - facts.posted_principal.get(goal.goal_id, 0)
             if regular.get(goal.goal_id, 0) > max(0, remaining):
                 recalc = True
-        if recalc:
+        if recalc and scheduled_month is None:
             funded_goals = facts.solver_inputs(goals)
             for goal in funded_goals:
                 deadline = facts.deadlines.get(goal.goal_id)
                 if deadline:
                     goal.horizon_months = months_until(next_month, deadline) or 1
-            simulation, contributions = PortfolioSolver(self.policy).solve_with_details(
+            revised, contributions = PortfolioSolver(self.policy).solve_with_details(
                 cashflow, funded_goals, simulation.effective_risk_level, simulation.skip_emergency_fund,
                 simulation.monthly_budget_override_vnd)
+            simulation = revised.model_copy(update={"saved_stress_plan": simulation.saved_stress_plan})
         saved = PlannerMemoryStore(self.db).save_plan(
             session_id,
             expected_active_plan_id=active.id,

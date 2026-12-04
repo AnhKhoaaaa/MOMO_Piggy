@@ -18,6 +18,7 @@ import {
   type CombinedPlan,
   type CombinePlanInput,
   type CombineSource,
+  type EvolutionApplyInput,
   type Goal,
   type PlanningResult,
   type Simulation,
@@ -361,6 +362,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   const evolveAction = usePlannerAction(api.evolvePreview);
   const recalculateAction = usePlannerAction(api.evolveRecalculate);
+  const saveStressAction = usePlannerAction(api.applyStressPlan);
 
   const currentCashflowSignature = cash.data
     ? `${cash.data.safeSurplusVnd}:${cash.data.periodBudgetVnd ?? cash.data.safeSurplusVnd}:${cash.data.emergencyFund.currentVnd}:${cash.data.emergencyFund.targetVnd}`
@@ -668,6 +670,20 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     }
   }
 
+  async function saveStressPlan(input: EvolutionApplyInput) {
+    const saved = await saveStressAction.submit(input);
+    if (!saved) return;
+    if (sharedPreview) setCombinedPreview(undefined);
+    if (localPreview) {
+      setStructuredPreviews((current) => ({ ...current, [localPreview.origin]: undefined }));
+    }
+    setChatResult(saved);
+    state.reload();
+    chat.reload();
+    storedCombineSources.reload();
+    selectTab("saved");
+  }
+
   function openChatWithPrompt(prompt: string) {
     setEntry(prompt);
     selectTab("chat");
@@ -710,10 +726,11 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     displayPlan?.projectionSeries.find((pt) => pt.month === selectedMonth) ?? lastPoint;
   const outstanding = cash.data?.uncategorizedReviewItems.length ?? 0;
   const hasCashflow = !!cash.data && !cash.error && outstanding === 0;
-  const periodExtra = !isPreviewMode && active?.status === "DRAFT" && displayPlan
+  const followsStressSchedule = !isPreviewMode && displayPlan?.stressScheduleMonth != null;
+  const periodExtra = !followsStressSchedule && !isPreviewMode && active?.status === "DRAFT" && displayPlan
     ? Math.max(0, Math.min(state.data?.withdrawalCapacity?.availableNowVnd ?? 0, displayPlan.budgetVnd) - displayPlan.plannedMonthlyVnd)
     : 0;
-  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
+  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending || saveStressAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
   const echo = localTurn && (localTurn.failed || chat.data === localTurn.snapshot) ? localTurn : undefined;
   const adjustableGoal = displayGoals.find((goal) => goal.goalType !== "EMERGENCY");
@@ -769,7 +786,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <BottomBar>
           <Button
             disabled={busy || state.loading ||
-              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
+              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : !followsStressSchedule && displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
@@ -1136,7 +1153,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="w-full text-xs text-muted">Mức góp dài hạn mỗi tháng</p>
+                      <p className="w-full text-xs text-muted">{followsStressSchedule ? "Mức góp theo lịch đã lưu" : "Mức góp dài hạn mỗi tháng"}</p>
                       <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
@@ -1146,7 +1163,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         ["Ngân sách dài hạn dùng để tính", vnd(displayPlan.budgetVnd)],
                       ]} />
                     </div>
-                    <p className="text-xs text-muted">Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh.</p>
+                    <p className="text-xs text-muted">{followsStressSchedule
+                      ? "Phiếu góp lấy mức của từng kỳ theo lịch đã lưu. Nếu sức góp thay đổi, Piggy sẽ kiểm tra lại trước khi xác nhận."
+                      : "Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh."}</p>
                     <ContributionBudget periodBudgetVnd={state.data?.periodBudgetVnd ?? cash.data?.periodBudgetVnd}
                       availableNowVnd={state.data?.withdrawalCapacity?.availableNowVnd}
                       contributedVnd={state.data?.currentPeriodContributedVnd}
@@ -1196,7 +1215,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                   <span>Dự kiến đạt ở tháng {completion}</span>
                                 )}
                                 {allocation && (displayGoals.length > 1 || allocation.plannedMonthlyVnd !== displayPlan.plannedMonthlyVnd) && (
-                                  <span>Góp {vnd(allocation.plannedMonthlyVnd)}/tháng</span>
+                                  <span>{followsStressSchedule ? "Theo lịch " : "Góp "}{vnd(allocation.plannedMonthlyVnd)}{followsStressSchedule ? "" : "/tháng"}</span>
                                 )}
                                 {goal.existingSavingsVnd > 0 && <span>Đã có {vnd(goal.existingSavingsVnd)}</span>}
                               </div>
@@ -1216,11 +1235,14 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       displayPlan={displayPlan}
                       onRunEvolve={evolveAction.submit}
                       onRunRecalculate={recalculateAction.submit}
+                      onSaveRecommendation={saveStressPlan}
                       onRefreshInputs={() => { cash.reload(); state.reload(); }}
                       pending={evolveAction.pending}
                       recalcPending={recalculateAction.pending}
+                      savePending={saveStressAction.pending}
                       error={evolveAction.error}
                       recalcError={recalculateAction.error}
+                      saveError={saveStressAction.error}
                     />
                   )}
 
@@ -1498,7 +1520,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     )}
 
                     {selectedPoint && (
-                      <PlannerDetails title="Số tiền dự kiến theo tháng">
+                      <PlannerDetails title={followsStressSchedule ? "Dự báo theo kế hoạch nền" : "Số tiền dự kiến theo tháng"}>
                         <label className="block text-sm font-semibold">
                           <span className="flex flex-wrap justify-between gap-1">Chọn tháng <strong className="text-visor-700">{selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}</strong></span>
                           <input type="range" min={0} max={displayPlan.projectionSeries.length - 1} step={1}

@@ -175,6 +175,8 @@ export interface Simulation {
   cashflowInputs?: Pick<Cashflow, "incomeStableVnd" | "expenseFixedVnd" | "expenseVarAvgVnd" | "safeSurplusVnd" | "emergencyFund" | "leaks"> | null;
   skipEmergencyFund?: boolean;
   monthlyBudgetOverrideVnd?: number | null;
+  savedStressPlan?: SavedStressPlan | null;
+  stressScheduleMonth?: number | null;
 }
 
 export interface PlannerTrace {
@@ -657,6 +659,11 @@ export interface EvolutionRecalculateInput extends EvolutionPreviewInput {
   selectedScenarios: SelectedScenarioInput[];
 }
 
+export interface EvolutionApplyInput extends EvolutionRecalculateInput {
+  expectedSnapshotVersion: string;
+  expectedRecommendationVersion: string;
+}
+
 export interface PhasedSchedulePhase {
   phaseLabelVi: string;
   startMonth: number;
@@ -674,6 +681,15 @@ export interface MonthlySchedulePoint {
   totalContributionVnd: number;
   efBalanceBaseVnd: number;
   goalBalanceBaseVnd: number;
+}
+
+export interface SavedStressPlan {
+  adaptivePolicy: "KEEP" | "ADAPT" | "RECOVER" | "RESERVE";
+  summaryVi: string;
+  scenarioSummariesVi: string[];
+  monthlySchedule: MonthlySchedulePoint[];
+  residualRisks: string[];
+  startPeriod?: number | null;
 }
 
 export interface ScenarioComparisonItem {
@@ -695,6 +711,7 @@ export interface ScenarioComparisonItem {
 }
 
 export interface EvolutionRecalculateResult {
+  recommendationVersion?: string | null;
   adaptivePolicy?: "KEEP" | "ADAPT" | "RECOVER" | "RESERVE" | null;
   recommendedAdditionalEfVnd?: number;
   baseApplicable?: boolean;
@@ -903,6 +920,11 @@ export function plannerApi(sessionId: string) {
       request<EvolutionRecalculateResult>("POST", base + "/plan/evolve-recalculate", {
         body: input,
         timeoutMs: 15_000,
+      }),
+    applyStressPlan: (input: EvolutionApplyInput) =>
+      request<Extract<PlanningResult, { status: "READY" }>>("POST", base + "/plan/evolve-apply", {
+        body: input,
+        timeoutMs: 25_000,
       }),
     simulate: (direction: "INFLOW" | "OUTFLOW", amountVnd: number, memo: string, oneOff?: boolean) =>
       simulateWithReceipt<{ updatedCashflow: Cashflow; newWalletBalanceVnd: number; trace?: PlannerTrace | null; installmentProposal?: InstallmentProposal | null }>(sessionId, base + "/sandbox/transactions/simulate",

@@ -1,7 +1,9 @@
 """Bounded neuro-symbolic Generator-Evaluator-Optimizer engine for Piggy Idea #15."""
 
+import json
 import logging
 from collections.abc import Callable
+from hashlib import sha256
 from time import monotonic
 
 from app.schemas.evolution import (
@@ -752,13 +754,20 @@ class PlanEvolutionEngine:
         if not compiled_pairs:
             raise DomainValidationError("Cần chọn ít nhất 1 kịch bản để tính lại lộ trình an toàn.")
 
-        return build_safe_phased_plan(
+        result = build_safe_phased_plan(
             snapshot, compiled_pairs, self.policy,
             max_candidates=self.settings.plan_evolution_max_candidates,
             max_simulations=self.settings.plan_evolution_max_simulations,
             deadline=self.clock() + self.settings.plan_evolution_deadline_seconds,
             clock=self.clock,
         )
+        if result.adaptive_policy is not None:
+            evidence = result.model_dump(mode="json", include={
+                "snapshot_version", "adaptive_policy", "status", "adjusted_goals",
+                "monthly_schedule", "scenario_comparisons", "residual_risks",
+            })
+            result.recommendation_version = sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()[:24]
+        return result
 
     @staticmethod
     def _benefit_vi(

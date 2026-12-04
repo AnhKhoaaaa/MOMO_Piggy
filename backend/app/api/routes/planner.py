@@ -19,6 +19,7 @@ from app.schemas.core import (
     CorePlanSolveRequest,
 )
 from app.schemas.evolution import (
+    EvolutionApplyRequest,
     EvolutionPreviewRequest,
     EvolutionRecalculateRequest,
     EvolutionRecalculateResult,
@@ -48,6 +49,7 @@ from app.schemas.planner import (
     PlannerTrace,
     PlanPreviewResponse,
     ReadyPlanResponse,
+    SavedStressPlan,
     SimulatedTxResponse,
     SimulateEventRequest,
     SimulateEventResponse,
@@ -93,8 +95,9 @@ from app.services.roadmap_service import (
     RoadmapResponse,
     build_roadmap,
 )
-from app.services.sandbox_adapter import parse_cashflow_csv
+from app.services.sandbox_adapter import get_planning_config, parse_cashflow_csv
 from app.services.sandbox_service import SandboxService
+from app.services.stress_installment import apply_stress_installment
 from app.services.suitability_service import (
     SuitabilityRequest,
     SuitabilityResponse,
@@ -796,3 +799,62 @@ def evolve_plan_recalculate(
         db.rollback()
     engine = PlanEvolutionEngine(policy=policy, settings=settings)
     return engine.recalculate_for_selected(snapshot, payload.selected_scenarios)
+
+
+@router.post("/sessions/{session_id}/plan/evolve-apply", response_model=ReadyPlanResponse)
+def save_evolved_plan(session_id: str, payload: EvolutionApplyRequest, db: DatabaseSession) -> ReadyPlanResponse:
+    settings = LLMSettings()
+    if not settings.plan_evolution_enabled:
+        raise HTTPException(status_code=404, detail="Plan evolution preview is disabled")
+    lock_session(db, session_id)
+    active = db.scalar(
+        select(FinancialPlan)
+        .where(FinancialPlan.demo_session_id == session_id, FinancialPlan.is_active)
+        .execution_options(populate_existing=True)
+    )
+    if payload.plan_id and (active is None or payload.plan_id != active.id):
+        raise PlanVersionConflictError("Kế hoạch đang dùng đã thay đổi. Hãy thử lại các tình huống trước khi lưu.")
+
+    policy = load_policy()
+    snapshot = build_planning_snapshot(db, session_id, payload, policy=policy, require_cashflow_review=True)
+    result = PlanEvolutionEngine(policy=policy, settings=settings).recalculate_for_selected(
+        snapshot, payload.selected_scenarios,
+    )
+    if result.adaptive_policy is None or result.recommendation_version != payload.expected_recommendation_version:
+        raise PlanVersionConflictError("Phương án đã thay đổi hoặc chưa đủ điều kiện lưu. Hãy tính lại kế hoạch.")
+
+    current_period = int(get_planning_config(db, session_id).get("simulated_period", 1))
+    already_contributed = (active is not None and active.status == "EXECUTED") or (
+        ExecutionService(db).contributed_in_period(session_id, current_period) > 0
+    )
+    previous_strategy = snapshot.baseline_simulation.saved_stress_plan
+    strategy = SavedStressPlan(
+        adaptive_policy=result.adaptive_policy,
+        summary_vi=result.summary_vi,
+        scenario_summaries_vi=[f"{case.title_vi} · {case.event_summary_vi}" for case in result.scenario_comparisons],
+        monthly_schedule=result.monthly_schedule,
+        residual_risks=result.residual_risks,
+        start_period=current_period + int(already_contributed),
+        baseline_goal_allocations=(
+            previous_strategy.baseline_goal_allocations
+            if previous_strategy and previous_strategy.start_period is not None
+            else snapshot.baseline_simulation.goal_allocations
+        ),
+    )
+    simulation, contributions = apply_stress_installment(snapshot.baseline_simulation, strategy, 1, policy)
+    from_active_plan = active is not None and (payload.plan_id is not None or payload.goals is None)
+    risk_level = (
+        active.risk_level_input if from_active_plan
+        else payload.risk_level or (active.risk_level_input if active else 3)
+    )
+    saved = PlannerMemoryStore(db).save_plan(
+        session_id, expected_active_plan_id=active.id if active else None,
+        goals=snapshot.goals, simulation=simulation, risk_level_input=risk_level,
+        goal_contributions=contributions,
+        change_reason="Lưu phương án ứng phó sau kiểm thử",
+        preserve_goal_deadlines=from_active_plan,
+    )
+    if already_contributed:
+        db.get(FinancialPlan, saved.plan_id).status = "EXECUTED"
+    db.commit()
+    return ReadyPlanResponse(status="READY", plan_id=saved.plan_id, ai_explanation=strategy.summary_vi, **simulation.model_dump())

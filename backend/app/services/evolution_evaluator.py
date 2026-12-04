@@ -272,7 +272,9 @@ def build_baseline_schedule(
     """Convert snapshot P0 SimulationResult into a monthly CandidateSchedule."""
     horizon = snapshot.horizon_months
     sim = snapshot.baseline_simulation
-    goal_alloc_map = {ga.goal_id: ga for ga in sim.goal_allocations}
+    prior = sim.saved_stress_plan
+    goal_allocations = prior.baseline_goal_allocations if snapshot.saved_installments and prior else sim.goal_allocations
+    goal_alloc_map = {ga.goal_id: ga for ga in goal_allocations}
     solver = PortfolioSolver(policy)
 
     monthly_entries: list[MonthlyContributionEntry] = []
@@ -302,6 +304,18 @@ def build_baseline_schedule(
         ef_amt = snapshot.baseline_goal_contributions.get(EMERGENCY_GOAL_ID, 0)
         if ef_amt > 0:
             ef_res = ef_amt
+        if m <= len(snapshot.saved_installments):
+            saved = snapshot.saved_installments[m - 1]
+            contrib_by_goal = {
+                gid: sum(buckets.values()) for gid, buckets in saved.goal_transfers.items()
+                if gid != EMERGENCY_GOAL_ID
+            }
+            allocs = [
+                MonthlyContributionAllocation(goal_id=gid, product_id=product, amount_vnd=amount)
+                for gid, buckets in saved.goal_transfers.items() if gid != EMERGENCY_GOAL_ID
+                for product, amount in buckets.items() if amount
+            ]
+            ef_res = saved.ef_contribution_vnd
         total = sum(contrib_by_goal.values()) + ef_res
         monthly_entries.append(
             MonthlyContributionEntry(
@@ -1239,6 +1253,7 @@ def _fund_goal_transfers(
     solver: PortfolioSolver,
     *,
     full_transfer_ids: set[str],
+    transfers: dict[str, dict[ProductId, int]],
 ) -> tuple[dict[str, int], int, int, str | None]:
     funded: dict[str, int] = {}
     for gid in ordered_ids:
@@ -1248,11 +1263,15 @@ def _fund_goal_transfers(
         cap = min(requested, cash, remaining_budget)
         if gid in full_transfer_ids and cap < requested:
             return funded, cash, remaining_budget, gid
-        amount = sum(solver._split(cap, weights[gid]).values())
+        split = solver._split(cap, weights[gid])
+        amount = sum(split.values())
         if gid in full_transfer_ids and amount < requested:
             return funded, cash, remaining_budget, gid
         if amount:
             funded[gid] = amount
+            buckets = transfers.setdefault(gid, {})
+            for product, value in split.items():
+                buckets[product] = buckets.get(product, 0) + value
             cash -= amount
             remaining_budget -= amount
     return funded, cash, remaining_budget, None
@@ -1362,8 +1381,10 @@ def evaluate_stress_schedule_on_scenario(
                 (i + 1 for i, gid in enumerate(ranked) if gid in locked and wanted.get(gid, 0)),
                 default=0,
             )
+            transfers: dict[str, dict[ProductId, int]] = {}
             actual, cash, budget, blocked = _fund_goal_transfers(
                 wanted, cash, month_cap, ranked[:reserve_index], weights, solver, full_transfer_ids=full_transfers,
+                transfers=transfers,
             )
             ef_contribution = 0
             if blocked is None:
@@ -1373,8 +1394,11 @@ def evaluate_stress_schedule_on_scenario(
                 cash -= ef_contribution
                 budget -= ef_contribution
                 ef += ef_contribution
+                if ef_contribution:
+                    transfers[EMERGENCY_GOAL_ID] = {ProductId.TUI_THAN_TAI: ef_contribution}
                 optional, cash, budget, blocked = _fund_goal_transfers(
                     wanted, cash, budget, ranked[reserve_index:], weights, solver, full_transfer_ids=full_transfers,
+                    transfers=transfers,
                 )
                 actual.update(optional)
 
@@ -1383,6 +1407,7 @@ def evaluate_stress_schedule_on_scenario(
                 catch_up = {gid: min(pending[gid], max(0, room[gid] - actual.get(gid, 0))) for gid in flexible_ids}
                 recovered, cash, budget, _ = _fund_goal_transfers(
                     catch_up, cash, budget, flexible_ids, weights, solver, full_transfer_ids=set(),
+                    transfers=transfers,
                 )
             missed: dict[str, int] = {}
             reasons: dict[str, str] = {}
@@ -1423,6 +1448,7 @@ def evaluate_stress_schedule_on_scenario(
                 opening_available_cash_vnd=opening_cash, closing_available_cash_vnd=cash,
                 opening_bill_reserve_vnd=reserved, actual_contribution_vnd=sum(actual.values()),
                 planned_goal_contributions=planned, actual_goal_contributions=actual, goal_balances_vnd=goal_balances,
+                goal_transfers=transfers,
                 missed_contributions_vnd=missed, pending_contributions_vnd={gid: v for gid, v in pending.items() if v},
                 recovered_contributions_vnd=recovered, contribution_reasons=reasons,
                 ef_contribution_vnd=ef_contribution, ef_withdrawal_vnd=withdrawal,
@@ -1784,6 +1810,7 @@ def build_safe_phased_plan(
             goal_contribution_vnd=pt.actual_contribution_vnd or 0,
             total_contribution_vnd=pt.ef_contribution_vnd + (pt.actual_contribution_vnd or 0),
             ef_balance_base_vnd=pt.ef_balance_vnd, goal_balance_base_vnd=pt.goal_total_balance_vnd,
+            goal_transfers=pt.goal_transfers,
         )
         for pt in base_trace
     ]

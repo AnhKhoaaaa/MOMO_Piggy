@@ -194,8 +194,8 @@ export function StressTrajectoryChart({
   safetyTargetVnd: number;
   scenarioTitle: string;
 }) {
-  const contribOf = (pt: EvolutionMonthlyTracePoint) =>
-    pt.actualContributionVnd ?? pt.plannedContributionVnd ?? 0;
+  const contribOf = (pt: EvolutionMonthlyTracePoint) => pt.actualContributionVnd ?? 0;
+  const plannedOf = (pt: EvolutionMonthlyTracePoint) => pt.plannedContributionVnd ?? 0;
 
   const [selectedIdx, setSelectedIdx] = useState<number>(() => {
     if (!baselineTrace.length) return 0;
@@ -216,6 +216,7 @@ export function StressTrajectoryChart({
   const padB = 18;
   const allContribs = [
     0,
+    ...baselineTrace.map(plannedOf),
     ...baselineTrace.map(contribOf),
     ...(recommendedTrace?.map(contribOf) ?? []),
   ];
@@ -244,8 +245,9 @@ export function StressTrajectoryChart({
     <div className="space-y-2">
       <Legend
         items={[
-          { label: "Kế hoạch hiện tại", className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
-          ...(recommendedTrace ? [{ label: "Phương án mô phỏng", className: "bg-[#16a34a]" }] : []),
+          { label: "Mức góp theo kế hoạch", className: "border-[#655878]", dashed: true },
+          { label: "Mức góp được khi có biến cố", className: "bg-[#655878]" },
+          ...(recommendedTrace ? [{ label: "Mức góp được nếu điều chỉnh", className: "bg-[#16a34a]" }] : []),
           { label: "Tháng biến cố", className: "bg-[#b71967]" },
         ]}
       />
@@ -274,8 +276,14 @@ export function StressTrajectoryChart({
           <polyline
             fill="none"
             stroke="#655878"
-            strokeWidth={recommendedTrace ? "2" : "2.4"}
-            strokeDasharray={recommendedTrace ? "5 4" : undefined}
+            strokeWidth="2"
+            strokeDasharray="5 4"
+            points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(plannedOf(pt))}`).join(" ")}
+          />
+          <polyline
+            fill="none"
+            stroke="#655878"
+            strokeWidth="2.4"
             points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(contribOf(pt))}`).join(" ")}
           />
           {recommendedTrace && (
@@ -344,12 +352,16 @@ export function StressTrajectoryChart({
         )}
         <dl className="grid gap-x-4 gap-y-2 min-[350px]:grid-cols-2">
           <div className="min-w-0">
-            <dt className="text-muted">Kế hoạch hiện tại</dt>
-            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(contribOf(basePt))}</dd>
+            <dt className="text-muted">Mức góp theo kế hoạch</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(plannedOf(basePt))}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted">Mức góp được khi có biến cố</dt>
+            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{basePt.actualContributionVnd == null ? "—" : vnd(basePt.actualContributionVnd)}</dd>
           </div>
           {recPt && (
             <div className="min-w-0">
-              <dt className="text-muted">Phương án mô phỏng</dt>
+              <dt className="text-muted">Mức góp được nếu điều chỉnh</dt>
               <dd className="mt-0.5 font-semibold text-success-700 wrap-anywhere tnum">{vnd(contribOf(recPt))}</dd>
             </div>
           )}

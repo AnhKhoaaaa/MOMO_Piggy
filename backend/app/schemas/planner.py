@@ -560,6 +560,29 @@ class LegacyFundingSchedule(PlannerModel):
     assumption: str
 
 
+AdaptivePolicy = Literal["KEEP", "ADAPT", "RECOVER", "RESERVE"]
+
+
+class MonthlySchedulePoint(PlannerModel):
+    month_index: PositiveMonths
+    ef_contribution_vnd: Vnd
+    goal_contribution_vnd: Vnd
+    total_contribution_vnd: Vnd
+    ef_balance_base_vnd: Vnd
+    goal_balance_base_vnd: Vnd
+    goal_transfers: dict[Identifier, dict[ProductId, Vnd]] = Field(default_factory=dict)
+
+
+class SavedStressPlan(PlannerModel):
+    adaptive_policy: AdaptivePolicy
+    summary_vi: str
+    scenario_summaries_vi: list[str]
+    monthly_schedule: list[MonthlySchedulePoint]
+    residual_risks: list[str]
+    start_period: PositiveInt | None = None
+    baseline_goal_allocations: list[GoalAllocationBreakdown] = Field(default_factory=list)
+
+
 class SimulationResult(PlannerModel):
     _basis: SimulationBasis | None = PrivateAttr(default=None)
     effective_risk_level: RiskLevel
@@ -579,6 +602,8 @@ class SimulationResult(PlannerModel):
     calculation_context: CashflowCalculationContext | None = None
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
+    saved_stress_plan: SavedStressPlan | None = None
+    stress_schedule_month: PositiveMonths | None = None
     # Preserve old snapshots as evidence, never convert these sums to new ledger
     # entries or mistake the old schedule for a newly reviewed execution plan.
     funded_principal_by_goal: dict[Identifier, Vnd] | None = None
