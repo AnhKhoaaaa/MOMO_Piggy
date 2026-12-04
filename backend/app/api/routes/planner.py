@@ -95,7 +95,7 @@ from app.services.roadmap_service import (
     RoadmapResponse,
     build_roadmap,
 )
-from app.services.sandbox_adapter import get_planning_config, parse_cashflow_csv
+from app.services.sandbox_adapter import parse_cashflow_csv
 from app.services.sandbox_service import SandboxService
 from app.services.stress_installment import apply_stress_installment
 from app.services.suitability_service import (
@@ -823,10 +823,7 @@ def save_evolved_plan(session_id: str, payload: EvolutionApplyRequest, db: Datab
     if result.adaptive_policy is None or result.recommendation_version != payload.expected_recommendation_version:
         raise PlanVersionConflictError("Phương án đã thay đổi hoặc chưa đủ điều kiện lưu. Hãy tính lại kế hoạch.")
 
-    current_period = int(get_planning_config(db, session_id).get("simulated_period", 1))
-    already_contributed = (active is not None and active.status == "EXECUTED") or (
-        ExecutionService(db).contributed_in_period(session_id, current_period) > 0
-    )
+    already_contributed = snapshot.start_period > snapshot.current_period
     previous_strategy = snapshot.baseline_simulation.saved_stress_plan
     strategy = SavedStressPlan(
         adaptive_policy=result.adaptive_policy,
@@ -834,7 +831,7 @@ def save_evolved_plan(session_id: str, payload: EvolutionApplyRequest, db: Datab
         scenario_summaries_vi=[f"{case.title_vi} · {case.event_summary_vi}" for case in result.scenario_comparisons],
         monthly_schedule=result.monthly_schedule,
         residual_risks=result.residual_risks,
-        start_period=current_period + int(already_contributed),
+        start_period=snapshot.start_period,
         baseline_goal_allocations=(
             previous_strategy.baseline_goal_allocations
             if previous_strategy and previous_strategy.start_period is not None
@@ -849,10 +846,11 @@ def save_evolved_plan(session_id: str, payload: EvolutionApplyRequest, db: Datab
     )
     saved = PlannerMemoryStore(db).save_plan(
         session_id, expected_active_plan_id=active.id if active else None,
-        goals=snapshot.goals, simulation=simulation, risk_level_input=risk_level,
+        goals=snapshot.original_goals, simulation=simulation, risk_level_input=risk_level,
         goal_contributions=contributions,
         change_reason="Lưu phương án ứng phó sau kiểm thử",
-        preserve_goal_deadlines=from_active_plan,
+        preserve_goal_deadlines=active is not None,
+        installment_origin=snapshot.start_date,
     )
     if already_contributed:
         db.get(FinancialPlan, saved.plan_id).status = "EXECUTED"

@@ -1,7 +1,7 @@
 """Transactional persistence consumed by Dev B's PlannerMemoryStore protocol."""
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select, or_, and_
@@ -42,6 +42,7 @@ class PlannerMemoryStore:
         risk_level_input: int | None = None,
         goal_contributions: dict[str, int] | None = None,
         preserve_goal_deadlines: bool = False,
+        installment_origin: date | None = None,
     ) -> PlanMemoryContext:
         goal_ids = {g.goal_id for g in goals}
         if not goals or len(goal_ids) != len(goals) or EMERGENCY_GOAL_ID in goal_ids:
@@ -97,7 +98,7 @@ class PlannerMemoryStore:
             unchanged_goal = (preserve_goal_deadlines or (change_reason or '').startswith('Kỳ góp tháng thứ')) and old and old['horizon_months'] == goal.horizon_months
             if not inherited or (not unchanged_goal and
                     goal.horizon_months != months_until(facts.effective_date, inherited)):
-                deadlines[goal.goal_id] = installment_deadline(facts.effective_date, goal.horizon_months)
+                deadlines[goal.goal_id] = installment_deadline(installment_origin or facts.effective_date, goal.horizon_months)
         from app.services.sandbox_adapter import update_planning_config
         update_planning_config(self.db, session_id, goal_deadlines_v1={k: v.isoformat() for k, v in deadlines.items()})
         if active:

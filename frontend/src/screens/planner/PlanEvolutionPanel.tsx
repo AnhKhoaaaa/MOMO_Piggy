@@ -415,9 +415,15 @@ export function PlanEvolutionPanel({
                   <PhasedContributionChart points={recalcResult.monthlySchedule} />
                   {!!recalcResult.baseGoalOutcomes?.length && <ul className="divide-y divide-line text-xs">
                     {recalcResult.baseGoalOutcomes.map((goal) => (
-                      <li key={goal.goalId} className="flex flex-wrap justify-between gap-1 py-2">
-                        <span className="min-w-0 wrap-anywhere">{goal.title} · Tháng {goal.evaluatedMonth}</span>
-                        <strong className="tnum">{vnd(goal.projectedBalanceVnd)} dự kiến</strong>
+                      <li key={goal.goalId} className="space-y-1 py-2">
+                        <p className="font-semibold wrap-anywhere">{goal.title} · Tháng {goal.evaluatedMonth}</p>
+                        {goal.principalBalanceVnd != null && (
+                          <p>Vốn gốc theo lịch <strong className="tnum">{vnd(goal.principalBalanceVnd)}</strong></p>
+                        )}
+                        <p>Tổng dự kiến gồm lãi <strong className="tnum">{vnd(goal.projectedBalanceVnd)}</strong></p>
+                        {!!goal.principalShortfallVnd && (
+                          <p className="text-warn-800">Còn thiếu {vnd(goal.principalShortfallVnd)} nếu lãi chưa được ghi nhận.</p>
+                        )}
                       </li>
                     ))}
                   </ul>}

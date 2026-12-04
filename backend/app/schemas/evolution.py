@@ -1,6 +1,6 @@
 """Strict Pydantic schemas for Piggy Idea #15 (AI Financial Plan Evolution — PREVIEW)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, StrictInt, model_validator
@@ -132,6 +132,9 @@ class PlanningSnapshot(PlannerModel):
     plan_version: PositiveInt | None = None
     policy_version: str = Field(min_length=1)
     horizon_months: HorizonMonths
+    current_period: PositiveInt = 1
+    start_period: PositiveInt = 1
+    start_date: date | None = None
     initial_wallet_vnd: Vnd
     initial_available_cash_vnd: Vnd = 0
     initial_bill_reserve_vnd: Vnd = 0
@@ -149,6 +152,7 @@ class PlanningSnapshot(PlannerModel):
     volatility_flag: StrictBool = False
     leaks: list[CashflowLeak] = Field(default_factory=list)
     goals: list[SolverGoal] = Field(min_length=1, max_length=20)
+    original_goals: list[SolverGoal] = Field(default_factory=list, max_length=20)
     locked_goal_ids: list[Identifier] = Field(default_factory=list)
     risk_level: RiskLevel
     skip_emergency_fund: StrictBool = False
@@ -346,6 +350,8 @@ class GoalOutcome(PlannerModel):
     original_horizon_months: PositiveMonths
     evaluated_month: EventMonth
     projected_balance_vnd: Vnd
+    principal_balance_vnd: Vnd | None = None
+    principal_shortfall_vnd: Vnd | None = None
     milestone_target_vnd: Vnd | None = None
     deadline_verified: StrictBool | None = None
     completion_ratio: Ratio

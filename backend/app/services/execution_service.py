@@ -143,6 +143,20 @@ class ExecutionService:
         period, _, _ = self._period_context(session_id, today)
         if _post_contribution_spending(get_planning_config(self.db, session_id), period):
             raise PlanVersionConflictError("Kỳ này đã góp. Sang kỳ tiếp theo để dùng kế hoạch mới.")
+        if plan.simulation_json.get("stress_schedule_month") is not None:
+            from app.services.financial_context import financial_context
+            facts = financial_context(self.db, session_id)
+            goals = {g.goal_id: g for g in map(SolverGoal.model_validate, plan.goals_json)}
+            for allocation in simulation.goal_allocations:
+                goal = goals.get(allocation.goal_id)
+                if goal is None or not allocation.planned_monthly_vnd:
+                    continue
+                remaining = goal.target_amount_vnd - goal.existing_savings_vnd - facts.posted_principal.get(goal.goal_id, 0)
+                deadline = facts.deadlines.get(goal.goal_id)
+                if allocation.planned_monthly_vnd > max(0, remaining) or (deadline and facts.effective_date > deadline):
+                    raise PlanVersionConflictError(
+                        f"Số tiền còn cần góp hoặc hạn của «{goal.title}» đã thay đổi. Hãy tính lại lịch trước khi góp."
+                    )
         current = CashflowService(self.db, today=today).analyze(session_id)
         require_reviewed_cashflow(current)
         capacity = self._withdrawal_capacity(session_id, current, today, wallet_vnd)

@@ -1319,6 +1319,7 @@ def evaluate_stress_schedule_on_scenario(
     ef = snapshot.initial_ef_vnd
     outstanding = 0
     balances = {gid: Decimal(goal.existing_savings_vnd) for gid, goal in goals.items()}
+    principal = {gid: goal.existing_savings_vnd for gid, goal in goals.items()}
     pending = {gid: 0 for gid in goals}
     trace: list[MonthlyTracePoint] = []
     violations: list[GateViolation] = []
@@ -1367,7 +1368,9 @@ def evaluate_stress_schedule_on_scenario(
                     balances[gid] *= ONE + rates.get(gid, ZERO)
                 accrued = int(balances[gid])
                 interest += accrued - balance
-                room[gid] = max(0, goal.target_amount_vnd - accrued) if month <= goal.horizon_months else 0
+                # Projected interest is evidence for the forecast. Only funded
+                # principal reduces the amount available to schedule and execute.
+                room[gid] = max(0, goal.target_amount_vnd - principal[gid]) if month <= goal.horizon_months else 0
 
             planned = {gid: value for gid, value in entry.goal_contributions.items()
                        if gid in goals and value > 0 and month <= goals[gid].horizon_months}
@@ -1432,8 +1435,9 @@ def evaluate_stress_schedule_on_scenario(
                 if amount:
                     actual[gid] = amount
                 balances[gid] += Decimal(amount)
+                principal[gid] += amount
                 pending[gid] = min(
-                    max(0, goals[gid].target_amount_vnd - int(balances[gid])),
+                    max(0, goals[gid].target_amount_vnd - principal[gid]),
                     pending[gid] - recovered.get(gid, 0) + short,
                 )
             if ef_contribution < entry.ef_reserve_vnd:
@@ -1457,16 +1461,21 @@ def evaluate_stress_schedule_on_scenario(
             ))
 
     outcomes = []
+    original_goals = {goal.goal_id: goal for goal in snapshot.original_goals}
     for goal in snapshot.goals:
         month = min(horizon, goal.horizon_months)
         balance = trace[month - 1].goal_balances_vnd[goal.goal_id]
         target = _goal_milestone(snapshot, goal)
         outcomes.append(GoalOutcome(
             goal_id=goal.goal_id, title=goal.title, original_target_vnd=goal.target_amount_vnd,
-            original_horizon_months=goal.horizon_months, evaluated_month=month,
+            original_horizon_months=original_goals.get(goal.goal_id, goal).horizon_months, evaluated_month=month,
             projected_balance_vnd=balance, completion_ratio=min(1.0, balance / goal.target_amount_vnd),
             shortfall_vnd=max(0, target - balance), milestone_target_vnd=target,
             deadline_verified=goal.horizon_months <= horizon,
+            principal_balance_vnd=principal[goal.goal_id],
+            principal_shortfall_vnd=(
+                max(0, goal.target_amount_vnd - principal[goal.goal_id]) if goal.horizon_months <= horizon else None
+            ),
         ))
     min_ef = snapshot.initial_ef_vnd
     peak_ef = min_ef
@@ -1674,7 +1683,11 @@ def build_safe_phased_plan(
         reference = checked[0].base if checked else base
         baseline_goals = {g.goal_id: g for g in reference.goal_outcomes}
         baseline_valid = baseline_feasible(reference)
-        goal_ok = all(g.shortfall_vnd <= baseline_goals[g.goal_id].shortfall_vnd for g in base.goal_outcomes)
+        goal_ok = all(
+            g.shortfall_vnd <= baseline_goals[g.goal_id].shortfall_vnd
+            and (g.principal_shortfall_vnd or 0) <= (baseline_goals[g.goal_id].principal_shortfall_vnd or 0)
+            for g in base.goal_outcomes
+        )
         maintains_reserve = all(
             pt.ef_contribution_vnd >= min(p0_entry.ef_reserve_vnd, old_pt.ef_contribution_vnd)
             for p0_entry, old_pt, pt in zip(p0.monthly_entries, reference.monthly_trace, base.monthly_trace, strict=True)
@@ -1785,6 +1798,9 @@ def build_safe_phased_plan(
         risks.append("Một phần số dư ví đầu kỳ chưa được xác minh để dùng trong mô phỏng.")
     if any(not goal.deadline_verified for goal in winner.base.goal_outcomes):
         risks.append("Mục tiêu dài hạn chỉ được kiểm tra đến mốc cuối mô phỏng.")
+    for goal in winner.base.goal_outcomes:
+        if goal.principal_shortfall_vnd:
+            risks.append(f"«{goal.title}»: đến hạn còn thiếu {_fmt_vnd(goal.principal_shortfall_vnd)} đ nếu lãi chưa được ghi nhận.")
     if limited:
         risks.append("Đã dừng ở giới hạn tính toán.")
     if recommendation is None:

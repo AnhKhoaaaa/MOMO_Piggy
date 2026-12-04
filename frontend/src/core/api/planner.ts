@@ -561,6 +561,8 @@ export interface EvolutionMonthlyTracePoint {
 }
 
 export interface EvolutionGoalOutcome {
+  principalBalanceVnd?: number | null;
+  principalShortfallVnd?: number | null;
   goalId: string;
   title: string;
   originalHorizonMonths: number;
