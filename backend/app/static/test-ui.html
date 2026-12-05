@@ -212,7 +212,7 @@ function renderPlan(result) {
   $('plan').textContent = (result.status === 'PREVIEW' ? 'Bản xem trước' : 'Kế hoạch đã lưu') + ' · ' + statusText
     + '\nCần góp để đạt mục tiêu: ' + money(result.total_monthly_required_vnd) + ' / tháng'
     + '\nDự định góp theo khả năng (kỳ 1): ' + money(result.planned_monthly_vnd) + ' / tháng'
-    + (result.risk_cap_reason === 'EMERGENCY_FUND_INSUFFICIENT' ? '\nĐã giữ trần rủi ro mức ' + result.effective_risk_level + ' vì quỹ khẩn cấp chưa đủ 3 tháng chi cố định.' : '')
+    + (result.risk_cap_reason === 'EMERGENCY_FUND_INSUFFICIENT' ? '\nĐã giữ trần rủi ro mức ' + result.effective_risk_level + ' vì quỹ dự phòng dưới ngưỡng sử dụng quỹ đầu tư.' : '')
     + (result.allocations_by_product.length ? '\n' + result.allocations_by_product.map(a => a.name + ': ' + money(a.monthly_vnd)).join('\n') : '');
   if (result.feasibility.options.length) {
     $('plan').textContent += '\nPhương án khi thiếu ngân sách:\n• ' + result.feasibility.options.map(formatTradeoff).join('\n• ');

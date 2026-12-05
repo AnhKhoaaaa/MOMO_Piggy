@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, Notice, Tag } from "@/components/ui/primitives";
 import { ApiError } from "@/core/api/client";
 import type {
+  EvolutionApplyInput,
   EvolutionMonthlyTracePoint,
   EvolutionPreviewInput,
   EvolutionRecalculateInput,
@@ -28,11 +29,14 @@ interface PlanEvolutionPanelProps {
   displayPlan: Simulation;
   onRunEvolve: (input: EvolutionPreviewInput) => Promise<EvolutionResult | undefined>;
   onRunRecalculate: (input: EvolutionRecalculateInput) => Promise<EvolutionRecalculateResult | undefined>;
+  onSaveRecommendation: (input: EvolutionApplyInput) => Promise<void>;
   onRefreshInputs: () => void;
   pending: boolean;
   recalcPending: boolean;
+  savePending: boolean;
   error: Error | undefined;
   recalcError: Error | undefined;
+  saveError: Error | undefined;
 }
 
 const scenarioNames: Record<string, string> = {
@@ -104,32 +108,44 @@ function recommendationSummary(result: EvolutionRecalculateResult, addedReserve:
   }
 }
 
-function ScenarioTrace({ trace }: { trace: EvolutionMonthlyTracePoint[] }) {
+function ScenarioTrace({ baseline, recommendation }: {
+  baseline: EvolutionMonthlyTracePoint[];
+  recommendation?: EvolutionMonthlyTracePoint[];
+}) {
   return (
-    <ol aria-label="Số tiền từng tháng" className="divide-y divide-line rounded-field border border-line">
-      {trace.map((point) => {
-        const unpaid = point.outstandingExpenseVnd ?? 0;
-        const amounts = [
-          { label: "Tiền còn dùng", amount: point.closingAvailableCashVnd },
-          { label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd },
-          { label: "Góp mục tiêu", amount: point.actualContributionVnd },
-          { label: "Chưa trả", amount: unpaid, warning: unpaid > 0 },
-        ];
-        return (
-          <li key={point.monthIndex} className="space-y-2 p-3">
-            <p className="text-xs font-semibold">Tháng {point.monthIndex}</p>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs @min-[560px]:grid-cols-4">
-              {amounts.map(({ label, amount, warning }) => (
-                <div key={label} className={cn("min-w-0", warning && "text-danger-700")}>
-                  <dt className={warning ? "font-semibold" : "text-muted"}>{label}</dt>
-                  <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{amount == null ? "—" : vnd(amount)}</dd>
-                </div>
-              ))}
-            </dl>
-          </li>
-        );
-      })}
-    </ol>
+    <PlannerDetails title="Xem tất cả các tháng">
+      <p className="text-xs text-muted">
+        Tiền còn dùng và quỹ dự phòng là số cuối tháng {recommendation ? "khi dùng phương án mới" : "khi giữ lịch cũ"}.
+      </p>
+      <ol aria-label="Số tiền từng tháng" className="divide-y divide-line rounded-field border border-line">
+        {baseline.map((base, index) => {
+          const proposed = recommendation?.[index];
+          const point = proposed ?? base;
+          const unpaid = point.outstandingExpenseVnd ?? 0;
+          const amounts = [
+            { label: "Theo lịch, nếu không có biến cố", amount: base.plannedContributionVnd },
+            { label: "Có biến cố, giữ lịch cũ", amount: base.actualContributionVnd },
+            ...(proposed ? [{ label: "Có biến cố, dùng phương án mới", amount: proposed.actualContributionVnd }] : []),
+            { label: "Tiền còn dùng", amount: point.closingAvailableCashVnd },
+            { label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd },
+            ...(unpaid > 0 ? [{ label: "Chưa trả", amount: unpaid, warning: true }] : []),
+          ];
+          return (
+            <li key={point.monthIndex} className="space-y-2 p-3">
+              <p className="text-xs font-semibold">Tháng {point.monthIndex}</p>
+              <dl className="space-y-1 text-xs">
+                {amounts.map((item) => (
+                  <div key={item.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2">
+                    <dt className={"warning" in item ? "font-semibold text-danger-700" : "text-muted"}>{item.label}</dt>
+                    <dd className="text-right font-semibold tnum">{item.amount == null ? "—" : vnd(item.amount)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          );
+        })}
+      </ol>
+    </PlannerDetails>
   );
 }
 
@@ -140,11 +156,14 @@ export function PlanEvolutionPanel({
   displayPlan,
   onRunEvolve,
   onRunRecalculate,
+  onSaveRecommendation,
   onRefreshInputs,
   pending,
   recalcPending,
+  savePending,
   error,
   recalcError,
+  saveError,
 }: PlanEvolutionPanelProps) {
   const recommendation = useRef<HTMLHeadingElement>(null);
   const [result, setResult] = useState<EvolutionResult>();
@@ -152,7 +171,7 @@ export function PlanEvolutionPanel({
   const [expandedChartId, setExpandedChartId] = useState<string>();
   const [recalcResult, setRecalcResult] = useState<EvolutionRecalculateResult>();
   const [compareScenarioId, setCompareScenarioId] = useState<string>();
-  const [lastAction, setLastAction] = useState<"check" | "recalculate">();
+  const [lastAction, setLastAction] = useState<"check" | "recalculate" | "save">();
 
   const basePayload: EvolutionPreviewInput = {
     planId,
@@ -161,6 +180,9 @@ export function PlanEvolutionPanel({
     skipEmergencyFund: displayPlan.skipEmergencyFund ?? false,
     monthlyBudgetOverrideVnd: displayPlan.monthlyBudgetOverrideVnd ?? null,
   };
+  const picked = (result?.stressScenarios ?? [])
+    .filter((scenario) => selectedIds.includes(scenario.scenarioId))
+    .map(({ scenarioId, startMonth, magnitudeBand, titleVi }) => ({ scenarioId, startMonth, magnitudeBand, titleVi }));
 
   async function handleRunCheck() {
     setLastAction("check");
@@ -179,9 +201,6 @@ export function PlanEvolutionPanel({
     if (!result || selectedIds.length === 0) return;
     setLastAction("recalculate");
     setRecalcResult(undefined);
-    const picked = (result.stressScenarios ?? [])
-      .filter((scenario) => selectedIds.includes(scenario.scenarioId))
-      .map(({ scenarioId, startMonth, magnitudeBand, titleVi }) => ({ scenarioId, startMonth, magnitudeBand, titleVi }));
     const rec = await onRunRecalculate({
       ...basePayload,
       expectedSnapshotVersion: result.snapshotVersion,
@@ -194,12 +213,23 @@ export function PlanEvolutionPanel({
     }
   }
 
+  async function handleSave() {
+    if (!recalcResult?.recommendationVersion || !picked.length) return;
+    setLastAction("save");
+    await onSaveRecommendation({
+      ...basePayload,
+      expectedSnapshotVersion: recalcResult.snapshotVersion,
+      expectedRecommendationVersion: recalcResult.recommendationVersion,
+      selectedScenarios: picked,
+    });
+  }
+
   function toggleSelected(id: string) {
     setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
     setRecalcResult(undefined);
   }
 
-  const actionError = lastAction === "check" ? error : lastAction === "recalculate" ? recalcError : undefined;
+  const actionError = lastAction === "check" ? error : lastAction === "recalculate" ? recalcError : saveError;
   const needsRefresh = actionError instanceof ApiError && actionError.status === 409;
   const scenarios = result?.stressScenarios ?? [];
   const affectedCount = scenarios.filter((scenario) => !scenario.passed ||
@@ -208,6 +238,7 @@ export function PlanEvolutionPanel({
   const addedReserve = recalcResult?.recommendedAdditionalEfVnd ?? recalcResult?.efNeededVnd ?? 0;
   const comparisons = recalcResult?.scenarioComparisons ?? [];
   const activeComparison = comparisons.find((scenario) => scenario.scenarioId === compareScenarioId) ?? comparisons[0];
+  const saved = planId ? displayPlan.savedStressPlan : null;
 
   return (
     <Card className="min-w-0 space-y-4 border border-visor-200">
@@ -221,7 +252,7 @@ export function PlanEvolutionPanel({
           size="sm"
           variant="secondary"
           fullWidth={false}
-          disabled={pending || recalcPending || goals.length === 0}
+          disabled={pending || recalcPending || savePending || goals.length === 0}
           onClick={() => void handleRunCheck()}
         >
           {pending ? "Đang thử…" : result || needsRefresh ? "Thử lại" : "Thử các tình huống"}
@@ -231,6 +262,24 @@ export function PlanEvolutionPanel({
       {needsRefresh
         ? <Notice tone="warn" role="alert">Thu chi hoặc kế hoạch đã thay đổi. Bấm “Thử lại” để cập nhật.</Notice>
         : <ErrorNotice error={actionError} />}
+
+      {saved && (
+        <PlannerDetails title="Phương án ứng phó đã lưu">
+          <p className="text-sm">{saved.summaryVi}</p>
+          <ul className="list-disc space-y-1 pl-4 text-xs">
+            {saved.scenarioSummariesVi.map((summary) => <li key={summary}>{summary}</li>)}
+          </ul>
+          <p className="text-xs text-muted">{saved.startPeriod
+            ? `Phiếu góp dùng lịch dưới đây từ kỳ ${saved.startPeriod} đến kỳ ${saved.startPeriod + saved.monthlySchedule.length - 1}. Sức góp được kiểm tra khi mở phiếu.`
+            : "Hãy thử lại và lưu phương án để cập nhật phiếu góp."}</p>
+          <PhasedContributionChart points={saved.monthlySchedule} />
+          {!!saved.residualRisks.length && (
+            <ul className="list-disc space-y-1 pl-4 text-xs">
+              {saved.residualRisks.map((risk) => <li key={risk}>{risk}</li>)}
+            </ul>
+          )}
+        </PlannerDetails>
+      )}
 
       {result && (
         <>
@@ -257,7 +306,7 @@ export function PlanEvolutionPanel({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={pending || recalcPending}
+                          disabled={pending || recalcPending || savePending}
                           onChange={() => toggleSelected(scenario.scenarioId)}
                           aria-label={`Chọn kịch bản ${name}`}
                           className="mt-0.5 size-4 shrink-0 accent-visor-700"
@@ -293,14 +342,14 @@ export function PlanEvolutionPanel({
                         <div id={`trace-${scenario.scenarioId}`} hidden={!chartOpen} className="space-y-3 border-t border-line pt-3">
                           {chartOpen && <>
                             <StressTrajectoryChart baselineTrace={scenario.monthlyTrace} safetyTargetVnd={0} scenarioTitle={name} />
-                            <ScenarioTrace trace={scenario.monthlyTrace} />
+                            <ScenarioTrace baseline={scenario.monthlyTrace} />
                           </>}
                         </div>
                       )}
                     </div>
                   );
                 })}
-                <Button type="button" size="sm" disabled={recalcPending || pending || needsRefresh || selectedIds.length === 0}
+                <Button type="button" size="sm" disabled={recalcPending || pending || savePending || needsRefresh || selectedIds.length === 0}
                   onClick={() => void handleRecalculate()}>
                   {recalcPending ? "Đang tính…" : selectedIds.length > 0 ? `Tính lại với ${selectedIds.length} tình huống` : "Tính lại kế hoạch"}
                 </Button>
@@ -369,7 +418,8 @@ export function PlanEvolutionPanel({
                     safetyTargetVnd={0}
                     scenarioTitle={scenarioName(activeComparison)}
                   />
-                  <ScenarioTrace trace={evidenceOnly ? activeComparison.baselineTrace : activeComparison.safeTrace} />
+                  <ScenarioTrace baseline={activeComparison.baselineTrace}
+                    recommendation={evidenceOnly ? undefined : activeComparison.safeTrace} />
                 </PlannerDetails>
               )}
               {!evidenceOnly && recalcResult.monthlySchedule.length > 0 && (
@@ -377,17 +427,32 @@ export function PlanEvolutionPanel({
                   <PhasedContributionChart points={recalcResult.monthlySchedule} />
                   {!!recalcResult.baseGoalOutcomes?.length && <ul className="divide-y divide-line text-xs">
                     {recalcResult.baseGoalOutcomes.map((goal) => (
-                      <li key={goal.goalId} className="flex flex-wrap justify-between gap-1 py-2">
-                        <span className="min-w-0 wrap-anywhere">{goal.title} · Tháng {goal.evaluatedMonth}</span>
-                        <strong className="tnum">{vnd(goal.projectedBalanceVnd)} dự kiến</strong>
+                      <li key={goal.goalId} className="space-y-1 py-2">
+                        <p className="font-semibold wrap-anywhere">{goal.title} · Tháng {goal.evaluatedMonth}</p>
+                        {goal.principalBalanceVnd != null && (
+                          <p>Vốn gốc theo lịch <strong className="tnum">{vnd(goal.principalBalanceVnd)}</strong></p>
+                        )}
+                        <p>Tổng dự kiến gồm lãi <strong className="tnum">{vnd(goal.projectedBalanceVnd)}</strong></p>
+                        {!!goal.principalShortfallVnd && (
+                          <p className="text-warn-800">Còn thiếu {vnd(goal.principalShortfallVnd)} nếu lãi chưa được ghi nhận.</p>
+                        )}
                       </li>
                     ))}
                   </ul>}
                 </PlannerDetails>
               )}
-              <Button type="button" size="sm" variant="secondary" fullWidth={false} onClick={() => setRecalcResult(undefined)}>
-                Đóng kết quả
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {recalcResult.recommendationVersion && (
+                  <Button type="button" size="sm" fullWidth={false} disabled={savePending || needsRefresh}
+                    onClick={() => void handleSave()}>
+                    {savePending ? "Đang lưu…" : "Lưu và áp dụng lịch góp"}
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="secondary" fullWidth={false} disabled={savePending}
+                  onClick={() => setRecalcResult(undefined)}>
+                  Đóng kết quả
+                </Button>
+              </div>
             </section>
           )}
 

@@ -11,6 +11,7 @@ cashflow:
 
 emergency_fund:
   insufficient_risk_cap: 2
+  minimum_reserve_for_funds_vnd: 8000000
   multi_goal_reserve_ratio: 0.40
 
 products:

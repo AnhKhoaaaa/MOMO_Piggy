@@ -670,7 +670,8 @@ def optimize_goal_plan(
         budget = min(budget, payload.monthly_budget_override_vnd)
 
     ef_target = cashflow.emergency_fund.target_vnd
-    locked = cashflow.emergency_fund.current_vnd < ef_target
+    ef_current = cashflow.emergency_fund.current_vnd
+    locked = ef_current < policy.emergency_fund.reserve_floor_for_funds(ef_target)
     returns = {p: Fraction(str(policy.products[p].annual_return)) for p in ProductId}
     drawdowns = {
         p: abs(Fraction(str(policy.products[p].max_drawdown_12m))) for p in ProductId
@@ -702,10 +703,10 @@ def optimize_goal_plan(
     )
 
     reserve = 0
-    if locked and not payload.skip_emergency_fund and goal.goal_type != "EMERGENCY":
+    if ef_current < ef_target and not payload.skip_emergency_fund and goal.goal_type != "EMERGENCY":
         emergency_due = monthly_payment(
             ef_target,
-            cashflow.emergency_fund.current_vnd,
+            ef_current,
             solver._rate({ProductId.TUI_THAN_TAI: 1.0}),
             1,
             policy.cashflow.rounding_unit_vnd,

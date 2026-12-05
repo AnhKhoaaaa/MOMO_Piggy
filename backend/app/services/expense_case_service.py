@@ -209,7 +209,13 @@ def _risk_lock_status(
 ) -> tuple[bool, str | None]:
     if draw_vnd <= 0 or ef_target_vnd <= 0 or reserve_after_vnd >= ef_target_vnd:
         return False, None
-    cap = load_policy().emergency_fund.insufficient_risk_cap
+    policy = load_policy().emergency_fund
+    gap = format_vnd(ef_target_vnd - reserve_after_vnd)
+    status = f"Quỹ thiếu {gap} so với mục tiêu."
+    floor = policy.reserve_floor_for_funds(ef_target_vnd)
+    if reserve_after_vnd >= floor:
+        return False, status
+    cap = policy.insufficient_risk_cap
     has_risky_funds = bool(
         plan
         and (
@@ -217,11 +223,9 @@ def _risk_lock_status(
             or any(a.product_id in FUND_GROUP_IDS for a in plan.simulation.allocations_by_product)
         )
     )
-    gap = format_vnd(ef_target_vnd - reserve_after_vnd)
-    status = f"Quỹ thiếu {gap} so với mục tiêu."
     if has_risky_funds:
         return True, f"{status} Tạm khóa góp vào quỹ đầu tư. Hãy tính lại kế hoạch."
-    return False, f"{status} Kế hoạch mới giới hạn ở mức rủi ro {cap}/5 cho đến khi quỹ đủ."
+    return False, f"{status} Mức rủi ro giới hạn ở {cap}/5 khi quỹ còn dưới {format_vnd(floor)}."
 
 
 def _grounded_expense_summary(terms: ExpenseTerms, funding: ExpenseFunding) -> str:

@@ -1,13 +1,15 @@
 """Strict Pydantic schemas for Piggy Idea #15 (AI Financial Plan Evolution — PREVIEW)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, StrictInt, model_validator
 
 from app.schemas.planner import (
+    AdaptivePolicy,
     CashflowLeak,
     Identifier,
+    MonthlySchedulePoint,
     PlannerModel,
     PlannerTrace,
     PositiveInt,
@@ -32,7 +34,6 @@ EarlyRatioBand = Literal["PAUSE", "QUARTER", "HALF"]
 ScenarioCategory = Literal["BASE", "ADVERSE", "OPPORTUNITY"]
 ScenarioGroup = Literal["INCOME", "UNEXPECTED", "FIXED_COST", "SEASONAL"]
 OutcomeStatus = Literal["UNAFFECTED", "RECOVERABLE", "DELAYED", "CRITICAL"]
-AdaptivePolicy = Literal["KEEP", "ADAPT", "RECOVER", "RESERVE"]
 EventType = Literal[
     "UNEXPECTED_EXPENSE",
     "TEMP_INCOME_DROP",
@@ -131,6 +132,9 @@ class PlanningSnapshot(PlannerModel):
     plan_version: PositiveInt | None = None
     policy_version: str = Field(min_length=1)
     horizon_months: HorizonMonths
+    current_period: PositiveInt = 1
+    start_period: PositiveInt = 1
+    start_date: date | None = None
     initial_wallet_vnd: Vnd
     initial_available_cash_vnd: Vnd = 0
     initial_bill_reserve_vnd: Vnd = 0
@@ -148,12 +152,14 @@ class PlanningSnapshot(PlannerModel):
     volatility_flag: StrictBool = False
     leaks: list[CashflowLeak] = Field(default_factory=list)
     goals: list[SolverGoal] = Field(min_length=1, max_length=20)
+    original_goals: list[SolverGoal] = Field(default_factory=list, max_length=20)
     locked_goal_ids: list[Identifier] = Field(default_factory=list)
     risk_level: RiskLevel
     skip_emergency_fund: StrictBool = False
     monthly_budget_override_vnd: Vnd | None = None
     baseline_simulation: SimulationResult
     baseline_goal_contributions: dict[Identifier, Vnd]
+    saved_installments: list[MonthlySchedulePoint] = Field(default_factory=list)
     signals: list[AggregatedSignal] = Field(default_factory=list)
     stress_profile: StressProfileContext | None = None
 
@@ -323,6 +329,7 @@ class MonthlyTracePoint(PlannerModel):
     actual_contribution_vnd: Vnd | None = None
     planned_goal_contributions: dict[Identifier, Vnd] = Field(default_factory=dict)
     actual_goal_contributions: dict[Identifier, Vnd] = Field(default_factory=dict)
+    goal_transfers: dict[Identifier, dict[ProductId, Vnd]] = Field(default_factory=dict)
     goal_balances_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
     missed_contributions_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
     pending_contributions_vnd: dict[Identifier, Vnd] = Field(default_factory=dict)
@@ -343,6 +350,8 @@ class GoalOutcome(PlannerModel):
     original_horizon_months: PositiveMonths
     evaluated_month: EventMonth
     projected_balance_vnd: Vnd
+    principal_balance_vnd: Vnd | None = None
+    principal_shortfall_vnd: Vnd | None = None
     milestone_target_vnd: Vnd | None = None
     deadline_verified: StrictBool | None = None
     completion_ratio: Ratio
@@ -470,6 +479,11 @@ class EvolutionRecalculateRequest(EvolutionPreviewRequest):
     selected_scenarios: list[SelectedScenarioInput] = Field(min_length=1, max_length=6)
 
 
+class EvolutionApplyRequest(EvolutionRecalculateRequest):
+    expected_snapshot_version: Identifier
+    expected_recommendation_version: Identifier
+
+
 class PhasedSchedulePhase(PlannerModel):
     phase_label_vi: str
     start_month: PositiveMonths
@@ -478,15 +492,6 @@ class PhasedSchedulePhase(PlannerModel):
     goal_monthly_vnd: Vnd
     total_monthly_vnd: Vnd
     note_vi: str
-
-
-class MonthlySchedulePoint(PlannerModel):
-    month_index: PositiveMonths
-    ef_contribution_vnd: Vnd
-    goal_contribution_vnd: Vnd
-    total_contribution_vnd: Vnd
-    ef_balance_base_vnd: Vnd
-    goal_balance_base_vnd: Vnd
 
 
 class ScenarioComparisonItem(PlannerModel):
@@ -534,6 +539,7 @@ class EvolutionRecalculateResult(PlannerModel):
     candidates_evaluated: Vnd = 0
     simulations_run: Vnd = 0
     search_limited: StrictBool = False
+    recommendation_version: Identifier | None = None
 
 
 class EvolutionResult(PlannerModel):

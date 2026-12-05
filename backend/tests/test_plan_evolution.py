@@ -100,6 +100,67 @@ def _configure_manual_session(
         db.commit()
 
 
+def test_eight_million_reserve_funds_four_products_and_blocks_after_dropping_below_floor(
+    api_client, db, monkeypatch,
+):
+    from app.services.sandbox_adapter import SandboxAdapter
+
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "fund-access-reserve"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=26_000_000, fixed=9_000_000,
+                              variable=6_000_000, initial_ef=8_000_000, db=db)
+    request = {
+        "goals": [
+            {"goal_id": "japan", "title": "Đi Nhật", "target_amount_vnd": 50_000_000,
+             "horizon_months": 12, "goal_type": "TRAVEL"},
+            {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000,
+             "horizon_months": 60, "goal_type": "HOUSE"},
+        ],
+        "risk_level": 4,
+        "skip_emergency_fund": True,
+    }
+    products = {"TIET_KIEM_6M", "QUY_TRAI_PHIEU", "QUY_CAN_BANG", "QUY_CO_PHIEU"}
+    saved = api_client.post(root + "/plan/solve", json=request).raise_for_status().json()
+    assert saved["effective_risk_level"] == 4
+    assert saved["risk_cap_reason"] is None
+    assert saved["cashflow_inputs"]["emergency_fund"] == {
+        "current_vnd": 8_000_000, "target_vnd": 27_000_000, "is_sufficient": False,
+    }
+    assert {item["product_id"] for item in saved["allocations_by_product"]} == products
+    japan = next(goal for goal in saved["goal_allocations"] if goal["goal_id"] == "japan")
+    assert {bucket["product_id"] for bucket in japan["buckets"]} == {"TIET_KIEM_6M", "QUY_TRAI_PHIEU"}
+
+    plan_id = saved["plan_id"]
+    preview = api_client.post(root + "/plan/evolve-preview", json={"plan_id": plan_id}).raise_for_status().json()
+    assert preview["stress_scenarios"][0]["monthly_trace"][0]["starting_liquid_vnd"] == 8_000_000
+    plan_url = root + "/plan/" + plan_id
+    draft = api_client.post(plan_url + "/execution-draft").raise_for_status().json()
+    assert {transfer["product_id"] for transfer in draft["transfers"]} == products
+    assert draft["total_vnd"] == saved["planned_monthly_vnd"]
+
+    SandboxAdapter(db).account(session, "TUI_THAN_TAI").available_balance_vnd = 7_999_999
+    db.commit()
+    response = api_client.post(plan_url + "/execute", json={"draft_id": draft["draft_id"], "confirm": True})
+    assert response.status_code == 409
+    assert "Emergency fund protection" in response.json()["detail"]
+    assert SandboxAdapter(db).wallet_balance(session) == 20_000_000
+    blocked = api_client.post(root + "/plan/solve", json=request | {
+        "preview": True, "expected_active_plan_id": plan_id,
+    }).raise_for_status().json()
+    assert blocked["effective_risk_level"] == 2
+    assert blocked["risk_cap_reason"] == "EMERGENCY_FUND_INSUFFICIENT"
+    assert {item["product_id"] for item in blocked["allocations_by_product"]} == {"TIET_KIEM_6M"}
+
+    SandboxAdapter(db).account(session, "TUI_THAN_TAI").available_balance_vnd = 8_000_000
+    db.commit()
+    receipt = api_client.post(plan_url + "/execute", json={
+        "draft_id": draft["draft_id"], "confirm": True,
+    }).raise_for_status().json()
+    assert receipt["debited_wallet_vnd"] == draft["total_vnd"]
+    assert {item["product_id"] for item in receipt["transactions"]} == products
+
+
 def _make_snapshot(
     *,
     income: int = 15_000_000,
@@ -1217,10 +1278,11 @@ def test_adaptive_interest_reconciles_actual_transfers():
         rate = Decimal("4.75") / Decimal(1200)
         for point, amount in zip(ev.monthly_trace, [8, 7, 9, 8, 8, 8], strict=True):
             expected *= 1 + rate
-            paid = min(amount * _ADAPT_M, max(0, 48 * _ADAPT_M - int(expected)))
+            paid = amount * _ADAPT_M
             assert point.actual_contribution_vnd == paid
             expected += paid
             assert point.goal_balances_vnd["g_demo"] == int(expected)
+    assert ev.goal_outcomes[0].principal_balance_vnd == 48 * _ADAPT_M
     _funding_conserves(snap, ev)
 
 
@@ -1608,3 +1670,245 @@ def test_tuan_kiet_8m_ef_demo_pass_drawdown_and_fail_recalculate(api_client: Tes
 
     assert recalc.status in ("adjusted", "partial_coverage")
     assert all(c.safe_min_ef_vnd >= 0 for c in recalc.scenario_comparisons)
+
+
+def _confirm_stress_installment(api_client, root, plan_id):
+    plan_url = root + "/plan/" + plan_id
+    draft = api_client.post(plan_url + "/execution-draft").raise_for_status().json()
+    receipt = api_client.post(plan_url + "/execute", json={
+        "draft_id": draft["draft_id"], "confirm": True,
+    }).raise_for_status().json()
+    return draft, receipt
+
+
+def _assert_stress_installments_match(api_client, db, root, strategy):
+    for offset, point in enumerate(strategy["monthly_schedule"]):
+        if offset:
+            api_client.post(root + "/sandbox/advance-period").raise_for_status()
+        state = api_client.get(root + "/state").raise_for_status().json()
+        active = state["active_plan"]
+        assert state["current_period"] == strategy["start_period"] + offset
+        assert active["simulation"]["stress_schedule_month"] == point["month_index"]
+        assert active["simulation"]["planned_monthly_vnd"] == point["total_contribution_vnd"]
+        draft, receipt = _confirm_stress_installment(api_client, root, active["plan_id"])
+        assert draft["total_vnd"] == receipt["debited_wallet_vnd"] == point["total_contribution_vnd"]
+        assert not draft["extra_allocations"]
+        expected = {}
+        for buckets in point["goal_transfers"].values():
+            for product, amount in buckets.items():
+                expected[product] = expected.get(product, 0) + amount
+        assert {t["product_id"]: t["amount_vnd"] for t in draft["transfers"]} == expected
+        assert {t["product_id"]: t["amount_vnd"] for t in receipt["transactions"]} == expected
+        record = db.get(ExecutionDraftRecord, draft["draft_id"])
+        assert record.payload_json["goal_bucket_contributions"] == point["goal_transfers"]
+
+
+@pytest.mark.parametrize("has_saved_plan", [False, True])
+def test_save_reviewed_stress_plan_with_zero_funded_installment(api_client, db, monkeypatch, has_saved_plan):
+    from app.services.sandbox_adapter import SandboxAdapter
+
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "save-reviewed-stress"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=20_000_000, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=8_000_000, db=db)
+    SandboxAdapter(db).account(session, "EWALLET").available_balance_vnd = 0
+    db.commit()
+    draft = {
+        "goals": [{"goal_id": "purchase", "title": "Mục tiêu", "target_amount_vnd": 48_000_000,
+                   "horizon_months": 6, "priority": "MEDIUM", "goal_type": "PURCHASE"}],
+        "risk_level": 1, "skip_emergency_fund": True,
+    }
+    original_id = None
+    if has_saved_plan:
+        original_id = api_client.post(root + "/plan/solve", json=draft).raise_for_status().json()["plan_id"]
+    plan = {"plan_id": original_id} if original_id else draft
+    preview = api_client.post(root + "/plan/evolve-preview", json=plan).raise_for_status().json()
+    scenario = next(case for case in preview["stress_scenarios"] if case["scenario_id"] == "INC_GAP_SWITCH")
+    shock = scenario["monthly_trace"][2]
+    assert (shock["planned_contribution_vnd"], shock["actual_contribution_vnd"]) == (8_000_000, 0)
+    request = plan | {
+        "expected_snapshot_version": preview["snapshot_version"],
+        "selected_scenarios": [{"scenario_id": "INC_GAP_SWITCH", "start_month": 3, "magnitude_band": "HIGH"}],
+    }
+    recommendation = api_client.post(root + "/plan/evolve-recalculate", json=request).raise_for_status().json()
+    assert recommendation["adaptive_policy"] == "RECOVER"
+    assert recommendation["scenario_comparisons"][0]["baseline_trace"][2] == shock
+    assert recommendation["recommendation_version"]
+    transaction_count = db.scalar(select(func.count()).select_from(Transaction))
+    row_count = db.scalar(select(func.count()).select_from(FinancialPlan))
+    assert api_client.post(root + "/plan/evolve-apply", json=request | {
+        "expected_recommendation_version": "stale-recommendation",
+    }).status_code == 409
+    assert db.scalar(select(func.count()).select_from(FinancialPlan)) == row_count
+
+    apply = request | {"expected_recommendation_version": recommendation["recommendation_version"]}
+    saved = api_client.post(root + "/plan/evolve-apply", json=apply).raise_for_status().json()
+    current = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+    assert current["plan_id"] == saved["plan_id"]
+    assert current["version"] == row_count + 1
+    assert current["status"] == "DRAFT"
+    assert current["simulation"]["planned_monthly_vnd"] == 8_000_000
+    strategy = current["simulation"]["saved_stress_plan"]
+    assert strategy == saved["saved_stress_plan"]
+    assert strategy["adaptive_policy"] == recommendation["adaptive_policy"]
+    assert strategy["monthly_schedule"] == recommendation["monthly_schedule"]
+    db.expire_all()
+    assert db.get(FinancialPlan, saved["plan_id"]).parent_plan_id == original_id
+    if original_id:
+        assert not db.get(FinancialPlan, original_id).is_active
+    assert api_client.post(root + "/plan/evolve-apply", json=apply).status_code == 409
+    assert db.scalar(select(func.count()).select_from(Transaction)) == transaction_count
+
+    assert strategy["start_period"] == 1
+    assert [point["total_contribution_vnd"] for point in strategy["monthly_schedule"]] == [8_000_000] * 6
+    assert recommendation["base_goal_outcomes"][0]["principal_balance_vnd"] == 48_000_000
+    api_client.post(root + "/sandbox/transactions/simulate", json={
+        "direction": "INFLOW", "amount_vnd": 10_000_000, "memo": "Bổ sung ví thử nghiệm",
+    }).raise_for_status()
+    _assert_stress_installments_match(api_client, db, root, strategy)
+    progress = api_client.get(root + "/state").raise_for_status().json()["goal_progress"][0]
+    assert progress["contributed_vnd"] == 48_000_000
+    assert progress["progress_ratio"] == 1
+
+
+def test_saved_reserve_schedule_changes_next_execution_draft(api_client, db, monkeypatch):
+    from app.services.sandbox_adapter import SandboxAdapter
+
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    monkeypatch.setenv("PLAN_EVOLUTION_MAX_CANDIDATES", "11")
+    session = "save-reserve-installment"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=56_000_000, fixed=46_000_000, variable=0,
+                              initial_ef=8_000_000, db=db)
+    SandboxAdapter(db).account(session, "EWALLET").available_balance_vnd = 8_000_000
+    db.commit()
+    goals = [{"goal_id": "purchase", "title": "Mục tiêu", "target_amount_vnd": 56_000_000,
+              "horizon_months": 7, "priority": "MEDIUM", "goal_type": "PURCHASE"}]
+    original = api_client.post(root + "/plan/solve", json={
+        "goals": goals, "risk_level": 1, "skip_emergency_fund": True,
+    }).raise_for_status().json()
+    assert original["planned_monthly_vnd"] == 8_000_000
+    initial, _ = _confirm_stress_installment(api_client, root, original["plan_id"])
+    assert initial["total_vnd"] == 8_000_000
+    plan = {"plan_id": original["plan_id"]}
+    preview = api_client.post(root + "/plan/evolve-preview", json=plan).raise_for_status().json()
+    review = plan | {
+        "expected_snapshot_version": preview["snapshot_version"],
+        "selected_scenarios": [{"scenario_id": "UNEXP_MEDICAL", "start_month": 3, "magnitude_band": "HIGH"}],
+    }
+    evaluated = api_client.post(root + "/plan/evolve-recalculate", json=review).raise_for_status().json()
+    assert evaluated["adaptive_policy"] == "RESERVE"
+    first = evaluated["monthly_schedule"][0]
+    assert (first["total_contribution_vnd"], first["ef_contribution_vnd"], first["goal_contribution_vnd"]) == (10_000_000, 10_000_000, 0)
+    saved = api_client.post(root + "/plan/evolve-apply", json=review | {
+        "expected_recommendation_version": evaluated["recommendation_version"],
+    }).raise_for_status().json()
+    assert saved["planned_monthly_vnd"] == 10_000_000
+
+    api_client.post(root + "/sandbox/advance-period").raise_for_status()
+    active = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+    assert active["simulation"]["planned_monthly_vnd"] == 10_000_000
+    current = root + "/plan/" + active["plan_id"]
+    draft = api_client.post(current + "/execution-draft").raise_for_status().json()
+    assert draft["total_vnd"] == 10_000_000
+    assert draft["transfers"] == [{"product_id": "TUI_THAN_TAI", "amount_vnd": 10_000_000}]
+    api_client.post(current + "/execute", json={
+        "draft_id": draft["draft_id"], "confirm": True,
+    }).raise_for_status()
+    api_client.post(root + "/sandbox/advance-period").raise_for_status()
+    active = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+    later = api_client.post(root + "/plan/" + active["plan_id"] + "/execution-draft").raise_for_status().json()
+    assert later["total_vnd"] == evaluated["monthly_schedule"][1]["total_contribution_vnd"] == 8_000_000
+
+
+@pytest.mark.parametrize("paid_periods, late_expense", [(2, 0), (1, 10_000_000)])
+def test_stress_reschedule_uses_posted_principal_deadline_and_next_period_budget(
+    api_client, db, monkeypatch, paid_periods, late_expense,
+):
+    from app.services.financial_context import financial_context
+
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "stress-reschedule-live"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=20_000_000, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=8_000_000, db=db)
+    goals = [{"goal_id": "purchase", "title": "Mục tiêu", "target_amount_vnd": 48_000_000,
+              "horizon_months": 6, "priority": "MEDIUM", "goal_type": "PURCHASE"}]
+    plan = api_client.post(root + "/plan/solve", json={
+        "goals": goals, "risk_level": 1, "skip_emergency_fund": True,
+    }).raise_for_status().json()
+    for offset in range(paid_periods):
+        if offset:
+            api_client.post(root + "/sandbox/advance-period").raise_for_status()
+            plan = api_client.get(root + "/state").raise_for_status().json()["active_plan"]
+        _, receipt = _confirm_stress_installment(api_client, root, plan["plan_id"])
+        assert receipt["debited_wallet_vnd"] == 8_000_000
+    if late_expense:
+        api_client.post(root + "/sandbox/transactions/simulate", json={
+            "direction": "OUTFLOW", "amount_vnd": late_expense, "memo": "Khoản chi kỳ đã góp", "one_off": True,
+        }).raise_for_status()
+        state = api_client.get(root + "/state?include_withdrawal_capacity=true").raise_for_status().json()
+        assert state["period_budget_vnd"] == 0
+
+    db.expire_all()
+    facts_before = financial_context(db, session)
+    assert facts_before.posted_principal == {"purchase": paid_periods * 8_000_000}
+    request = {"plan_id": plan["plan_id"]}
+    preview = api_client.post(root + "/plan/evolve-preview", json=request).raise_for_status().json()
+    assert preview["horizon_months"] == 6 - paid_periods
+    request |= {
+        "expected_snapshot_version": preview["snapshot_version"],
+        "selected_scenarios": [{"scenario_id": "UNEXP_MEDICAL", "start_month": 2, "magnitude_band": "LOW"}],
+    }
+    rec = api_client.post(root + "/plan/evolve-recalculate", json=request).raise_for_status().json()
+    assert rec["base_goal_outcomes"][0]["principal_balance_vnd"] == 48_000_000
+    assert [p["total_contribution_vnd"] for p in rec["monthly_schedule"]] == [8_000_000] * (6 - paid_periods)
+    saved = api_client.post(root + "/plan/evolve-apply", json=request | {
+        "expected_recommendation_version": rec["recommendation_version"],
+    }).raise_for_status().json()
+    strategy = saved["saved_stress_plan"]
+    assert strategy["start_period"] == paid_periods + 1
+    api_client.post(root + "/sandbox/advance-period").raise_for_status()
+    state = api_client.get(root + "/state?include_withdrawal_capacity=true").raise_for_status().json()
+    assert state["period_budget_vnd"] == 10_000_000
+    _assert_stress_installments_match(api_client, db, root, strategy)
+    db.expire_all()
+    facts_after = financial_context(db, session)
+    assert facts_after.posted_principal == {"purchase": 48_000_000}
+    assert facts_after.deadlines == facts_before.deadlines
+    assert facts_after.period == 6
+    row = db.get(FinancialPlan, facts_after.active_plan_id)
+    assert row.goals_json[0]["existing_savings_vnd"] == 0
+    assert row.goals_json[0]["horizon_months"] == 6
+
+
+def test_stress_schedule_matches_12_installments_across_goals_and_products(api_client, db, monkeypatch):
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "stress-twelve-installments"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=20_000_000, fixed=8_500_000,
+                              variable=1_500_000, initial_ef=30_000_000, db=db)
+    goals = [
+        {"goal_id": gid, "title": title, "target_amount_vnd": amount, "horizon_months": months,
+         "priority": "MEDIUM", "goal_type": "PURCHASE"}
+        for gid, title, amount, months in [("short", "Mục tiêu A", 18_000_000, 6), ("long", "Mục tiêu B", 35_000_000, 12)]
+    ]
+    plan = api_client.post(root + "/plan/solve", json={
+        "goals": goals, "risk_level": 3, "skip_emergency_fund": True,
+    }).raise_for_status().json()
+    request = {"plan_id": plan["plan_id"]}
+    preview = api_client.post(root + "/plan/evolve-preview", json=request).raise_for_status().json()
+    request |= {
+        "expected_snapshot_version": preview["snapshot_version"],
+        "selected_scenarios": [{"scenario_id": "UNEXP_MEDICAL", "start_month": 3, "magnitude_band": "LOW"}],
+    }
+    rec = api_client.post(root + "/plan/evolve-recalculate", json=request).raise_for_status().json()
+    saved = api_client.post(root + "/plan/evolve-apply", json=request | {
+        "expected_recommendation_version": rec["recommendation_version"],
+    }).raise_for_status().json()
+    strategy = saved["saved_stress_plan"]
+    assert strategy["monthly_schedule"] == rec["monthly_schedule"]
+    assert len(strategy["monthly_schedule"]) == 12
+    assert len({pid for p in strategy["monthly_schedule"] for group in p["goal_transfers"].values() for pid in group}) == 3
+    _assert_stress_installments_match(api_client, db, root, strategy)

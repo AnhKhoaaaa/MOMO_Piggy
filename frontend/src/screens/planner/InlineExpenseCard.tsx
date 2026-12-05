@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox, Notice, Tag } from "@/components/ui/primitives";
 import { expenseApi, hasDifferentExpenseSources, type ExpenseAlternative, type ExpenseTerms, type ExpenseView } from "@/core/api/expense";
 import { dateInVietnamese, vnd } from "@/core/format";
+import { expenseHref } from "@/lib/expense-navigation";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
 import { PlannerDetails } from "./shared";
 
@@ -171,7 +172,7 @@ export function InlineExpenseCard({
     }
   }
 
-  const detailHref = `/app/expense?caseId=${encodeURIComponent(caseId)}`;
+  const detailHref = expenseHref("chat", caseId);
 
   if (loadedKey !== requestKey) {
     return <p className="rounded-field border border-line bg-canvas p-2.5 text-xs text-muted">Đang tải khoản chi…</p>;

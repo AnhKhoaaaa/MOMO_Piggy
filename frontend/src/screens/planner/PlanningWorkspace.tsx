@@ -11,13 +11,13 @@ import { ApiError } from "@/core/api/client";
 import {
   FUND_PARTNER_BADGE,
   isFundProduct,
-  newIdentifier,
   plannerApi,
   productNames,
   type AllocateEfSurplusInput,
   type CombinedPlan,
   type CombinePlanInput,
   type CombineSource,
+  type EvolutionApplyInput,
   type Goal,
   type PlanningResult,
   type Simulation,
@@ -26,6 +26,7 @@ import {
 } from "@/core/api/planner";
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
+import { expenseHref } from "@/lib/expense-navigation";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { AnswerText } from "./AnswerText";
 import { InlineExpenseCard } from "./InlineExpenseCard";
@@ -38,17 +39,25 @@ import {
   PlannerDetails,
   PlannerScreen,
   RequestStatus,
-  readInteger,
   type SessionProps,
   usePlannerAction,
   Values,
 } from "./shared";
 import { PlanEvolutionPanel } from "./PlanEvolutionPanel";
 
-const SAMPLE_GOALS: Omit<Goal, "goalId">[] = [
-  { title: "Đi Nhật", targetAmountVnd: 50_000_000, horizonMonths: 18, existingSavingsVnd: 0, goalType: "TRAVEL" },
-  { title: "Mua nhà", targetAmountVnd: 400_000_000, horizonMonths: 60, existingSavingsVnd: 0, goalType: "HOUSE" },
+const STARTER_PROMPTS = [
+  {
+    label: "Thử 2 mục tiêu",
+    message: "Tôi muốn dành 50 triệu để đi Nhật trong 12 tháng và 400 triệu để mua nhà trong 60 tháng.",
+    sampleRisk: 4,
+  },
+  {
+    label: "Thử khoản chi gấp",
+    message: "Ngày mai tôi cần 6 triệu sửa laptop. Tôi có đủ tiền mà vẫn giữ được tiền học phí không?",
+  },
 ];
+const SAMPLE_EDIT_PROMPT = "Tôi muốn tăng tốc độ đi Nhật lên 3 tháng.";
+const NEW_GOAL_PROMPT = "Tôi muốn lập kế hoạch cho mục tiêu ";
 const ASSESSMENT_CONFIRMATION = "Xác nhận lưu đánh giá";
 type WorkspaceTab = "chat" | "saved" | "preview";
 type PlanEdit = { origin: "saved" | "sample" | "chat"; input: SolveInput };
@@ -255,6 +264,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
   const tab = tabOverride ?? linkedTab ?? rememberedTab ?? defaultTab;
   const [riskPreference, setRiskLevel] = useState<number>();
   const [entry, setEntry] = useState<string>();
+  const [startsNewRequest, setStartsNewRequest] = useState(false);
   const [localTurn, setLocalTurn] = useState<{
     text: string;
     snapshot: typeof chat.data;
@@ -278,7 +288,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     () => initialSavedPreview?.cashflowSignature,
   );
   const [combineSelection, setCombineSelection] = useState<{ includeActive: boolean; ids: string[] }>();
-  const [editor, setEditor] = useState<PlanEdit>();
   const [selectedMonth, setSelectedMonth] = useState<number>();
   const [planUpdatedFlag, setPlanUpdatedFlag] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -311,12 +320,12 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         : chat.data?.clarification ?? null;
 
   const sendChat = usePlannerAction(
-    (message: string, opts?: { clarificationId?: string; save?: boolean; reviewedPreviewId?: string }) =>
+    (message: string, opts?: { clarificationId?: string; save?: boolean; reviewedPreviewId?: string; riskLevel?: number }) =>
       api.generate(
         {
           rawText: message,
-          riskLevel,
-          riskLevelExplicit: riskPreference !== undefined,
+          riskLevel: opts?.riskLevel ?? riskLevel,
+          riskLevelExplicit: opts?.riskLevel !== undefined || riskPreference !== undefined,
           skipEmergencyFund: true,
           clarificationId: opts?.clarificationId,
           preview: !(opts?.save ?? false),
@@ -339,28 +348,13 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       throw error;
     }
   });
-  const prepareEdit = usePlannerAction((edit: PlanEdit, fields: FormData) => {
-    const goals = edit.input.goals.map((goal) => {
-      const title = String(fields.get(`title-${goal.goalId}`)).trim();
-      if (!title) throw new Error("Hãy đặt tên cho từng mục tiêu.");
-      return {
-        ...goal,
-        title,
-        targetAmountVnd: readInteger(String(fields.get(`amount-${goal.goalId}`)), `Số tiền cần có · ${title}`, 1),
-        horizonMonths: readInteger(String(fields.get(`months-${goal.goalId}`)), `Kỳ hạn · ${title}`, 1),
-        existingSavingsVnd: readInteger(String(fields.get(`savings-${goal.goalId}`)), `Vốn sẵn có · ${title}`),
-      };
-    });
-    const input = { ...edit.input, goals, riskLevel: Number(fields.get("risk")) };
-    return api.solve(input, true).then((response) => ({ input, response }));
-  });
-
   const allocateEfAction = usePlannerAction((input: AllocateEfSurplusInput) =>
     api.allocateEfSurplus(input),
   );
 
   const evolveAction = usePlannerAction(api.evolvePreview);
   const recalculateAction = usePlannerAction(api.evolveRecalculate);
+  const saveStressAction = usePlannerAction(api.applyStressPlan);
 
   const currentCashflowSignature = cash.data
     ? `${cash.data.safeSurplusVnd}:${cash.data.periodBudgetVnd ?? cash.data.safeSurplusVnd}:${cash.data.emergencyFund.currentVnd}:${cash.data.emergencyFund.targetVnd}`
@@ -404,7 +398,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
 
   async function submitMessage(
     message: string,
-    opts?: { clarify?: boolean; save?: boolean; reviewedPreviewId?: string },
+    opts?: { clarify?: boolean; save?: boolean; reviewedPreviewId?: string; riskLevel?: number },
   ) {
     const trimmed = message.trim();
     if (!trimmed || sendChat.pending || solveAction.pending || allocateEfAction.pending || combineAction.pending) return;
@@ -412,12 +406,14 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     const turn = { text: trimmed, snapshot: chat.data };
     setLocalTurn(turn);
     if (text.trim() === trimmed) setEntry("");
-    const confirmation = opts?.clarify !== false && pending?.quickOptions.includes(ASSESSMENT_CONFIRMATION)
+    const useClarification = opts?.clarify ?? !startsNewRequest;
+    const confirmation = useClarification && pending?.quickOptions.includes(ASSESSMENT_CONFIRMATION)
       && trimmed.toLocaleLowerCase("vi") === ASSESSMENT_CONFIRMATION.toLocaleLowerCase("vi");
     const response = await sendChat.submit(trimmed, {
-      clarificationId: opts?.clarify !== false ? pending?.clarificationId : undefined,
+      clarificationId: useClarification ? pending?.clarificationId : undefined,
       save: opts?.save ?? Boolean(confirmation),
       reviewedPreviewId: opts?.reviewedPreviewId,
+      riskLevel: opts?.riskLevel,
     });
     if (!response) {
       setLocalTurn({ ...turn, failed: true });
@@ -425,6 +421,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
       chat.reload();
       return;
     }
+    setStartsNewRequest(false);
+    setRiskLevel(undefined);
     setChatResult(response);
     setLocalTurn({ ...turn, response });
     if (response.status === "PREVIEW" || response.status === "NEEDS_CLARIFICATION") {
@@ -481,31 +479,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         expectedActivePlanId: active.planId,
       },
     };
-  }
-
-  function openGoalForm() {
-    setEditor({
-      origin: "chat",
-      input: {
-        goals: [{ goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0, goalType: "GENERAL" }],
-        riskLevel,
-        skipEmergencyFund: true,
-        expectedActivePlanId: activePlanId,
-      },
-    });
-  }
-
-  function openSample() {
-    const sample = structuredPreviews.sample;
-    setEditor(sample?.input.expectedActivePlanId === activePlanId ? sample : {
-      origin: "sample",
-      input: {
-        goals: SAMPLE_GOALS.map((goal) => ({ ...goal, goalId: newIdentifier() })),
-        riskLevel,
-        skipEmergencyFund: true,
-        expectedActivePlanId: activePlanId,
-      },
-    });
   }
 
   function showStructuredPreview(edit: PlanPreview) {
@@ -668,8 +641,23 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     }
   }
 
+  async function saveStressPlan(input: EvolutionApplyInput) {
+    const saved = await saveStressAction.submit(input);
+    if (!saved) return;
+    if (sharedPreview) setCombinedPreview(undefined);
+    if (localPreview) {
+      setStructuredPreviews((current) => ({ ...current, [localPreview.origin]: undefined }));
+    }
+    setChatResult(saved);
+    state.reload();
+    chat.reload();
+    storedCombineSources.reload();
+    selectTab("saved");
+  }
+
   function openChatWithPrompt(prompt: string) {
     setEntry(prompt);
+    setStartsNewRequest(true);
     selectTab("chat");
     requestAnimationFrame(() => inputRef.current?.focus());
   }
@@ -710,35 +698,32 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
     displayPlan?.projectionSeries.find((pt) => pt.month === selectedMonth) ?? lastPoint;
   const outstanding = cash.data?.uncategorizedReviewItems.length ?? 0;
   const hasCashflow = !!cash.data && !cash.error && outstanding === 0;
-  const periodExtra = !isPreviewMode && active?.status === "DRAFT" && displayPlan
+  const followsStressSchedule = !isPreviewMode && displayPlan?.stressScheduleMonth != null;
+  const periodExtra = !followsStressSchedule && !isPreviewMode && active?.status === "DRAFT" && displayPlan
     ? Math.max(0, Math.min(state.data?.withdrawalCapacity?.availableNowVnd ?? 0, displayPlan.budgetVnd) - displayPlan.plannedMonthlyVnd)
     : 0;
-  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || prepareEdit.pending || combineAction.pending;
+  const busy = solveAction.pending || sendChat.pending || allocateEfAction.pending || combineAction.pending || saveStressAction.pending;
   const planNeedsAttention = !!displayPlan && displayPlan.feasibility.status !== "FEASIBLE";
   const echo = localTurn && (localTurn.failed || chat.data === localTurn.snapshot) ? localTurn : undefined;
   const adjustableGoal = displayGoals.find((goal) => goal.goalType !== "EMERGENCY");
-  const adjustmentOptions = [
-    { label: "Giảm chi hằng tháng", prompt: "Nếu mình giảm chi mua sắm 1 triệu mỗi tháng thì sao?" },
-    ...(adjustableGoal ? [
-      { label: "Kéo dài thời hạn", prompt: `Nếu kéo dài mục tiêu ${adjustableGoal.title} thêm 6 tháng thì sao?` },
-      { label: "Đổi số tiền mục tiêu", prompt: `Mình muốn đổi số tiền mục tiêu ${adjustableGoal.title} thành ` },
-      ...(eligibleEfGoals.length > 1 ? [{ label: "Ưu tiên một mục tiêu", prompt: `Nếu ưu tiên mục tiêu ${adjustableGoal.title} thì sao?` }] : []),
-    ] : []),
-  ];
+  const hasJapanGoal = displayGoals.some((goal) => /nhật/i.test(goal.title));
+  const editPrompt = hasJapanGoal ? SAMPLE_EDIT_PROMPT : adjustableGoal
+    ? `Tôi muốn điều chỉnh mục tiêu ${adjustableGoal.title} trong ${isPreviewMode ? "bản xem thử" : "kế hoạch đã lưu"}.`
+    : `Tôi muốn xem cách điều chỉnh ${isPreviewMode ? "bản xem thử" : "kế hoạch đã lưu"}.`;
   const chatExpression: Expression = busy || chat.loading ? "thinking"
     : sendChat.error || chat.error || (planUpdatedFlag && planNeedsAttention) ? "alert"
     : pending ? "thinking"
     : chatResult?.status === "READY" ? "happy" : "default";
 
   const canAddToSaved = !!active && combineOptions.length > 0;
-  const canCombinePreviews = isPreviewMode && combineOptions.length >= 2;
-  const canShowPlanActions = !!displayPlan || isPreviewMode || canAddToSaved;
+  const canCombinePreviews = combineOptions.length >= 2;
+  const canShowPlanActions = !isPreviewMode && (!!displayPlan || canAddToSaved || canCombinePreviews);
   const planActions = (
     <div className="flex flex-wrap gap-2">
-      {isPreviewMode && (
+      {displayPlan && (
         <Button type="button" size="sm" variant="secondary" fullWidth={false}
-          disabled={!state.data || solveAction.pending || sendChat.pending} onClick={openSample}>
-          {structuredPreviews.sample ? "Sửa kế hoạch mẫu" : "Xem kế hoạch mẫu"}
+          disabled={busy} onClick={() => openChatWithPrompt(editPrompt)}>
+          Sửa kế hoạch với Piggy
         </Button>
       )}
       {canAddToSaved && (
@@ -755,7 +740,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           Gộp hai bản xem thử
         </Button>
       )}
-      {displayPlan && <Button size="sm" variant="secondary" fullWidth={false} href="/app/expense">Kiểm tra khoản chi gấp</Button>}
     </div>
   );
 
@@ -769,7 +753,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
         <BottomBar>
           <Button
             disabled={busy || state.loading ||
-              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
+              (isPreviewMode ? staleLocalPreview || (!effectiveReviewedId && !localPreview && !sharedPreview) : !followsStressSchedule && displayPlan.plannedMonthlyVnd === 0 && (!periodExtra || displayPlan.skipEmergencyFund))}
             onClick={() => isPreviewMode ? void savePreview() : router.push("/app/debit")}
           >
             {busy ? "Đang cập nhật…" : isPreviewMode
@@ -809,8 +793,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {(tab === "chat" || !displayPlan) && (
               <div className="mb-2 flex shrink-0 flex-wrap gap-2">
-                {tab === "chat" && <Button size="sm" variant="secondary" fullWidth={false} disabled={busy || !state.data} onClick={openGoalForm}>Nhập mục tiêu</Button>}
-                <Button size="sm" variant="secondary" fullWidth={false} href="/app/expense">Kiểm tra khoản chi gấp</Button>
+                <Button size="sm" variant="secondary" fullWidth={false} href={expenseHref(tab)}>Kiểm tra khoản chi gấp</Button>
               </div>
             )}
             <section
@@ -845,28 +828,20 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                 {!chat.loading && !chat.error && !chat.data?.messages.length && !echo && (
                   <AiBubble>
                     <div className="space-y-2 text-sm">
-                      <p>Bạn muốn để dành cho mục tiêu nào, hay cần kiểm tra nguồn tiền cho một khoản bạn đang cân nhắc chi?</p>
+                      <p>Bạn muốn để dành cho mục tiêu nào hoặc cần kiểm tra một khoản chi?</p>
                       <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          fullWidth={false}
-                          className="px-3"
-                          disabled={busy || !state.data}
-                          onClick={() => { selectTab("preview"); openSample(); }}
-                        >
-                          Xem kế hoạch mẫu
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          fullWidth={false}
-                          className="px-3"
-                          disabled={busy || !state.data}
-                          onClick={() => void submitMessage("Mai cần 3 triệu sửa laptop, giữ tiền học.", { clarify: false })}
-                        >
-                          Thử một khoản chi gấp
-                        </Button>
+                        {STARTER_PROMPTS.map(({ label, message, sampleRisk }) => {
+                          const requestedRisk = sampleRisk === undefined ? undefined : riskPreference ?? sampleRisk;
+                          const prompt = requestedRisk === undefined ? message : `${message} Tính ở mức rủi ro ${requestedRisk}/5.`;
+                          return (
+                            <Button key={label} size="sm" variant="secondary" fullWidth={false}
+                              className="min-w-0 px-3 text-xs"
+                              disabled={busy || !state.data}
+                              onClick={() => void submitMessage(prompt, { clarify: false, riskLevel: requestedRisk })}>
+                              {label}
+                            </Button>
+                          );
+                        })}
                       </div>
                     </div>
                   </AiBubble>
@@ -957,7 +932,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         disabled={busy}
                         onClick={() => {
                           if (/^(?:khác$|nhập\s)/i.test(option.trim())) inputRef.current?.focus();
-                          else void submitMessage(option);
+                          else void submitMessage(option, { clarify: true });
                         }}
                       >
                         {option}
@@ -1102,8 +1077,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                   <PiggyReaction expression={busy ? "thinking" : "default"} size={84} />
                   <h2 className="text-base font-semibold">{isPreviewMode ? "Chưa có bản xem thử" : "Chưa có kế hoạch đã lưu"}</h2>
                   <p className="max-w-sm text-xs leading-relaxed text-muted">
-                    {isPreviewMode ? "Nhập mục tiêu hoặc thử một kế hoạch mẫu."
-                      : "Nhập mục tiêu để tính mức góp trước khi lưu."}
+                    {isPreviewMode ? "Nói mục tiêu của bạn để Piggy tính một bản xem thử."
+                      : "Nhờ Piggy lập kế hoạch rồi lưu bản phù hợp."}
                   </p>
                   <Button
                     type="button"
@@ -1111,9 +1086,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     fullWidth={false}
                     className="px-5"
                     disabled={sendChat.pending}
-                    onClick={() => selectTab(isPreviewMode ? "chat" : "preview")}
+                    onClick={() => openChatWithPrompt(NEW_GOAL_PROMPT)}
                   >
-                    {isPreviewMode ? "Nhập mục tiêu trong chat" : "Mở bản xem thử"}
+                    Lập kế hoạch với Piggy
                   </Button>
                 </Card>
               ) : (
@@ -1126,17 +1101,14 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         {tab === "saved" && active && (
                           <Button type="button" size="sm" variant="secondary" fullWidth={false}
                             disabled={solveAction.pending || sendChat.pending}
-                            onClick={() => {
-                              const previousEdit = structuredPreviews.saved;
-                              setEditor(previousEdit?.input.expectedActivePlanId === activePlanId ? previousEdit : savedPlanEdit());
-                            }}>
+                            onClick={() => openChatWithPrompt(editPrompt)}>
                             Sửa kế hoạch
                           </Button>
                         )}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="w-full text-xs text-muted">Mức góp dài hạn mỗi tháng</p>
+                      <p className="w-full text-xs text-muted">{followsStressSchedule ? "Mức góp theo lịch đã lưu" : "Mức góp dài hạn mỗi tháng"}</p>
                       <p className="text-[clamp(1.25rem,7cqi,1.75rem)] leading-tight font-semibold wrap-anywhere tnum">{vnd(displayPlan.plannedMonthlyVnd)}</p>
                       <PiggyReaction expression={busy ? "thinking" : planNeedsAttention ? "alert" : isPreviewMode ? "default" : "happy"} />
                     </div>
@@ -1146,7 +1118,9 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                         ["Ngân sách dài hạn dùng để tính", vnd(displayPlan.budgetVnd)],
                       ]} />
                     </div>
-                    <p className="text-xs text-muted">Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh.</p>
+                    <p className="text-xs text-muted">{followsStressSchedule
+                      ? "Phiếu góp lấy mức của từng kỳ theo lịch đã lưu. Nếu sức góp thay đổi, Piggy sẽ kiểm tra lại trước khi xác nhận."
+                      : "Đây là mức góp đều theo kế hoạch dài hạn. Mức góp riêng tháng này có thể khác khi có chi phát sinh."}</p>
                     <ContributionBudget periodBudgetVnd={state.data?.periodBudgetVnd ?? cash.data?.periodBudgetVnd}
                       availableNowVnd={state.data?.withdrawalCapacity?.availableNowVnd}
                       contributedVnd={state.data?.currentPeriodContributedVnd}
@@ -1154,11 +1128,8 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     {periodExtra > 0 && <div className="space-y-2">
                       <p className="text-xs text-muted">Còn {vnd(periodExtra)} có thể góp kỳ này. {displayPlan.skipEmergencyFund ? "Bạn đã chọn bỏ qua trích quỹ." : "Mặc định Piggy sẽ trích phần dư vào quỹ khẩn cấp khi đủ mức giao dịch tối thiểu. Bạn sẽ thấy số tiền trên phiếu trước khi xác nhận."}</p>
                       <div className="flex flex-wrap gap-2">
-                        <Button size="sm" variant="secondary" fullWidth={false} disabled={displayGoals.length >= 20} onClick={() => {
-                          const baseEdit = savedPlanEdit();
-                          if (baseEdit) setEditor({ ...baseEdit, input: { ...baseEdit.input, goals: [...baseEdit.input.goals,
-                            { goalId: newIdentifier(), title: "", targetAmountVnd: 0, horizonMonths: 12, existingSavingsVnd: 0 }] } });
-                        }}>Đặt mục tiêu mới</Button>
+                        <Button size="sm" variant="secondary" fullWidth={false} disabled={busy || displayGoals.length >= 20}
+                          onClick={() => openChatWithPrompt("Tôi muốn thêm một mục tiêu vào kế hoạch đã lưu: ")}>Đặt mục tiêu mới</Button>
                         <Button size="sm" fullWidth={false} href="/app/debit?surplus=accelerate">Đẩy nhanh mục tiêu hiện có</Button>
                       </div>
                     </div>}
@@ -1196,7 +1167,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                                   <span>Dự kiến đạt ở tháng {completion}</span>
                                 )}
                                 {allocation && (displayGoals.length > 1 || allocation.plannedMonthlyVnd !== displayPlan.plannedMonthlyVnd) && (
-                                  <span>Góp {vnd(allocation.plannedMonthlyVnd)}/tháng</span>
+                                  <span>{followsStressSchedule ? "Theo lịch " : "Góp "}{vnd(allocation.plannedMonthlyVnd)}{followsStressSchedule ? "" : "/tháng"}</span>
                                 )}
                                 {goal.existingSavingsVnd > 0 && <span>Đã có {vnd(goal.existingSavingsVnd)}</span>}
                               </div>
@@ -1216,17 +1187,20 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       displayPlan={displayPlan}
                       onRunEvolve={evolveAction.submit}
                       onRunRecalculate={recalculateAction.submit}
+                      onSaveRecommendation={saveStressPlan}
                       onRefreshInputs={() => { cash.reload(); state.reload(); }}
                       pending={evolveAction.pending}
                       recalcPending={recalculateAction.pending}
+                      savePending={saveStressAction.pending}
                       error={evolveAction.error}
                       recalcError={recalculateAction.error}
+                      saveError={saveStressAction.error}
                     />
                   )}
 
                   {canShowPlanActions && (
                     <PlannerDetails title="Điều chỉnh kế hoạch">
-                      {canShowPlanActions && planActions}
+                      {planActions}
                       {displayGoals.length > 0 && unusedSurplus >= 500_000 && (
                         <div className="space-y-2 border-t border-line pt-3 first:border-0 first:pt-0">
                           <p className="text-sm">Còn {vnd(unusedSurplus)} trong ngân sách góp mỗi tháng.</p>
@@ -1498,7 +1472,7 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                     )}
 
                     {selectedPoint && (
-                      <PlannerDetails title="Số tiền dự kiến theo tháng">
+                      <PlannerDetails title={followsStressSchedule ? "Dự báo theo kế hoạch nền" : "Số tiền dự kiến theo tháng"}>
                         <label className="block text-sm font-semibold">
                           <span className="flex flex-wrap justify-between gap-1">Chọn tháng <strong className="text-visor-700">{selectedPoint.month ? `Tháng ${selectedPoint.month}` : "Ban đầu"}</strong></span>
                           <input type="range" min={0} max={displayPlan.projectionSeries.length - 1} step={1}
@@ -1554,18 +1528,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
                       </PlannerDetails>
                     )}
                   </PlannerDetails>
-                  {isPreviewMode && !localPreview && !sharedPreview && displayGoals.length > 0 && (
-                    <PlannerDetails title="Hỏi Piggy về cách điều chỉnh">
-                      <p className="text-xs text-muted">Chọn câu hỏi để mở trong phần trò chuyện.</p>
-                      <div className="flex flex-wrap gap-2">
-                        {adjustmentOptions.map((option) => <Button key={option.label} size="sm" variant="secondary" fullWidth={false} disabled={busy} onClick={() => {
-                          setEntry(option.prompt);
-                          selectTab("chat");
-                          requestAnimationFrame(() => inputRef.current?.focus());
-                        }}>{option.label}</Button>)}
-                      </div>
-                    </PlannerDetails>
-                  )}
                 </>
               )}
             </section>
@@ -1604,52 +1566,6 @@ export function PlanningWorkspace({ sessionId, initialTab = "chat" }: SessionPro
             <ErrorNotice error={combineAction.error} />
             <Button type="submit" disabled={combineAction.pending || selectedCombineOptions.length !== (combineSelection.includeActive ? 1 : 2)}>
               {combineAction.pending ? "Đang tính…" : "Tính trên ngân sách chung"}
-            </Button>
-          </form>
-        </Sheet>
-      )}
-
-      {editor && (
-        <Sheet open onClose={() => setEditor(undefined)}
-          label={editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : "Sửa kế hoạch mẫu"}>
-          <form className="space-y-3" onSubmit={async (event) => {
-            event.preventDefault();
-            const result = await prepareEdit.submit(editor, new FormData(event.currentTarget));
-            if (result?.response.status !== "PREVIEW") return;
-            showStructuredPreview({ origin: editor.origin, input: result.input, plan: result.response });
-            setEditor(undefined);
-          }}>
-            <h2 className="font-semibold">{editor.origin === "saved" ? "Sửa kế hoạch đã lưu" : "Sửa kế hoạch mẫu"}</h2>
-            <fieldset disabled={prepareEdit.pending} className="space-y-3">
-              {editor.input.goals.map((goal) => (
-                <fieldset key={goal.goalId} className="grid grid-cols-2 gap-2 rounded-field border border-line p-3">
-                  <legend className="px-1 text-sm font-semibold">{goal.title}</legend>
-                  <label className="col-span-2 text-xs">Tên mục tiêu
-                    <input className={inputClass} name={`title-${goal.goalId}`} defaultValue={goal.title} maxLength={100} required />
-                  </label>
-                  <label className="col-span-2 text-xs">Số tiền cần có (₫)
-                    <input className={inputClass} name={`amount-${goal.goalId}`} defaultValue={goal.targetAmountVnd} inputMode="numeric" required />
-                  </label>
-                  <label className="text-xs">Thời hạn (tháng)
-                    <input className={inputClass} name={`months-${goal.goalId}`} defaultValue={goal.horizonMonths} inputMode="numeric" required />
-                  </label>
-                  <label className="text-xs">Đã dành được (₫)
-                    <input className={inputClass} name={`savings-${goal.goalId}`} defaultValue={goal.existingSavingsVnd} inputMode="numeric" required />
-                  </label>
-                </fieldset>
-              ))}
-              <label className="block text-xs">Mức rủi ro bạn chấp nhận
-                <select className={inputClass} name="risk" defaultValue={editor.input.riskLevel}>
-                  {RISK_LEVELS.map((pill) => <option key={pill.level} value={pill.level}>{pill.label}</option>)}
-                </select>
-              </label>
-            </fieldset>
-            {editor.input.expectedActivePlanId !== activePlanId && (
-              <Notice tone="warn">Kế hoạch đang dùng đã thay đổi. Đóng biểu mẫu rồi mở lại để cập nhật.</Notice>
-            )}
-            <ErrorNotice error={prepareEdit.error} />
-            <Button type="submit" disabled={prepareEdit.pending || editor.input.expectedActivePlanId !== activePlanId}>
-              {prepareEdit.pending ? "Đang tính…" : "Tính bản xem thử"}
             </Button>
           </form>
         </Sheet>

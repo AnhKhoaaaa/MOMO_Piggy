@@ -18,9 +18,11 @@ from app.schemas.evolution import (
     StressProfileContext,
 )
 from app.schemas.planner import CashflowAnalyzeResponse, CashflowCategory, CashflowSchedule, ProductId, SimulationResult, SolverGoal
-from app.services.cashflow_service import CashflowService
+from app.services.cashflow_service import CashflowService, require_reviewed_cashflow
 from app.services.errors import DomainValidationError
 from app.services.execution_service import ExecutionService
+from app.services.financial_context import financial_context
+from app.services.goal_input_evidence import months_until
 from app.services.ledger_service import ServiceNotFoundError
 from app.services.planner_contracts import CashflowNotConfiguredError, PlanVersionConflictError
 from app.services.policy_loader import PlannerPolicy, load_policy
@@ -28,7 +30,7 @@ from app.services.portfolio_solver import EMERGENCY_GOAL_ID, PortfolioSolver
 from app.services.sandbox_adapter import SandboxAdapter, get_planning_config, month_start, planning_date
 from app.services.suitability_service import get_session_suitability_cap
 
-EVOLUTION_CONFIG_VERSION = "2026.12.e3"
+EVOLUTION_CONFIG_VERSION = "2026.12.e4"
 
 _CATEGORY_LABELS_VI: dict[CashflowCategory, str] = {
     CashflowCategory.EXPENSE_FIXED: "Chi cố định",
@@ -281,6 +283,7 @@ def build_planning_snapshot(
     policy: PlannerPolicy | None = None,
     today: date | None = None,
     now: datetime | None = None,
+    require_cashflow_review: bool = False,
 ) -> PlanningSnapshot:
     """Construct an immutable, strictly read-only PlanningSnapshot for Idea #15."""
     if not session_id or len(session_id) > 36:
@@ -293,6 +296,8 @@ def build_planning_snapshot(
     cashflow = CashflowService(db, policy=active_policy, today=effective_today).analyze(
         session_id, read_only=True
     )
+    if require_cashflow_review:
+        require_reviewed_cashflow(cashflow)
 
     plan_row: FinancialPlan | None = None
     if request.plan_id is not None:
@@ -313,18 +318,46 @@ def build_planning_snapshot(
         )
 
     use_saved_plan = plan_row is not None and (request.plan_id is not None or request.goals is None)
-    goals = (
+    original_goals = (
         [SolverGoal.model_validate(item) for item in plan_row.goals_json]
         if use_saved_plan else request.goals
     )
-    if not goals:
+    if not original_goals:
         raise DomainValidationError("Cần ít nhất một mục tiêu tài chính để kiểm thử kế hoạch.")
 
+    config = get_planning_config(db, session_id)
+    facts = financial_context(db, session_id)
+    execution = ExecutionService(db)
+    already_contributed = (
+        plan_row is not None and plan_row.is_active and plan_row.status == "EXECUTED"
+    ) or execution.contributed_in_period(session_id, facts.period) > 0
+    start_period = facts.period + int(already_contributed)
+    active_month = month_start(effective_today, int(config.get("simulated_month_offset", 0)))
+    start_date = month_start(active_month, 1) if already_contributed else max(effective_today, active_month)
+    period_budget_vnd = None if already_contributed else cashflow.period_budget_vnd
+    goals = facts.solver_inputs(original_goals)
+    prior_horizons = {goal["goal_id"]: goal["horizon_months"] for goal in plan_row.goals_json} if plan_row else {}
+    for goal in goals:
+        deadline = facts.deadlines.get(goal.goal_id)
+        if deadline is None or goal.horizon_months != prior_horizons.get(goal.goal_id):
+            continue
+        months = months_until(start_date, deadline)
+        if months is None and goal.existing_savings_vnd < goal.target_amount_vnd:
+            raise PlanVersionConflictError(f"Mục tiêu «{goal.title}» đã qua hạn. Hãy cập nhật thời hạn trước khi tính lại.")
+        goal.horizon_months = months or 1
+
+    saved_installments = []
     if use_saved_plan:
         baseline_sim = SimulationResult.model_validate(plan_row.simulation_json)
+        strategy = baseline_sim.saved_stress_plan
+        original_allocations = baseline_sim.goal_allocations
+        if strategy and strategy.start_period is not None and baseline_sim.stress_schedule_month is not None:
+            start = max(0, start_period - strategy.start_period)
+            saved_installments = strategy.monthly_schedule[start:]
+            original_allocations = strategy.baseline_goal_allocations
         baseline_contributions = {
             allocation.goal_id: allocation.planned_monthly_vnd
-            for allocation in baseline_sim.goal_allocations
+            for allocation in original_allocations
         }
         capped_risk = min(plan_row.risk_level_input, get_session_suitability_cap(db, session_id))
         skip_ef = baseline_sim.skip_emergency_fund
@@ -343,11 +376,8 @@ def build_planning_snapshot(
             cashflow, goals, capped_risk, skip_ef, budget_override,
         )
 
-    horizon_months = (
-        request.horizon_months
-        if request.horizon_months is not None
-        else min(12, max(goal.horizon_months for goal in goals))
-    )
+    max_remaining = max(goal.horizon_months for goal in goals)
+    horizon_months = min(request.horizon_months or 12, max_remaining)
 
     # Read wallet balance strictly without creating missing Account rows.
     wallet_row = db.scalar(
@@ -357,8 +387,6 @@ def build_planning_snapshot(
         )
     )
     initial_wallet_vnd = wallet_row.available_balance_vnd if wallet_row is not None else 0
-    config = get_planning_config(db, session_id)
-    active_month = month_start(effective_today, int(config.get("simulated_month_offset", 0)))
     available_cash, bill_reserve, bills = _opening_cash(
         initial_wallet_vnd, cashflow.schedule, active_month, cashflow.expense_fixed_vnd,
     )
@@ -368,6 +396,10 @@ def build_planning_snapshot(
     ] if cashflow.schedule and cashflow.schedule.month == active_month else []
     paid_bills = sum(item.amount_vnd for item in confirmed_current if item.kind == "BILL")
     received = sum(item.amount_vnd for item in confirmed_current if item.kind == "PAYDAY")
+    if already_contributed:
+        # Only discretionary wallet cash carries forward. Income, paid bills and
+        # the reserve for the old month must not be reused to fund the next one.
+        bill_reserve = bills = paid_bills = received = 0
     initial_ef_vnd = cashflow.emergency_fund.current_vnd
     if initial_ef_vnd and plan_row is not None:
         attribution_plan = plan_row if plan_row.is_active else db.scalar(
@@ -424,8 +456,12 @@ def build_planning_snapshot(
         "plan_id": plan_row.id if plan_row is not None else None,
         "plan_version": plan_row.version if plan_row is not None else None,
         "policy_version": active_policy.version,
+        "minimum_reserve_for_funds_vnd": active_policy.emergency_fund.minimum_reserve_for_funds_vnd,
         "config_version": EVOLUTION_CONFIG_VERSION,
         "horizon_months": horizon_months,
+        "current_period": facts.period,
+        "start_period": start_period,
+        "start_date": start_date.isoformat(),
         "initial_wallet_vnd": initial_wallet_vnd,
         "initial_available_cash_vnd": available_cash,
         "initial_bill_reserve_vnd": bill_reserve,
@@ -434,6 +470,7 @@ def build_planning_snapshot(
         "opening_received_income_vnd": received,
         "cashflow_schedule": cashflow.schedule.model_dump(mode="json") if cashflow.schedule else None,
         "baseline_goal_contributions": baseline_contributions,
+        "saved_installments": [point.model_dump(mode="json") for point in saved_installments],
         "baseline_goal_allocations": [
             allocation.model_dump(mode="json") for allocation in baseline_sim.goal_allocations
         ],
@@ -445,11 +482,12 @@ def build_planning_snapshot(
         "expense_fixed_vnd": cashflow.expense_fixed_vnd,
         "expense_var_avg_vnd": cashflow.expense_var_avg_vnd,
         "safe_surplus_vnd": cashflow.safe_surplus_vnd,
-        "period_budget_vnd": cashflow.period_budget_vnd,
+        "period_budget_vnd": period_budget_vnd,
         "risk_level": capped_risk,
         "skip_ef": skip_ef,
         "budget_override": budget_override,
         "goals": [g.model_dump(mode="json") for g in goals],
+        "original_goals": [g.model_dump(mode="json") for g in original_goals],
         "locked_goal_ids": locked_goal_ids,
         "signals": [s.model_dump(mode="json") for s in signals],
     }
@@ -474,6 +512,9 @@ def build_planning_snapshot(
         plan_version=plan_row.version if plan_row is not None else None,
         policy_version=active_policy.version,
         horizon_months=horizon_months,
+        current_period=facts.period,
+        start_period=start_period,
+        start_date=start_date,
         initial_wallet_vnd=initial_wallet_vnd,
         initial_available_cash_vnd=available_cash,
         initial_bill_reserve_vnd=bill_reserve,
@@ -487,16 +528,18 @@ def build_planning_snapshot(
         expense_fixed_vnd=cashflow.expense_fixed_vnd,
         expense_var_avg_vnd=cashflow.expense_var_avg_vnd,
         safe_surplus_vnd=cashflow.safe_surplus_vnd,
-        period_budget_vnd=cashflow.period_budget_vnd,
+        period_budget_vnd=period_budget_vnd,
         volatility_flag=cashflow.volatility_flag,
         leaks=cashflow.leaks,
         goals=goals,
+        original_goals=original_goals,
         locked_goal_ids=locked_goal_ids,
         risk_level=capped_risk,
         skip_emergency_fund=skip_ef,
         monthly_budget_override_vnd=budget_override,
         baseline_simulation=baseline_sim,
         baseline_goal_contributions=baseline_contributions,
+        saved_installments=saved_installments,
         signals=signals,
         stress_profile=stress_profile,
     )

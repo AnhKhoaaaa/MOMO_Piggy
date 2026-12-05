@@ -194,8 +194,8 @@ export function StressTrajectoryChart({
   safetyTargetVnd: number;
   scenarioTitle: string;
 }) {
-  const contribOf = (pt: EvolutionMonthlyTracePoint) =>
-    pt.actualContributionVnd ?? pt.plannedContributionVnd ?? 0;
+  const contribOf = (pt: EvolutionMonthlyTracePoint) => pt.actualContributionVnd ?? 0;
+  const plannedOf = (pt: EvolutionMonthlyTracePoint) => pt.plannedContributionVnd ?? 0;
 
   const [selectedIdx, setSelectedIdx] = useState<number>(() => {
     if (!baselineTrace.length) return 0;
@@ -216,6 +216,7 @@ export function StressTrajectoryChart({
   const padB = 18;
   const allContribs = [
     0,
+    ...baselineTrace.map(plannedOf),
     ...baselineTrace.map(contribOf),
     ...(recommendedTrace?.map(contribOf) ?? []),
   ];
@@ -231,6 +232,7 @@ export function StressTrajectoryChart({
   const safeIdx = Math.min(baselineTrace.length - 1, Math.max(0, selectedIdx));
   const basePt = baselineTrace[safeIdx];
   const recPt = recommendedTrace?.[safeIdx];
+  const closingPoint = recPt ?? basePt;
 
   function selectAt(event: React.PointerEvent<SVGSVGElement>) {
     if (months <= 1) return;
@@ -244,8 +246,9 @@ export function StressTrajectoryChart({
     <div className="space-y-2">
       <Legend
         items={[
-          { label: "Kế hoạch hiện tại", className: recommendedTrace ? "border-[#655878]" : "bg-[#655878]", dashed: !!recommendedTrace },
-          ...(recommendedTrace ? [{ label: "Phương án mô phỏng", className: "bg-[#16a34a]" }] : []),
+          { label: "Theo lịch, nếu không có biến cố", className: "border-[#655878]", dashed: true },
+          { label: "Có biến cố · giữ lịch cũ", className: "bg-[#655878]" },
+          ...(recommendedTrace ? [{ label: "Có biến cố · dùng phương án mới", className: "bg-[#16a34a]" }] : []),
           { label: "Tháng biến cố", className: "bg-[#b71967]" },
         ]}
       />
@@ -274,8 +277,14 @@ export function StressTrajectoryChart({
           <polyline
             fill="none"
             stroke="#655878"
-            strokeWidth={recommendedTrace ? "2" : "2.4"}
-            strokeDasharray={recommendedTrace ? "5 4" : undefined}
+            strokeWidth="2"
+            strokeDasharray="5 4"
+            points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(plannedOf(pt))}`).join(" ")}
+          />
+          <polyline
+            fill="none"
+            stroke="#655878"
+            strokeWidth="2.4"
             points={baselineTrace.map((pt, i) => `${xAt(i)},${yAt(contribOf(pt))}`).join(" ")}
           />
           {recommendedTrace && (
@@ -330,7 +339,7 @@ export function StressTrajectoryChart({
       </div>
       <div className="space-y-2 rounded-field border border-line bg-white p-3 text-xs">
         <label className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold">Mức góp tháng {basePt.monthIndex}</span>
+          <span className="font-semibold">Kết quả tháng {basePt.monthIndex}</span>
           <select className="rounded-field border border-line bg-white px-2 py-1.5"
             aria-label="Chọn tháng xem biểu đồ biến cố" value={safeIdx} onChange={(event) => setSelectedIdx(Number(event.target.value))}>
             {baselineTrace.map((point, index) => <option key={point.monthIndex} value={index}>Tháng {point.monthIndex}</option>)}
@@ -342,30 +351,30 @@ export function StressTrajectoryChart({
         {basePt.monthIndex > 1 && basePt.incomeVnd < maxIncome && (
           <p className="font-medium text-danger-700">Thu nhập tháng này giảm còn {vnd(basePt.incomeVnd)}</p>
         )}
-        <dl className="grid gap-x-4 gap-y-2 min-[350px]:grid-cols-2">
-          <div className="min-w-0">
-            <dt className="text-muted">Kế hoạch hiện tại</dt>
-            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(contribOf(basePt))}</dd>
-          </div>
-          {recPt && (
-            <div className="min-w-0">
-              <dt className="text-muted">Phương án mô phỏng</dt>
-              <dd className="mt-0.5 font-semibold text-success-700 wrap-anywhere tnum">{vnd(contribOf(recPt))}</dd>
-            </div>
-          )}
-          <div className="min-w-0">
-            <dt className="text-muted">Tiền còn dùng</dt>
-            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">
-              {(recPt?.closingAvailableCashVnd ?? basePt.closingAvailableCashVnd) == null
-                ? "—"
-                : vnd((recPt?.closingAvailableCashVnd ?? basePt.closingAvailableCashVnd) as number)}
+        <div className="space-y-1">
+          <p className="font-semibold">Tiền góp vào mục tiêu</p>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-1">
+            <dt className="text-muted">Theo lịch, nếu không có biến cố</dt>
+            <dd className="text-right font-semibold tnum">{vnd(plannedOf(basePt))}</dd>
+            <dt className="text-muted">Có biến cố, giữ lịch cũ</dt>
+            <dd className="text-right font-semibold tnum">{basePt.actualContributionVnd == null ? "—" : vnd(basePt.actualContributionVnd)}</dd>
+            {recPt && <>
+              <dt className="text-muted">Có biến cố, dùng phương án mới</dt>
+              <dd className="text-right font-semibold text-success-700 tnum">{recPt.actualContributionVnd == null ? "—" : vnd(recPt.actualContributionVnd)}</dd>
+            </>}
+          </dl>
+        </div>
+        <div className="space-y-1 border-t border-line pt-2">
+          <p className="font-semibold">Còn lại cuối tháng · {recPt ? "phương án mới" : "giữ lịch cũ"}</p>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-1">
+            <dt className="text-muted">Tiền còn dùng sau khi chi và góp</dt>
+            <dd className="text-right font-semibold tnum">
+              {closingPoint.closingAvailableCashVnd == null ? "—" : vnd(closingPoint.closingAvailableCashVnd)}
             </dd>
-          </div>
-          <div className="min-w-0">
             <dt className="text-muted">Quỹ dự phòng khả dụng</dt>
-            <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{vnd(recPt ? recPt.efBalanceVnd : basePt.efBalanceVnd)}</dd>
-          </div>
-        </dl>
+            <dd className="text-right font-semibold tnum">{vnd(closingPoint.efBalanceVnd)}</dd>
+          </dl>
+        </div>
       </div>
     </div>
   );

@@ -272,7 +272,9 @@ def build_baseline_schedule(
     """Convert snapshot P0 SimulationResult into a monthly CandidateSchedule."""
     horizon = snapshot.horizon_months
     sim = snapshot.baseline_simulation
-    goal_alloc_map = {ga.goal_id: ga for ga in sim.goal_allocations}
+    prior = sim.saved_stress_plan
+    goal_allocations = prior.baseline_goal_allocations if snapshot.saved_installments and prior else sim.goal_allocations
+    goal_alloc_map = {ga.goal_id: ga for ga in goal_allocations}
     solver = PortfolioSolver(policy)
 
     monthly_entries: list[MonthlyContributionEntry] = []
@@ -302,6 +304,18 @@ def build_baseline_schedule(
         ef_amt = snapshot.baseline_goal_contributions.get(EMERGENCY_GOAL_ID, 0)
         if ef_amt > 0:
             ef_res = ef_amt
+        if m <= len(snapshot.saved_installments):
+            saved = snapshot.saved_installments[m - 1]
+            contrib_by_goal = {
+                gid: sum(buckets.values()) for gid, buckets in saved.goal_transfers.items()
+                if gid != EMERGENCY_GOAL_ID
+            }
+            allocs = [
+                MonthlyContributionAllocation(goal_id=gid, product_id=product, amount_vnd=amount)
+                for gid, buckets in saved.goal_transfers.items() if gid != EMERGENCY_GOAL_ID
+                for product, amount in buckets.items() if amount
+            ]
+            ef_res = saved.ef_contribution_vnd
         total = sum(contrib_by_goal.values()) + ef_res
         monthly_entries.append(
             MonthlyContributionEntry(
@@ -429,11 +443,12 @@ def build_candidate_schedule(
         budget_override,
     )
 
-    # Optional yield optimization for >= 12m goals when EF is sufficient.
+    # Yield optimization still observes the reserve floor for funds and goal horizon.
+    ef_locked = snapshot.initial_ef_vnd < policy.emergency_fund.reserve_floor_for_funds(snapshot.ef_soft_target_vnd)
     yield_overrides: dict[str, tuple[int, dict[ProductId, int], float]] = {}
     for gid in yield_opt_goal_ids:
         goal = next((g for g in adjusted_goals if g.goal_id == gid), None)
-        if goal is None or goal.horizon_months < 12 or snapshot.initial_ef_vnd < snapshot.ef_soft_target_vnd:
+        if goal is None or goal.horizon_months < 12 or ef_locked:
             return None
         try:
             opt_res = optimize_goal_plan(
@@ -458,7 +473,6 @@ def build_candidate_schedule(
     monthly_goal_amt: dict[int, dict[str, int]] = {m: {} for m in range(1, horizon + 1)}
     goal_weights_map: dict[str, dict[ProductId, float]] = {}
     goal_rate_pct: dict[str, float] = {}
-    ef_locked = snapshot.initial_ef_vnd < snapshot.ef_soft_target_vnd
     base_risk = (
         min(snapshot.risk_level, policy.emergency_fund.insufficient_risk_cap)
         if ef_locked
@@ -1239,6 +1253,7 @@ def _fund_goal_transfers(
     solver: PortfolioSolver,
     *,
     full_transfer_ids: set[str],
+    transfers: dict[str, dict[ProductId, int]],
 ) -> tuple[dict[str, int], int, int, str | None]:
     funded: dict[str, int] = {}
     for gid in ordered_ids:
@@ -1248,11 +1263,15 @@ def _fund_goal_transfers(
         cap = min(requested, cash, remaining_budget)
         if gid in full_transfer_ids and cap < requested:
             return funded, cash, remaining_budget, gid
-        amount = sum(solver._split(cap, weights[gid]).values())
+        split = solver._split(cap, weights[gid])
+        amount = sum(split.values())
         if gid in full_transfer_ids and amount < requested:
             return funded, cash, remaining_budget, gid
         if amount:
             funded[gid] = amount
+            buckets = transfers.setdefault(gid, {})
+            for product, value in split.items():
+                buckets[product] = buckets.get(product, 0) + value
             cash -= amount
             remaining_budget -= amount
     return funded, cash, remaining_budget, None
@@ -1300,6 +1319,7 @@ def evaluate_stress_schedule_on_scenario(
     ef = snapshot.initial_ef_vnd
     outstanding = 0
     balances = {gid: Decimal(goal.existing_savings_vnd) for gid, goal in goals.items()}
+    principal = {gid: goal.existing_savings_vnd for gid, goal in goals.items()}
     pending = {gid: 0 for gid in goals}
     trace: list[MonthlyTracePoint] = []
     violations: list[GateViolation] = []
@@ -1348,7 +1368,9 @@ def evaluate_stress_schedule_on_scenario(
                     balances[gid] *= ONE + rates.get(gid, ZERO)
                 accrued = int(balances[gid])
                 interest += accrued - balance
-                room[gid] = max(0, goal.target_amount_vnd - accrued) if month <= goal.horizon_months else 0
+                # Projected interest is evidence for the forecast. Only funded
+                # principal reduces the amount available to schedule and execute.
+                room[gid] = max(0, goal.target_amount_vnd - principal[gid]) if month <= goal.horizon_months else 0
 
             planned = {gid: value for gid, value in entry.goal_contributions.items()
                        if gid in goals and value > 0 and month <= goals[gid].horizon_months}
@@ -1362,8 +1384,10 @@ def evaluate_stress_schedule_on_scenario(
                 (i + 1 for i, gid in enumerate(ranked) if gid in locked and wanted.get(gid, 0)),
                 default=0,
             )
+            transfers: dict[str, dict[ProductId, int]] = {}
             actual, cash, budget, blocked = _fund_goal_transfers(
                 wanted, cash, month_cap, ranked[:reserve_index], weights, solver, full_transfer_ids=full_transfers,
+                transfers=transfers,
             )
             ef_contribution = 0
             if blocked is None:
@@ -1373,8 +1397,11 @@ def evaluate_stress_schedule_on_scenario(
                 cash -= ef_contribution
                 budget -= ef_contribution
                 ef += ef_contribution
+                if ef_contribution:
+                    transfers[EMERGENCY_GOAL_ID] = {ProductId.TUI_THAN_TAI: ef_contribution}
                 optional, cash, budget, blocked = _fund_goal_transfers(
                     wanted, cash, budget, ranked[reserve_index:], weights, solver, full_transfer_ids=full_transfers,
+                    transfers=transfers,
                 )
                 actual.update(optional)
 
@@ -1383,6 +1410,7 @@ def evaluate_stress_schedule_on_scenario(
                 catch_up = {gid: min(pending[gid], max(0, room[gid] - actual.get(gid, 0))) for gid in flexible_ids}
                 recovered, cash, budget, _ = _fund_goal_transfers(
                     catch_up, cash, budget, flexible_ids, weights, solver, full_transfer_ids=set(),
+                    transfers=transfers,
                 )
             missed: dict[str, int] = {}
             reasons: dict[str, str] = {}
@@ -1407,8 +1435,9 @@ def evaluate_stress_schedule_on_scenario(
                 if amount:
                     actual[gid] = amount
                 balances[gid] += Decimal(amount)
+                principal[gid] += amount
                 pending[gid] = min(
-                    max(0, goals[gid].target_amount_vnd - int(balances[gid])),
+                    max(0, goals[gid].target_amount_vnd - principal[gid]),
                     pending[gid] - recovered.get(gid, 0) + short,
                 )
             if ef_contribution < entry.ef_reserve_vnd:
@@ -1423,6 +1452,7 @@ def evaluate_stress_schedule_on_scenario(
                 opening_available_cash_vnd=opening_cash, closing_available_cash_vnd=cash,
                 opening_bill_reserve_vnd=reserved, actual_contribution_vnd=sum(actual.values()),
                 planned_goal_contributions=planned, actual_goal_contributions=actual, goal_balances_vnd=goal_balances,
+                goal_transfers=transfers,
                 missed_contributions_vnd=missed, pending_contributions_vnd={gid: v for gid, v in pending.items() if v},
                 recovered_contributions_vnd=recovered, contribution_reasons=reasons,
                 ef_contribution_vnd=ef_contribution, ef_withdrawal_vnd=withdrawal,
@@ -1431,16 +1461,21 @@ def evaluate_stress_schedule_on_scenario(
             ))
 
     outcomes = []
+    original_goals = {goal.goal_id: goal for goal in snapshot.original_goals}
     for goal in snapshot.goals:
         month = min(horizon, goal.horizon_months)
         balance = trace[month - 1].goal_balances_vnd[goal.goal_id]
         target = _goal_milestone(snapshot, goal)
         outcomes.append(GoalOutcome(
             goal_id=goal.goal_id, title=goal.title, original_target_vnd=goal.target_amount_vnd,
-            original_horizon_months=goal.horizon_months, evaluated_month=month,
+            original_horizon_months=original_goals.get(goal.goal_id, goal).horizon_months, evaluated_month=month,
             projected_balance_vnd=balance, completion_ratio=min(1.0, balance / goal.target_amount_vnd),
             shortfall_vnd=max(0, target - balance), milestone_target_vnd=target,
             deadline_verified=goal.horizon_months <= horizon,
+            principal_balance_vnd=principal[goal.goal_id],
+            principal_shortfall_vnd=(
+                max(0, goal.target_amount_vnd - principal[goal.goal_id]) if goal.horizon_months <= horizon else None
+            ),
         ))
     min_ef = snapshot.initial_ef_vnd
     peak_ef = min_ef
@@ -1648,7 +1683,11 @@ def build_safe_phased_plan(
         reference = checked[0].base if checked else base
         baseline_goals = {g.goal_id: g for g in reference.goal_outcomes}
         baseline_valid = baseline_feasible(reference)
-        goal_ok = all(g.shortfall_vnd <= baseline_goals[g.goal_id].shortfall_vnd for g in base.goal_outcomes)
+        goal_ok = all(
+            g.shortfall_vnd <= baseline_goals[g.goal_id].shortfall_vnd
+            and (g.principal_shortfall_vnd or 0) <= (baseline_goals[g.goal_id].principal_shortfall_vnd or 0)
+            for g in base.goal_outcomes
+        )
         maintains_reserve = all(
             pt.ef_contribution_vnd >= min(p0_entry.ef_reserve_vnd, old_pt.ef_contribution_vnd)
             for p0_entry, old_pt, pt in zip(p0.monthly_entries, reference.monthly_trace, base.monthly_trace, strict=True)
@@ -1759,6 +1798,9 @@ def build_safe_phased_plan(
         risks.append("Một phần số dư ví đầu kỳ chưa được xác minh để dùng trong mô phỏng.")
     if any(not goal.deadline_verified for goal in winner.base.goal_outcomes):
         risks.append("Mục tiêu dài hạn chỉ được kiểm tra đến mốc cuối mô phỏng.")
+    for goal in winner.base.goal_outcomes:
+        if goal.principal_shortfall_vnd:
+            risks.append(f"«{goal.title}»: đến hạn còn thiếu {_fmt_vnd(goal.principal_shortfall_vnd)} đ nếu lãi chưa được ghi nhận.")
     if limited:
         risks.append("Đã dừng ở giới hạn tính toán.")
     if recommendation is None:
@@ -1784,6 +1826,7 @@ def build_safe_phased_plan(
             goal_contribution_vnd=pt.actual_contribution_vnd or 0,
             total_contribution_vnd=pt.ef_contribution_vnd + (pt.actual_contribution_vnd or 0),
             ef_balance_base_vnd=pt.ef_balance_vnd, goal_balance_base_vnd=pt.goal_total_balance_vnd,
+            goal_transfers=pt.goal_transfers,
         )
         for pt in base_trace
     ]
