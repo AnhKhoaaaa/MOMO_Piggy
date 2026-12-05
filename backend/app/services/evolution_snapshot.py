@@ -456,6 +456,7 @@ def build_planning_snapshot(
         "plan_id": plan_row.id if plan_row is not None else None,
         "plan_version": plan_row.version if plan_row is not None else None,
         "policy_version": active_policy.version,
+        "minimum_reserve_for_funds_vnd": active_policy.emergency_fund.minimum_reserve_for_funds_vnd,
         "config_version": EVOLUTION_CONFIG_VERSION,
         "horizon_months": horizon_months,
         "current_period": facts.period,

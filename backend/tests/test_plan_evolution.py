@@ -100,6 +100,67 @@ def _configure_manual_session(
         db.commit()
 
 
+def test_eight_million_reserve_funds_four_products_and_blocks_after_dropping_below_floor(
+    api_client, db, monkeypatch,
+):
+    from app.services.sandbox_adapter import SandboxAdapter
+
+    monkeypatch.setenv("PLAN_EVOLUTION_AI_ENABLED", "false")
+    session = "fund-access-reserve"
+    root = f"/api/v1/planner/sessions/{session}"
+    _configure_manual_session(api_client, session, income=26_000_000, fixed=9_000_000,
+                              variable=6_000_000, initial_ef=8_000_000, db=db)
+    request = {
+        "goals": [
+            {"goal_id": "japan", "title": "Đi Nhật", "target_amount_vnd": 50_000_000,
+             "horizon_months": 12, "goal_type": "TRAVEL"},
+            {"goal_id": "house", "title": "Mua nhà", "target_amount_vnd": 400_000_000,
+             "horizon_months": 60, "goal_type": "HOUSE"},
+        ],
+        "risk_level": 4,
+        "skip_emergency_fund": True,
+    }
+    products = {"TIET_KIEM_6M", "QUY_TRAI_PHIEU", "QUY_CAN_BANG", "QUY_CO_PHIEU"}
+    saved = api_client.post(root + "/plan/solve", json=request).raise_for_status().json()
+    assert saved["effective_risk_level"] == 4
+    assert saved["risk_cap_reason"] is None
+    assert saved["cashflow_inputs"]["emergency_fund"] == {
+        "current_vnd": 8_000_000, "target_vnd": 27_000_000, "is_sufficient": False,
+    }
+    assert {item["product_id"] for item in saved["allocations_by_product"]} == products
+    japan = next(goal for goal in saved["goal_allocations"] if goal["goal_id"] == "japan")
+    assert {bucket["product_id"] for bucket in japan["buckets"]} == {"TIET_KIEM_6M", "QUY_TRAI_PHIEU"}
+
+    plan_id = saved["plan_id"]
+    preview = api_client.post(root + "/plan/evolve-preview", json={"plan_id": plan_id}).raise_for_status().json()
+    assert preview["stress_scenarios"][0]["monthly_trace"][0]["starting_liquid_vnd"] == 8_000_000
+    plan_url = root + "/plan/" + plan_id
+    draft = api_client.post(plan_url + "/execution-draft").raise_for_status().json()
+    assert {transfer["product_id"] for transfer in draft["transfers"]} == products
+    assert draft["total_vnd"] == saved["planned_monthly_vnd"]
+
+    SandboxAdapter(db).account(session, "TUI_THAN_TAI").available_balance_vnd = 7_999_999
+    db.commit()
+    response = api_client.post(plan_url + "/execute", json={"draft_id": draft["draft_id"], "confirm": True})
+    assert response.status_code == 409
+    assert "Emergency fund protection" in response.json()["detail"]
+    assert SandboxAdapter(db).wallet_balance(session) == 20_000_000
+    blocked = api_client.post(root + "/plan/solve", json=request | {
+        "preview": True, "expected_active_plan_id": plan_id,
+    }).raise_for_status().json()
+    assert blocked["effective_risk_level"] == 2
+    assert blocked["risk_cap_reason"] == "EMERGENCY_FUND_INSUFFICIENT"
+    assert {item["product_id"] for item in blocked["allocations_by_product"]} == {"TIET_KIEM_6M"}
+
+    SandboxAdapter(db).account(session, "TUI_THAN_TAI").available_balance_vnd = 8_000_000
+    db.commit()
+    receipt = api_client.post(plan_url + "/execute", json={
+        "draft_id": draft["draft_id"], "confirm": True,
+    }).raise_for_status().json()
+    assert receipt["debited_wallet_vnd"] == draft["total_vnd"]
+    assert {item["product_id"] for item in receipt["transactions"]} == products
+
+
 def _make_snapshot(
     *,
     income: int = 15_000_000,

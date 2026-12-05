@@ -10,6 +10,7 @@ import { newIdentifier, personas, plannerApi, productNames, type Cashflow } from
 import { vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
 import { cn } from "@/lib/cn";
+import { expenseHref } from "@/lib/expense-navigation";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { CashflowCategories, cashflowCategoryNames } from "./CashflowCategories";
 import { CashflowSchedule } from "./CashflowSchedule";
@@ -168,7 +169,7 @@ export function PlannerHome({ sessionId, newSession }: SessionProps & { newSessi
               </>
             )}
           </div>
-          <Button href="/app/expense" variant="secondary">Kiểm tra khoản chi gấp</Button>
+          <Button href={expenseHref("home")} variant="secondary">Kiểm tra khoản chi gấp</Button>
           {state.data.buckets.length > 0 && (
             <PlannerDetails title="Số dư theo nhóm">
               <Values rows={state.data.buckets.map((bucket) => [productNames[bucket.productId] ?? bucket.productId, vnd(bucket.balanceVnd)])} />
@@ -535,7 +536,7 @@ export function LiveCashflowScreen({ sessionId, detail = false }: SessionProps &
           {spending.error && <RequestStatus loading={spending.loading} error={spending.error} retry={spending.reload} />}
           {!spending.error && spending.data && <SpendableToday spending={spending.data} />}
           <CashflowAmounts data={data} detail={false} headingRef={overviewRef} />
-          <Button href="/app/expense" variant="secondary">Kiểm tra khoản chi gấp</Button>
+          <Button href={expenseHref("cashflow")} variant="secondary">Kiểm tra khoản chi gấp</Button>
 
           {data.uncategorizedReviewItems.length > 0 && (
             <Card className="space-y-3 border-2 border-pink-200">

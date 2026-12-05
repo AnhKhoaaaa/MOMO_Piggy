@@ -15,6 +15,7 @@ import {
   type ExpenseView,
 } from "@/core/api/expense";
 import { dateInVietnamese, vnd } from "@/core/format";
+import { expenseHref, expenseOrigin, expenseReturnHref } from "@/lib/expense-navigation";
 import { useQueryParam } from "@/lib/useQueryParam";
 import { inputClass, MissingCashflow, PlannerDetails, PlannerScreen, type SessionProps } from "./shared";
 import { ExpensePlanPreviewCard } from "./ExpensePlanPreviewCard";
@@ -151,6 +152,8 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   const focusAfterPreview = useRef(false);
   const key = "piggy.expense:" + sessionId;
   const requestedCaseId = useQueryParam("caseId");
+  const origin = expenseOrigin(useQueryParam("from"));
+  const back = expenseReturnHref(origin);
   const [ctx, setCtx] = useState<ExpenseContextView | null>(null);
   const [missingCashflow, setMissingCashflow] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -241,7 +244,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   function restart() {
     sessionStorage.removeItem(key);
-    if (requestedCaseId) router.replace("/app/expense", { scroll: false });
+    if (requestedCaseId) router.replace(expenseHref(origin), { scroll: false });
     setLatestRecovery(null);
     setTerms(defaults(ctx?.today));
     setView(null);
@@ -325,7 +328,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   if (missingCashflow) {
     return (
-      <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+      <PlannerScreen title="Kiểm tra khoản chi gấp" back={back}>
         <MissingCashflow title="Nhập thu chi trước khi kiểm tra khoản chi gấp." />
       </PlannerScreen>
     );
@@ -333,7 +336,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
 
   if (!ctx && !view) {
     return (
-      <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+      <PlannerScreen title="Kiểm tra khoản chi gấp" back={back}>
         {busy ? <p role="status" className="text-sm text-muted">Đang tải số tiền có thể dùng…</p> : (
           <>
             <Notice tone="warn" role="alert">Chưa tải được dữ liệu thu chi.</Notice>
@@ -349,7 +352,7 @@ export function ExpenseDecisionScreen({ sessionId }: SessionProps) {
   }
 
   return (
-    <PlannerScreen title="Kiểm tra khoản chi gấp" back="/app/plan">
+    <PlannerScreen title="Kiểm tra khoản chi gấp" back={back}>
       {ctx && !receipt && (
         <Card className="space-y-2 border border-line">
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -108,33 +108,44 @@ function recommendationSummary(result: EvolutionRecalculateResult, addedReserve:
   }
 }
 
-function ScenarioTrace({ trace }: { trace: EvolutionMonthlyTracePoint[] }) {
+function ScenarioTrace({ baseline, recommendation }: {
+  baseline: EvolutionMonthlyTracePoint[];
+  recommendation?: EvolutionMonthlyTracePoint[];
+}) {
   return (
-    <ol aria-label="Số tiền từng tháng" className="divide-y divide-line rounded-field border border-line">
-      {trace.map((point) => {
-        const unpaid = point.outstandingExpenseVnd ?? 0;
-        const amounts = [
-          { label: "Tiền còn dùng", amount: point.closingAvailableCashVnd },
-          { label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd },
-          { label: "Mức góp theo kế hoạch", amount: point.plannedContributionVnd },
-          { label: "Mức góp được khi có biến cố", amount: point.actualContributionVnd },
-          { label: "Chưa trả", amount: unpaid, warning: unpaid > 0 },
-        ];
-        return (
-          <li key={point.monthIndex} className="space-y-2 p-3">
-            <p className="text-xs font-semibold">Tháng {point.monthIndex}</p>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs @min-[560px]:grid-cols-4">
-              {amounts.map(({ label, amount, warning }) => (
-                <div key={label} className={cn("min-w-0", warning && "text-danger-700")}>
-                  <dt className={warning ? "font-semibold" : "text-muted"}>{label}</dt>
-                  <dd className="mt-0.5 font-semibold wrap-anywhere tnum">{amount == null ? "—" : vnd(amount)}</dd>
-                </div>
-              ))}
-            </dl>
-          </li>
-        );
-      })}
-    </ol>
+    <PlannerDetails title="Xem tất cả các tháng">
+      <p className="text-xs text-muted">
+        Tiền còn dùng và quỹ dự phòng là số cuối tháng {recommendation ? "khi dùng phương án mới" : "khi giữ lịch cũ"}.
+      </p>
+      <ol aria-label="Số tiền từng tháng" className="divide-y divide-line rounded-field border border-line">
+        {baseline.map((base, index) => {
+          const proposed = recommendation?.[index];
+          const point = proposed ?? base;
+          const unpaid = point.outstandingExpenseVnd ?? 0;
+          const amounts = [
+            { label: "Theo lịch, nếu không có biến cố", amount: base.plannedContributionVnd },
+            { label: "Có biến cố, giữ lịch cũ", amount: base.actualContributionVnd },
+            ...(proposed ? [{ label: "Có biến cố, dùng phương án mới", amount: proposed.actualContributionVnd }] : []),
+            { label: "Tiền còn dùng", amount: point.closingAvailableCashVnd },
+            { label: "Quỹ dự phòng khả dụng", amount: point.efBalanceVnd },
+            ...(unpaid > 0 ? [{ label: "Chưa trả", amount: unpaid, warning: true }] : []),
+          ];
+          return (
+            <li key={point.monthIndex} className="space-y-2 p-3">
+              <p className="text-xs font-semibold">Tháng {point.monthIndex}</p>
+              <dl className="space-y-1 text-xs">
+                {amounts.map((item) => (
+                  <div key={item.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2">
+                    <dt className={"warning" in item ? "font-semibold text-danger-700" : "text-muted"}>{item.label}</dt>
+                    <dd className="text-right font-semibold tnum">{item.amount == null ? "—" : vnd(item.amount)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          );
+        })}
+      </ol>
+    </PlannerDetails>
   );
 }
 
@@ -331,7 +342,7 @@ export function PlanEvolutionPanel({
                         <div id={`trace-${scenario.scenarioId}`} hidden={!chartOpen} className="space-y-3 border-t border-line pt-3">
                           {chartOpen && <>
                             <StressTrajectoryChart baselineTrace={scenario.monthlyTrace} safetyTargetVnd={0} scenarioTitle={name} />
-                            <ScenarioTrace trace={scenario.monthlyTrace} />
+                            <ScenarioTrace baseline={scenario.monthlyTrace} />
                           </>}
                         </div>
                       )}
@@ -407,7 +418,8 @@ export function PlanEvolutionPanel({
                     safetyTargetVnd={0}
                     scenarioTitle={scenarioName(activeComparison)}
                   />
-                  <ScenarioTrace trace={evidenceOnly ? activeComparison.baselineTrace : activeComparison.safeTrace} />
+                  <ScenarioTrace baseline={activeComparison.baselineTrace}
+                    recommendation={evidenceOnly ? undefined : activeComparison.safeTrace} />
                 </PlannerDetails>
               )}
               {!evidenceOnly && recalcResult.monthlySchedule.length > 0 && (

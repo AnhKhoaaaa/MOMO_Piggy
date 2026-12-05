@@ -443,11 +443,12 @@ def build_candidate_schedule(
         budget_override,
     )
 
-    # Optional yield optimization for >= 12m goals when EF is sufficient.
+    # Yield optimization still observes the reserve floor for funds and goal horizon.
+    ef_locked = snapshot.initial_ef_vnd < policy.emergency_fund.reserve_floor_for_funds(snapshot.ef_soft_target_vnd)
     yield_overrides: dict[str, tuple[int, dict[ProductId, int], float]] = {}
     for gid in yield_opt_goal_ids:
         goal = next((g for g in adjusted_goals if g.goal_id == gid), None)
-        if goal is None or goal.horizon_months < 12 or snapshot.initial_ef_vnd < snapshot.ef_soft_target_vnd:
+        if goal is None or goal.horizon_months < 12 or ef_locked:
             return None
         try:
             opt_res = optimize_goal_plan(
@@ -472,7 +473,6 @@ def build_candidate_schedule(
     monthly_goal_amt: dict[int, dict[str, int]] = {m: {} for m in range(1, horizon + 1)}
     goal_weights_map: dict[str, dict[ProductId, float]] = {}
     goal_rate_pct: dict[str, float] = {}
-    ef_locked = snapshot.initial_ef_vnd < snapshot.ef_soft_target_vnd
     base_risk = (
         min(snapshot.risk_level, policy.emergency_fund.insufficient_risk_cap)
         if ef_locked

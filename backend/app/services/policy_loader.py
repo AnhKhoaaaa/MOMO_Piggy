@@ -35,7 +35,12 @@ class CashflowPolicy(PolicySection):
 
 class EmergencyFundPolicy(PolicySection):
     insufficient_risk_cap: RiskLevel
+    minimum_reserve_for_funds_vnd: PositiveVnd | None = None
     multi_goal_reserve_ratio: Ratio
+
+    def reserve_floor_for_funds(self, target_vnd: int) -> int:
+        floor = self.minimum_reserve_for_funds_vnd
+        return min(target_vnd, floor) if floor is not None else target_vnd
 
 
 class ProductPolicy(PolicySection):

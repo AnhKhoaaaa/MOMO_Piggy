@@ -108,6 +108,7 @@ def build_roadmap(
         else cashflow.emergency_fund.current_vnd
     )
     ef_gap = max(0, ef_target - ef_current)
+    funds_locked = ef_current < policy.emergency_fund.reserve_floor_for_funds(ef_target)
     budget = (
         payload.monthly_budget_vnd
         if payload.monthly_budget_vnd is not None
@@ -216,14 +217,14 @@ def build_roadmap(
     transition_goal = 0
     ttt_name = policy.products[ProductId.TUI_THAN_TAI].name
     first_rate = Decimal(0)
+    first_risk = min(base_risk, policy.emergency_fund.insufficient_risk_cap) if funds_locked else base_risk
     if skip_first:
-        first_risk = min(base_risk, policy.emergency_fund.insufficient_risk_cap)
-        first_weights = solver._weights(horizon, first_risk, True)
+        first_weights = solver._weights(horizon, first_risk, funds_locked)
         first_rate = solver._rate(first_weights)
         phases.append(
             RoadmapPhase(
                 phase=2,
-                name="Tháng 1 · Góp mục tiêu trong trần an toàn",
+                name="Tháng 1 · Góp mục tiêu",
                 start_month=1,
                 end_month=1,
                 monthly_contribution_vnd=budget,
@@ -291,7 +292,7 @@ def build_roadmap(
             ef_current_vnd=ef_current,
             ef_gap_vnd=ef_gap,
             monthly_budget_vnd=budget,
-            effective_risk_level=min(base_risk, policy.emergency_fund.insufficient_risk_cap),
+            effective_risk_level=first_risk,
             is_what_if_simulation=is_what_if,
             what_if_overrides=what_if_overrides,
             phase1_months=phase1_months,

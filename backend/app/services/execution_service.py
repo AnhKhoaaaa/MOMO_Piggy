@@ -182,9 +182,9 @@ class ExecutionService:
             simulation.allocations_by_product
         ):
             raise DomainValidationError("Duplicate product allocation")
-        ef_short = (
+        funds_locked = (
             current.emergency_fund.current_vnd
-            < current.emergency_fund.target_vnd
+            < self.policy.emergency_fund.reserve_floor_for_funds(current.emergency_fund.target_vnd)
         )
         for allocation in simulation.allocations_by_product:
             product = self.policy.products[allocation.product_id]
@@ -192,7 +192,7 @@ class ExecutionService:
                 raise DomainValidationError(
                     "Transfer is below the product minimum order"
                 )
-            if ef_short and product.group not in (
+            if funds_locked and product.group not in (
                 "LIQUIDITY",
                 "SAVINGS_SHORT",
                 "SAVINGS_MED",

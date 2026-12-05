@@ -16,6 +16,7 @@ import {
 } from "@/core/api/planner";
 import { pct, vnd } from "@/core/format";
 import { useApi } from "@/core/useApi";
+import { expenseHref } from "@/lib/expense-navigation";
 import { ContributionBudget } from "./ContributionBudget";
 import {
   compactProductName,
@@ -244,7 +245,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
     return (
       <PlannerScreen title="Góp tiền" back="/app/plan?view=plan">
         <Notice tone="info">Bạn cần lưu kế hoạch trước khi góp.</Notice>
-        <Button variant="secondary" href="/app/expense">Kiểm tra khoản chi gấp</Button>
+        <Button variant="secondary" href={expenseHref("contribution")}>Kiểm tra khoản chi gấp</Button>
         <Button href="/app/plan">Lập kế hoạch</Button>
       </PlannerScreen>
     );
@@ -527,7 +528,7 @@ export function ExecutionDashboard({ sessionId }: SessionProps) {
         )}
       </PlannerDetails>
 
-      <Button variant="secondary" size="sm" href="/app/expense">Kiểm tra khoản chi gấp</Button>
+      <Button variant="secondary" size="sm" href={expenseHref("contribution")}>Kiểm tra khoản chi gấp</Button>
       <PlannerDetails title="Mô phỏng thu chi phát sinh">
         {!isDraft && (
           <Notice tone="info">Kỳ {currentPeriod} đã góp. Khoản chi phát sinh sẽ làm giảm số dư ví mô phỏng. Bạn có thể xem lại kế hoạch cho các kỳ sau trong chat.</Notice>

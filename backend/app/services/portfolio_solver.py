@@ -393,10 +393,7 @@ class PortfolioSolver:
         schedules = self._goal_schedules(goals, simulation.effective_risk_level, locked)
         goal_required = sum(state.required for state in schedules)
         ef_required = simulation.total_monthly_required_vnd - goal_required
-        if ef_required < 0 or (
-            ef_required
-            and (not locked or any(goal.goal_type == "EMERGENCY" for goal in goals))
-        ):
+        if ef_required < 0 or (ef_required and any(goal.goal_type == "EMERGENCY" for goal in goals)):
             return None
 
         # The snapshot contains the original reserve through the required total.
@@ -512,7 +509,7 @@ class PortfolioSolver:
             budget = min(budget, require_vnd(budget_override_vnd))
         ef_target = cashflow.emergency_fund.target_vnd
         ef_current = cashflow.emergency_fund.current_vnd
-        locked = ef_current < ef_target
+        locked = ef_current < self.policy.emergency_fund.reserve_floor_for_funds(ef_target)
         base_risk = (
             min(risk_level, self.policy.emergency_fund.insufficient_risk_cap)
             if locked
@@ -522,7 +519,7 @@ class PortfolioSolver:
         goal_required = sum(state.required for state in goal_schedules)
         emergency_due = 0
         if (
-            locked
+            ef_current < ef_target
             and not skip_ef
             and not any(g.goal_type == "EMERGENCY" for g in goals)
         ):
