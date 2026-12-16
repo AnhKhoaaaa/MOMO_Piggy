@@ -1,44 +1,105 @@
-# Piggy — Trợ lý Tài chính AI Cá nhân (MoMo Tech Contest 2026)
+# Piggy — Neuro-Symbolic Personal Finance AI Copilot (MoMo Tech Contest 2026)
 
 [![CI](https://github.com/AnhKhoaaaa/MOMO_Piggy/actions/workflows/ci.yml/badge.svg)](https://github.com/AnhKhoaaaa/MOMO_Piggy/actions/workflows/ci.yml)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
-[![Amazon Bedrock](https://img.shields.io/badge/AWS-Bedrock%20%7C%20AgentCore-FF9900?logo=amazonaws&logoColor=white)](https://aws.amazon.com/bedrock/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![SQLAlchemy + Alembic](https://img.shields.io/badge/SQLAlchemy%20%2B%20Alembic-PostgreSQL%20%7C%20SQLite-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](backend/alembic/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-**Piggy** là Trợ lý Tài chính AI (Neuro-Symbolic Agent) đặt phía trên lớp Ví/Ngân hàng Sandbox (`Fintech-Sandbox-API`). Người dùng trẻ (22–30 tuổi) đặt mục tiêu ngắn/dài hạn bằng tiếng Việt tự nhiên; hệ thống tự động đọc lịch sử thu chi thời gian thực, chẩn đoán các khoản rò rỉ dòng tiền, lập lộ trình phân bổ vào các nguồn đầu tư lớn nhỏ phù hợp (Túi Thần Tài, Tiết kiệm Online, Quỹ Trái phiếu, Quỹ Cân bằng, Quỹ Cổ phiếu) và cho phép thực thi kỳ đầu tiên ngay trên sổ cái giả lập.
-
----
-
-## Kiến trúc 2 Lớp & 5 Năng lực Cốt lõi
-
-- **Kiến trúc 2 lớp:** Frontend (`Next.js`) $\rightarrow$ Lớp trên **Piggy AI Copilot** (`FastAPI` + Agent Orchestrator 5 Tools + Quantitative Solver + Numeric Grounding) $\rightarrow$ `SandboxAdapter` $\rightarrow$ Lớp dưới **Core Sandbox** (`Fintech-Sandbox-API` Double-Entry Ledger).
-- **5 năng lực Agentic & Độ tin cậy:**
-  1. Đọc hiểu & chẩn đoán thói quen chi tiêu từ giao dịch thô không dấu/viết tắt.
-  2. Suy luận mục tiêu mơ hồ & đàm phán đánh đổi đa mục tiêu qua Multi-step Tool Calling.
-  3. Chủ động tính lại kế hoạch khi phát sinh giao dịch mới trên Sandbox.
-  4. Tư vấn đối chiếu ngữ cảnh cá nhân với Bản cáo bạch thật (RAG) & khóa chống bịa số (`Numeric Grounding Check`).
-  5. Trí nhớ đồng hành 3 tầng (`financial_plans` theo version `v1..vN`, `chat_messages` Sliding Window, và `user_memory_facts` / Bedrock AgentCore Memory) kèm kiểm tra độ lệch tiến độ (`Drift Check`).
+**Piggy** is a Neuro-Symbolic Personal Finance AI Copilot built on top of a double-entry e-wallet/banking sandbox (`Fintech-Sandbox-API`). Designed for young earners (22–30), it translates natural-language Vietnamese financial goals into actionable cashflow diagnostics, deterministic multi-horizon investment allocations (high-yield e-wallet pockets, online savings, bond/balanced/equity funds), and sandbox-verified execution.
 
 ---
 
-## Cấu trúc Thư mục
+## Implementation Status
 
-| Đường dẫn | Vai trò |
-| :--- | :--- |
-| [`docs/`](docs/00_README_GUIDE.md) | Tài liệu phạm vi sản phẩm (`01`), dữ liệu Product Handoff (`02`) và kế hoạch Dev (`03`). |
-| [`data/`](data/policy_config.yaml) | Bảng tham số `policy_config.yaml`, tài liệu Markdown tóm tắt quỹ (`knowledge/`) và PDF gốc (`raw_factsheets/`). |
-| [`backend/`](backend/pyproject.toml) | Backend FastAPI (5 Modules: Cashflow Profiler, Goal NLP, Quantitative Solver, Agent Orchestrator, Sandbox Execution) + `pytest`. |
-| [`frontend/`](frontend/README.md) | Frontend Next.js 15 + TailwindCSS + shadcn/ui + Recharts. |
-| [`infra/`](infra/README.md) | Hướng dẫn triển khai Docker + AWS EC2/App Runner + Amazon Bedrock AgentCore Runtime. |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Pipeline CI/CD tự động chạy `pytest` và kiểm tra build Frontend trên mọi Pull Request. |
+| Component | Status | Details |
+| :--- | :--- | :--- |
+| **Neuro-Symbolic Backend Core** | Implemented | FastAPI API (`/health`, `/api/v1/planner/*`), Cashflow Profiler, Goal NLP Service, Quantitative Portfolio Solver, Agent Orchestrator, Numeric Grounding Validator, Policy Loader & Sandbox Adapter (`backend/app/services/`). |
+| **Database & Double-Entry Ledger** | Implemented | SQLAlchemy models & Alembic migrations (`0001_sandbox_core.py`, `0002_planner_tables.py`) supporting SQLite and PostgreSQL 16. |
+| **Testing & CI/CD** | Implemented | `pytest` unit/contract/database tests (tested against both SQLite and PostgreSQL 16 in GitHub Actions `.github/workflows/ci.yml`). |
+| **Containerization** | Implemented | `backend/Dockerfile` and `docker-compose.yml` for PostgreSQL + FastAPI backend orchestration. |
+| **Frontend UI (`frontend/`)** | Scaffolded | Next.js directory scaffold & setup guide (`frontend/README.md`), awaiting full UI integration. |
+| **Cloud Infrastructure (`infra/`)** | Documented | Deployment notes for Docker, AWS EC2/App Runner, and Amazon Bedrock AgentCore (`infra/README.md`). |
 
 ---
 
-## Khởi chạy & Kiểm thử nhanh
+## Two-Layer Neuro-Symbolic Architecture
 
-### 1. Chạy Backend & Pytest (Local)
+```text
+  Natural-Language Goal + Sandbox Transaction History
+                         │
+                         ▼
+  ┌──────────────────────────────────────────────────────┐
+  │  Piggy AI Copilot (FastAPI — backend/app/services/)  │
+  │  • Cashflow Profiler (cashflow_service.py)           │
+  │  • Goal NLP & LLM Gateway (Bedrock / Gemini)         │
+  │  • Quantitative Portfolio Solver (portfolio_solver.py)│
+  │  • Numeric Grounding Validator (grounding_validator) │
+  │  • Agent Orchestrator (agent_orchestrator.py)        │
+  └──────────────────────┬───────────────────────────────┘
+                         │  SandboxAdapter
+                         ▼
+  ┌──────────────────────────────────────────────────────┐
+  │  Core Double-Entry Ledger Sandbox                    │
+  │  • Accounts, VND Transactions, Audit & Planner State │
+  │  • Execution Drafts & Simulated Event Re-planning    │
+  └──────────────────────────────────────────────────────┘
+```
+
+### Core Capabilities
+
+1. **Raw Transaction Cashflow Diagnostics:** Parses noisy, unaccented, abbreviated VND transaction logs to surface spending leaks and monthly savings capacity.
+2. **Goal NLP & Trade-off Reasoning:** Converts ambiguous short/long-term savings goals into structured constraints via `goal_nlp_service.py` and `agent_orchestrator.py`.
+3. **Deterministic Portfolio Allocation & Grounding:** Allocates monthly contributions across policy-configured vehicles (`data/policy_config.yaml` + fund factsheets in `data/knowledge/`) and verifies every AI-reported figure with `grounding_validator.py` to prevent hallucinated numbers.
+4. **Event-Driven Re-planning & Execution:** Supports simulated sandbox transactions, shock/event simulation, execution drafts, and first-installment ledger commits via `/api/v1/planner/sessions/{session_id}/...`.
+
+---
+
+## API Endpoints (`backend/app/api/routes/planner.py`)
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Service health check |
+| `POST` | `/api/v1/planner/sessions/{session_id}/cashflow/analyze` | Analyze cashflow history & savings capacity |
+| `POST` | `/api/v1/planner/sessions/{session_id}/plan/generate` | Generate & persist versioned financial plan |
+| `GET` | `/api/v1/planner/sessions/{session_id}/state` | Retrieve active plan, wallet & allocation buckets |
+| `POST` | `/api/v1/planner/sessions/{session_id}/plan/{plan_id}/simulate-event` | Simulate cashflow/life events on active plan |
+| `POST` | `/api/v1/planner/sessions/{session_id}/plan/{plan_id}/execution-draft` | Preview ledger execution draft |
+| `POST` | `/api/v1/planner/sessions/{session_id}/plan/{plan_id}/execute` | Execute plan installment on sandbox ledger |
+| `POST` | `/api/v1/planner/sessions/{session_id}/sandbox/transactions/simulate` | Simulate a new sandbox transaction |
+
+---
+
+## Repository Structure
+
+```text
+MOMO_Piggy/
+├── .github/workflows/ci.yml      # Pytest (SQLite + PostgreSQL 16) & frontend scaffold CI
+├── backend/
+│   ├── alembic/                  # DB migrations (sandbox core & planner tables)
+│   ├── app/
+│   │   ├── main.py               # FastAPI entrypoint
+│   │   ├── api/routes/planner.py # Planner & sandbox simulation REST endpoints
+│   │   ├── models/               # SQLAlchemy ledger, planner, session & audit models
+│   │   ├── schemas/              # Pydantic request/response contracts
+│   │   └── services/             # Orchestrator, cashflow, solver, grounding, LLM gateway
+│   ├── tests/                    # Contract, solver & PostgreSQL persistence tests
+│   ├── Dockerfile
+│   └── pyproject.toml
+├── data/                         # Policy parameters (policy_config.yaml) & fund factsheets
+├── docs/                         # Product scope, data handoff & implementation plan
+├── frontend/                     # Next.js UI scaffold (see frontend/README.md)
+├── infra/                        # AWS / Docker deployment documentation
+└── docker-compose.yml            # PostgreSQL 16 + Backend (+ Frontend service definition)
+```
+
+---
+
+## Quickstart & Testing
+
+### 1. Run Backend & Pytest (Local, Python 3.12+)
+
 ```powershell
 cd backend
 python -m venv .venv
@@ -49,32 +110,28 @@ pytest -v --tb=short
 uvicorn app.main:app --reload --port 8000
 ```
 
-Chi tiết cấu hình SQLite/PostgreSQL và rollback: [`backend/README.md`](backend/README.md).
+- Interactive Swagger UI: `http://localhost:8000/docs`
+- Detailed SQLite/PostgreSQL setup & rollback notes: [`backend/README.md`](backend/README.md)
 
-### 2. Chạy Frontend
-Xem hướng dẫn khởi tạo chi tiết trong [`frontend/README.md`](frontend/README.md).
+### 2. Run with Docker Compose
 
-### 3. Chạy toàn bộ bằng Docker Compose
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up --build db backend
 ```
 
----
-
-## Quy trình làm việc Song song (2 Dev Backend/AI + Product đề xuất UI sau)
-
-1. **Tách đôi Core Backend vs AI/AWS & Test bằng Simple UI trước:**
-   - **Dev A (Core Backend, DB, Solver):** `feat/core-<ten-tinh-nang>` — giữ 6 bảng DB, `policy_config.yaml`, `cashflow_service.py`, `portfolio_solver.py`, `execution_service.py` và Simple Test UI (25–29/11).
-   - **Dev B (AI, NLP, Memory, RAG, AWS):** `feat/ai-<ten-tinh-nang>` — `llm_gateway.py` (Bedrock + Gemini), `goal_nlp_service.py`, `agent_orchestrator.py` (5 Tools + 3-Tier Memory), `Numeric Grounding Check` và Deploy AWS/AgentCore.
-   - **UI chính thức (`feat/ui-*`):** Chỉ hoàn thiện sau khi Product đề xuất Wireframe/UI/UX (chậm nhất 28/11) và các tính năng Must Have đã chạy ổn định trên Simple Test UI.
-2. **Quy tắc Pull Request:**
-   - Mọi đầu việc theo dõi qua **GitHub Issues** (`dev-a`, `dev-b`, `product`). Mọi PR vào `main` bắt buộc phải **xanh CI (`pytest -v`)** và có unit test đi kèm cho module mới.
+*(Note: `frontend/` currently contains the directory scaffold; see [`frontend/README.md`](frontend/README.md) before starting the `frontend` container.)*
 
 ---
 
-## Khai báo Tài sản có sẵn & Công cụ sử dụng (Điều 12 & 28 Thể lệ)
+## Contest Asset & Tooling Disclosure
 
-- **Nền tảng tham chiếu nội bộ đội:** `Fintech-Sandbox-API` (khung FastAPI + Double-Entry Ledger VND), `voice-pay-mvp` (`vi_financial_itn.py` chuẩn hóa tiếng Việt tài chính, Gipformer STT).
-- **Dịch vụ AI & Hạ tầng:** Amazon Bedrock (Claude 3.5 Sonnet/Haiku), Amazon Bedrock AgentCore Runtime & Memory, Kiro IDE, Google Gemini API (fallback).
-- **Thư viện mã nguồn mở & Dữ liệu:** FastAPI, SQLAlchemy, Pydantic, PyYAML, Next.js, TailwindCSS, Recharts, `vnstock` (dữ liệu tham chiếu NAV quỹ mở Việt Nam), `pytest`.
+- **Team Reference Foundations:** `Fintech-Sandbox-API` (FastAPI + Double-Entry VND Ledger reference), `voice-pay-mvp` (`vi_financial_itn.py` Vietnamese financial text normalization).
+- **AI & Cloud Services:** Amazon Bedrock (`boto3`), Google Gemini (`google-genai`), Kiro IDE.
+- **Open-Source Libraries:** FastAPI, SQLAlchemy, Alembic, Pydantic, PyYAML, `httpx`, `pytest`.
+
+---
+
+## License
+
+Distributed under the [MIT License](LICENSE).
